@@ -13,6 +13,9 @@ public class HmiScreenWindow : HmiWindowBase
 
     public HmiProperty<string>? ScreenName { get; set; }
 
+    /// <summary>Set to false to keep an unresolved screen ID from falling back to the display name.</summary>
+    public bool? AllowScreenNameFallback { get; set; }
+
     public HmiProperty<bool>? TabIntoWindow { get; set; }
 
     public HmiProperty<int>? StartupPosition { get; set; }

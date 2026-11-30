@@ -864,7 +864,8 @@ public partial class HmiScreenToHtmlConverter
             resolved = await resolver(screenWindow, cancellationToken).ConfigureAwait(false);
         else if (project != null && !string.IsNullOrWhiteSpace(screenWindow.ScreenId?.StaticValue))
             resolved = await GetReferencedScreenAsync(screenWindow.ScreenId!.StaticValue!).ConfigureAwait(false);
-        if (context.Options.ScreenWindowResolver is null && resolved is null && project != null && !string.IsNullOrWhiteSpace(screenWindow.ScreenName?.StaticValue))
+        if (context.Options.ScreenWindowResolver is null && screenWindow.AllowScreenNameFallback != false &&
+            resolved is null && project != null && !string.IsNullOrWhiteSpace(screenWindow.ScreenName?.StaticValue))
             resolved = await GetReferencedScreenAsync(screenWindow.ScreenName!.StaticValue!).ConfigureAwait(false);
 
         html.Append("<div");
