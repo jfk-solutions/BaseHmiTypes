@@ -4134,9 +4134,12 @@ public partial class HmiScreenToHtmlConverter
         var selectedState = symbolicIoField.States.FirstOrDefault(candidate => candidate.Value is double from && selectedValue >= from && selectedValue <= (candidate.MaximumValue ?? from))
             ?? symbolicIoField.States.FirstOrDefault(candidate => candidate.IsDefault)
             ?? symbolicIoField.States.FirstOrDefault();
-        if (selectedState?.Image is not null)
+        if (selectedState is not null &&
+            (selectedState.Image is not null || selectedState.ImageBlink && selectedState.AlternateImage is not null))
         {
-            var imageUri = await ResolveImageUriAsync(selectedState.Image, project, cancellationToken, context.Options.CultureLcid).ConfigureAwait(false);
+            var imageUri = selectedState.Image is null
+                ? null
+                : await ResolveImageUriAsync(selectedState.Image, project, cancellationToken, context.Options.CultureLcid).ConfigureAwait(false);
             var alternateImageUri = selectedState.AlternateImage is null
                 ? null
                 : await ResolveImageUriAsync(selectedState.AlternateImage, project, cancellationToken, context.Options.CultureLcid).ConfigureAwait(false);
@@ -4158,7 +4161,7 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "class", "hmi-symbolic-image-state");
             AppendAttribute(html, "role", "status");
             AppendAttribute(html, "data-state-value", selectedState.Value is double stateValue ? ToCss(stateValue) : null);
-            AppendAttribute(html, "data-image-name", selectedState.ImageName ?? selectedState.Image.ImageName);
+            AppendAttribute(html, "data-image-name", selectedState.ImageName ?? selectedState.Image?.ImageName);
             AppendAttribute(html, "data-image-blink", selectedState.ImageBlink ? "true" : "false");
             AppendAttribute(html, "data-alternate-image-name", selectedState.AlternateImageName ?? selectedState.AlternateImage?.ImageName);
             AppendAttribute(html, "data-image-blink-rate", selectedState.ImageBlinkRate?.ToString());
@@ -4167,7 +4170,7 @@ public partial class HmiScreenToHtmlConverter
             {
                 html.Append("<img");
                 AppendAttribute(html, "src", imageUri);
-                AppendAttribute(html, "alt", selectedState.Name ?? selectedState.ImageName ?? selectedState.Image.ImageName ?? symbolicIoField.Name);
+                AppendAttribute(html, "alt", selectedState.Name ?? selectedState.ImageName ?? selectedState.Image?.ImageName ?? symbolicIoField.Name);
                 AppendAttribute(html, "class", "hmi-symbolic-image-base");
                 if (selectedState.ImageBackgroundTransparent == true && selectedState.ImageBackgroundColor is { } baseKey)
                     AppendAttribute(html, "data-hmi-image-color-key", $"{baseKey.Red},{baseKey.Green},{baseKey.Blue}");
