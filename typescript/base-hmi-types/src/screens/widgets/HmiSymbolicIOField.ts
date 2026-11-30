@@ -8,6 +8,8 @@ import { HmiTextListSort } from "./HmiTextListSort.js";
 export class HmiSymbolicIOField extends HmiTextWidgetBase {
   resourceList?: HmiProperty<string>;
   graphicListReference?: HmiProperty<string>;
+  /** Shows an icon when a manually configured picture state has no picture to display. */
+  showMissingPicturePlaceholder?: boolean;
   selectedIndex?: HmiProperty<number>;
   /** Configured dropdown entries and their range/bit selection policy. */
   textList?: import('../../text-graphic-lists/HmiTextList.js').HmiTextList;

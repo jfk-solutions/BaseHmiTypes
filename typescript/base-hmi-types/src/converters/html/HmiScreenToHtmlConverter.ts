@@ -4717,8 +4717,10 @@ async function appendSymbolicInput(
   const textList = symbolicIoField.states.length === 0
     ? await resolveSymbolicTextList(symbolicIoField, project, context, signal)
     : undefined;
+  const graphicListReference = resolveStaticValue(symbolicIoField.graphicListReference, context,
+    value => typeof value === "string" ? value : undefined);
   const graphicList = symbolicIoField.states.length === 0 && textList === undefined && project !== undefined
-    ? await resolveProjectList(resolveStaticValue(symbolicIoField.graphicListReference, context, value => typeof value === "string" ? value : undefined),
+    ? await resolveProjectList(graphicListReference,
       project, HmiProjectItemKind.GraphicList, project.getGraphicList.bind(project), signal)
     : undefined;
   const rows = textList !== undefined ? createTextListStates(textList)
@@ -4736,6 +4738,8 @@ async function appendSymbolicInput(
   if (!binaryList || textList !== undefined || graphicList !== undefined) {
     selectedState ??= rows.find(candidate => candidate.isDefault);
   }
+  const showMissingPicture = symbolicIoField.showMissingPicturePlaceholder === true && textList === undefined &&
+    graphicList === undefined && !graphicListReference?.trim() && (selectedState !== undefined || rows.length === 0);
   const unmatchedCaption = selectedState === undefined && graphicList === undefined
     ? binaryList ? "***" : selectedValue === undefined ? undefined : symbolicIoField.unmatchedValueText
     : undefined;
@@ -4819,6 +4823,13 @@ async function appendSymbolicInput(
     appendAttribute(html, "data-state-value", selectedState?.value !== undefined ? toCss(selectedState.value) : undefined);
     html.push(">");
     if (unmatchedCaption !== undefined) html.push(escapeHtml(unmatchedCaption));
+    else if (showMissingPicture) {
+      html.push('<svg class="hmi-symbolic-missing-picture" role="img" aria-label="No picture configured" ' +
+        'viewBox="0 0 24 24" width="24" height="24" style="max-width: 100%; max-height: 100%;" ' +
+        'fill="none" stroke="currentColor" stroke-width="1.5">' +
+        '<rect x="2.5" y="4.5" width="19" height="15" rx="1"/>' +
+        '<circle cx="8" cy="9" r="1.5"/><path d="M3 17l5-4 3 2 4-5 6 6"/></svg>');
+    }
     else appendMultilingualText(html, selectedState?.text, context);
     html.push("</div>");
     return;
