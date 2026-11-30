@@ -4163,8 +4163,13 @@ public partial class HmiScreenToHtmlConverter
         var textList = symbolicIoField.States.Count == 0
             ? await ResolveSymbolicTextListAsync(symbolicIoField, project, context, cancellationToken).ConfigureAwait(false)
             : null;
-        IList<HmiState> rows = textList is null ? symbolicIoField.States : CreateTextListStates(textList);
-        var triggerMode = textList?.RangeType switch
+        var graphicList = symbolicIoField.States.Count == 0 && textList is null && project is not null
+            ? await ResolveProjectListAsync(ResolveStaticValue(symbolicIoField.GraphicListReference, context), project,
+                HmiProjectItemKind.GraphicList, project.GetGraphicListAsync, cancellationToken).ConfigureAwait(false)
+            : null;
+        IList<HmiState> rows = textList is not null ? CreateTextListStates(textList)
+            : graphicList is not null ? CreateGraphicListStates(graphicList) : symbolicIoField.States;
+        var triggerMode = (textList?.RangeType ?? graphicList?.RangeType) switch
         {
             HmiListRangeType.Binary => HmiStateTriggerMode.SingleSetBit,
             HmiListRangeType.Bit => HmiStateTriggerMode.LeastSignificantBit,
@@ -4178,12 +4183,12 @@ public partial class HmiScreenToHtmlConverter
                 ? candidate.Value == valueSnapshot
                 : MatchesStateValue(candidate, valueSnapshot))
             : null;
-        if (!binaryList || textList is not null)
+        if (!binaryList || textList is not null || graphicList is not null)
             selectedState ??= rows.FirstOrDefault(candidate => candidate.IsDefault);
-        var unmatchedCaption = selectedState is null
+        var unmatchedCaption = selectedState is null && graphicList is null
             ? binaryList ? "***" : selectedValue.HasValue ? symbolicIoField.UnmatchedValueText : null
             : null;
-        if (unmatchedCaption is null)
+        if (unmatchedCaption is null && graphicList is null)
             selectedState ??= rows.FirstOrDefault();
         if (selectedState is not null &&
             (selectedState.Image is not null || selectedState.ImageBlink && selectedState.AlternateImage is not null))
@@ -4328,20 +4333,26 @@ public partial class HmiScreenToHtmlConverter
     {
         if (field.TextList is { } attached)
             return attached;
-        var reference = ResolveStaticValue(field.ResourceList, context);
-        if (project is null || string.IsNullOrWhiteSpace(reference))
+        return project is null ? null : await ResolveProjectListAsync(ResolveStaticValue(field.ResourceList, context), project,
+            HmiProjectItemKind.TextList, project.GetTextListAsync, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<T?> ResolveProjectListAsync<T>(string? reference, IHmiProject project,
+        HmiProjectItemKind kind, Func<string, CancellationToken, ValueTask<T?>> load, CancellationToken cancellationToken) where T : class
+    {
+        if (string.IsNullOrWhiteSpace(reference))
             return null;
 
-        var exact = await project.GetTextListAsync(reference, cancellationToken).ConfigureAwait(false);
+        var exact = await load(reference, cancellationToken).ConfigureAwait(false);
         if (exact is not null)
             return exact;
 
         var items = await project.GetItemsAsync(cancellationToken).ConfigureAwait(false);
-        var matches = items.Where(item => item.Kind == HmiProjectItemKind.TextList &&
+        var matches = items.Where(item => item.Kind == kind &&
                 string.Equals(item.Name, reference, StringComparison.OrdinalIgnoreCase))
             .Select(item => item.Id).Distinct(StringComparer.Ordinal).Take(2).ToArray();
         return matches.Length == 1 && matches[0] != reference
-            ? await project.GetTextListAsync(matches[0], cancellationToken).ConfigureAwait(false)
+            ? await load(matches[0], cancellationToken).ConfigureAwait(false)
             : null;
     }
 
@@ -4360,6 +4371,22 @@ public partial class HmiScreenToHtmlConverter
         IsDefault = entry.Default || (list.DefaultEntryReference is { } reference &&
             (reference.SourceId is not null ? entry.SourceId == reference.SourceId : reference.Name is not null && entry.Name == reference.Name))
     }).ToArray();
+
+    private static HmiState[] CreateGraphicListStates(HmiGraphicList list) => list.Entries.Select(entry => new HmiState
+    {
+        Name = entry.Name,
+        Value = entry.From,
+        MaximumValue = list.RangeType == HmiListRangeType.Decimal && entry.To >= entry.From ? entry.To : null,
+        IsDefault = entry.Default,
+        Image = entry.Image ?? CreateGraphicListImageReference(entry.ImageName),
+        AlternateImage = entry.AlternateImage ?? CreateGraphicListImageReference(entry.AlternateImageName),
+        ImageBlink = entry.ImageBlink,
+        ImageBlinkRate = entry.ImageBlinkRate,
+        ImageScaled = true
+    }).ToArray();
+
+    private static HmiImageSource? CreateGraphicListImageReference(string? name) =>
+        string.IsNullOrWhiteSpace(name) ? null : new HmiImageSource { ImageId = name, ImageName = name };
 
     private static double? GetSymbolicStateValue(HmiSymbolicIOField field, HmiStateTriggerMode triggerMode, HmiHtmlConvertContext context)
     {

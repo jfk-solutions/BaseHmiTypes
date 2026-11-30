@@ -35,6 +35,10 @@ public sealed class HmiGraphicListEntry
     public string? ImageName { get; set; }
 
     public HmiImageSource? Image { get; set; }
+    public string? AlternateImageName { get; set; }
+    public HmiImageSource? AlternateImage { get; set; }
+    public bool ImageBlink { get; set; }
+    public HmiBlinkRate? ImageBlinkRate { get; set; }
 }
 
 public enum HmiGraphicListMode

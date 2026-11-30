@@ -5,6 +5,7 @@ namespace BaseHmiTypes.Screens.Widgets;
 public class HmiSymbolicIOField : HmiTextWidgetBase
 {
     public HmiProperty<string>? ResourceList { get; set; }
+    public HmiProperty<string>? GraphicListReference { get; set; }
     public HmiProperty<int>? SelectedIndex { get; set; }
     public HmiSymbolicIOField()
     {
