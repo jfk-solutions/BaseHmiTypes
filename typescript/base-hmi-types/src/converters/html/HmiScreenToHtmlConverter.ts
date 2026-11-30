@@ -4747,18 +4747,24 @@ async function appendSymbolicInput(
   if (unmatchedCaption === undefined && graphicList === undefined) {
     selectedState ??= rows[0];
   }
+  const imageBlink = (graphicList === undefined
+    ? resolveSymbolicSnapshotValue(symbolicIoField.pictureFlashEnabled, context, tryConvertFaceplateBooleanValue)
+    : undefined) ?? selectedState?.imageBlink;
   if (selectedState !== undefined &&
-      (selectedState.image !== undefined || selectedState.imageBlink && selectedState.alternateImage !== undefined)) {
+      (selectedState.image !== undefined || imageBlink && selectedState.alternateImage !== undefined)) {
     const imageUri = selectedState.image === undefined
       ? undefined
       : await resolveImageUri(selectedState.image, project, signal, context.options.cultureLcid);
     const alternateImageUri = selectedState.alternateImage === undefined
       ? undefined
       : await resolveImageUri(selectedState.alternateImage, project, signal, context.options.cultureLcid);
-    const blinkAlternateImage = selectedState.imageBlink && Boolean(alternateImageUri?.trim());
-    const blinkAlternatePlaceholder = showMissingPicture && selectedState.imageBlink &&
+    const blinkAlternateImage = imageBlink && Boolean(alternateImageUri?.trim());
+    const blinkAlternatePlaceholder = showMissingPicture && imageBlink &&
       selectedState.alternateImage === undefined && Boolean(imageUri?.trim());
-    const blinkDuration = getBlinkDuration(selectedState.imageBlinkRate);
+    const blinkRate = (graphicList === undefined
+      ? resolveStaticValue(symbolicIoField.pictureFlashRate, context, value => Object.values(HmiBlinkRate).find(rate => rate === value))
+      : undefined) ?? selectedState.imageBlinkRate;
+    const blinkDuration = getBlinkDuration(blinkRate);
     const baseFlashStyle = `animation: hmi-symbolic-base-flash ${blinkDuration}s steps(1, end) infinite;`;
     const alternateFlashStyle = `animation: hmi-symbolic-alternate-flash ${blinkDuration}s steps(1, end) infinite;`;
     const centeredPlaceholderStyle = "position: absolute; inset: 0; margin: auto;";
@@ -4780,9 +4786,9 @@ async function appendSymbolicInput(
     appendAttribute(html, "role", "status");
     appendAttribute(html, "data-state-value", selectedState.value === undefined ? undefined : toCss(selectedState.value));
     appendAttribute(html, "data-image-name", selectedState.imageName ?? selectedState.image?.imageName);
-    appendAttribute(html, "data-image-blink", selectedState.imageBlink ? "true" : "false");
+    appendAttribute(html, "data-image-blink", imageBlink ? "true" : "false");
     appendAttribute(html, "data-alternate-image-name", selectedState.alternateImageName ?? selectedState.alternateImage?.imageName);
-    appendAttribute(html, "data-image-blink-rate", selectedState.imageBlinkRate);
+    appendAttribute(html, "data-image-blink-rate", blinkRate);
     html.push(">");
     if (imageUri?.trim()) {
       html.push("<img");

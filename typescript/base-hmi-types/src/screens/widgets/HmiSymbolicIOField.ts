@@ -1,4 +1,4 @@
-import { HmiProperty, HmiColor } from "../base.js";
+import { HmiProperty, HmiColor, type HmiBlinkRate } from "../base.js";
 import { HmiTextWidgetBase } from "./HmiTextWidgetBase.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
 import { HmiState } from "./HmiState.js";
@@ -10,6 +10,10 @@ export class HmiSymbolicIOField extends HmiTextWidgetBase {
   graphicListReference?: HmiProperty<string>;
   /** Shows an icon when a manually configured picture state has no picture to display. */
   showMissingPicturePlaceholder?: boolean;
+  /** Overrides flashing for inline picture states when configured. */
+  pictureFlashEnabled?: HmiProperty<boolean>;
+  /** Overrides the flash rate for inline picture states when configured. */
+  pictureFlashRate?: HmiProperty<HmiBlinkRate>;
   selectedIndex?: HmiProperty<number>;
   /** Configured dropdown entries and their range/bit selection policy. */
   textList?: import('../../text-graphic-lists/HmiTextList.js').HmiTextList;
