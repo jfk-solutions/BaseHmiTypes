@@ -16,6 +16,8 @@ export class HmiSymbolicIOField extends HmiTextWidgetBase {
   /** Bit index used by the single-bit state trigger. Bit zero is the default. */
   stateBitNumber?: HmiProperty<number>;
   value?: HmiProperty<number>;
+  /** Caption to display when the current value matches neither a state nor a default. */
+  unmatchedValueText?: string;
   messageFile?: HmiProperty<string>;
   useVariableMessageFile?: HmiProperty<boolean>;
   useEchoMessage?: HmiProperty<boolean>;

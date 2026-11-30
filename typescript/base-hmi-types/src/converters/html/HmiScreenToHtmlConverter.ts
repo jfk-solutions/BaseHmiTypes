@@ -4718,10 +4718,14 @@ async function appendSymbolicInput(
     ? candidate.value === selectedValue
     : matchesStateValue(candidate, selectedValue));
   if (!binaryList) {
-    selectedState ??= symbolicIoField.states.find(candidate => candidate.isDefault) ?? symbolicIoField.states[0];
+    selectedState ??= symbolicIoField.states.find(candidate => candidate.isDefault);
   }
-  const missingBinaryState = binaryList && selectedState === undefined;
-  const missingBinaryCaption = "***";
+  const unmatchedCaption = selectedState === undefined
+    ? binaryList ? "***" : selectedValue === undefined ? undefined : symbolicIoField.unmatchedValueText
+    : undefined;
+  if (unmatchedCaption === undefined) {
+    selectedState ??= symbolicIoField.states[0];
+  }
   if (selectedState !== undefined &&
       (selectedState.image !== undefined || selectedState.imageBlink && selectedState.alternateImage !== undefined)) {
     const imageUri = selectedState.image === undefined
@@ -4798,7 +4802,7 @@ async function appendSymbolicInput(
     appendAttribute(html, "role", "status");
     appendAttribute(html, "data-state-value", selectedState?.value !== undefined ? toCss(selectedState.value) : undefined);
     html.push(">");
-    if (missingBinaryState) html.push(missingBinaryCaption);
+    if (unmatchedCaption !== undefined) html.push(escapeHtml(unmatchedCaption));
     else appendMultilingualText(html, selectedState?.text, context);
     html.push("</div>");
     return;
@@ -4809,7 +4813,7 @@ async function appendSymbolicInput(
     appendSymbolicPaletteAttributes(html, symbolicIoField, context);
     appendAttribute(html, "type", "text");
     appendAttribute(html, "readonly", "readonly");
-    appendAttribute(html, "value", missingBinaryState ? missingBinaryCaption : selectedState?.text?.getDisplayText(context.options.cultureLcid) ?? "");
+    appendAttribute(html, "value", unmatchedCaption ?? selectedState?.text?.getDisplayText(context.options.cultureLcid) ?? "");
     appendAttribute(html, "data-state-value", selectedState?.value !== undefined ? toCss(selectedState.value) : undefined);
     if (getStaticValue(symbolicIoField.enabled) === false) appendAttribute(html, "disabled", "disabled");
     html.push(">");
@@ -4825,8 +4829,8 @@ async function appendSymbolicInput(
   }
   if (getStaticValue(symbolicIoField.enabled) === false) appendAttribute(html, "disabled", "disabled");
   html.push(">");
-  if (missingBinaryState) {
-    html.push('<option value="" disabled="disabled" selected="selected">', missingBinaryCaption, "</option>");
+  if (unmatchedCaption !== undefined) {
+    html.push('<option value="" disabled="disabled" selected="selected">', escapeHtml(unmatchedCaption), "</option>");
   }
   for (const state of getSortedTextListStates(symbolicIoField, context)) {
     let optionValue = state.value;
