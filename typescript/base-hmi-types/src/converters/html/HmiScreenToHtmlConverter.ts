@@ -6,6 +6,7 @@ import { nativeBarSigmaRampFactors } from "./bar-sigma-ramp.generated.js";
 import { IHmiProject } from "../../projects/IHmiProject.js";
 import { HmiProjectItemKind } from "../../projects/HmiProjectItemKind.js";
 import { HmiListRangeType, HmiTextList, HmiTextListEntryType } from "../../text-graphic-lists/HmiTextList.js";
+import { HmiGraphicList } from "../../text-graphic-lists/HmiGraphicList.js";
 import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiImage } from "../../images/HmiImage.js";
 import { HmiImageType } from "../../images/HmiImageType.js";
@@ -4716,23 +4717,29 @@ async function appendSymbolicInput(
   const textList = symbolicIoField.states.length === 0
     ? await resolveSymbolicTextList(symbolicIoField, project, context, signal)
     : undefined;
-  const rows = textList === undefined ? symbolicIoField.states : createTextListStates(textList);
-  const triggerMode = textList?.rangeType === HmiListRangeType.Binary ? HmiStateTriggerMode.SingleSetBit
-    : textList?.rangeType === HmiListRangeType.Bit ? HmiStateTriggerMode.LeastSignificantBit
-      : textList?.rangeType === HmiListRangeType.Decimal ? HmiStateTriggerMode.Value
+  const graphicList = symbolicIoField.states.length === 0 && textList === undefined && project !== undefined
+    ? await resolveProjectList(resolveStaticValue(symbolicIoField.graphicListReference, context, value => typeof value === "string" ? value : undefined),
+      project, HmiProjectItemKind.GraphicList, project.getGraphicList.bind(project), signal)
+    : undefined;
+  const rows = textList !== undefined ? createTextListStates(textList)
+    : graphicList !== undefined ? createGraphicListStates(graphicList) : symbolicIoField.states;
+  const rangeType = textList?.rangeType ?? graphicList?.rangeType;
+  const triggerMode = rangeType === HmiListRangeType.Binary ? HmiStateTriggerMode.SingleSetBit
+    : rangeType === HmiListRangeType.Bit ? HmiStateTriggerMode.LeastSignificantBit
+      : rangeType === HmiListRangeType.Decimal ? HmiStateTriggerMode.Value
         : getStaticValue(symbolicIoField.stateTriggerMode);
   const binaryList = triggerMode === HmiStateTriggerMode.SingleSetBit;
   const selectedValue = getSymbolicStateValue(symbolicIoField, triggerMode, context);
   let selectedState = selectedValue === undefined ? undefined : rows.find(candidate => binaryList
     ? candidate.value === selectedValue
     : matchesStateValue(candidate, selectedValue));
-  if (!binaryList || textList !== undefined) {
+  if (!binaryList || textList !== undefined || graphicList !== undefined) {
     selectedState ??= rows.find(candidate => candidate.isDefault);
   }
-  const unmatchedCaption = selectedState === undefined
+  const unmatchedCaption = selectedState === undefined && graphicList === undefined
     ? binaryList ? "***" : selectedValue === undefined ? undefined : symbolicIoField.unmatchedValueText
     : undefined;
-  if (unmatchedCaption === undefined) {
+  if (unmatchedCaption === undefined && graphicList === undefined) {
     selectedState ??= rows[0];
   }
   if (selectedState !== undefined &&
@@ -4878,15 +4885,20 @@ async function resolveSymbolicTextList(
 ): Promise<HmiTextList | undefined> {
   if (field.textList !== undefined) return field.textList;
   const reference = resolveStaticValue(field.resourceList, context, value => typeof value === "string" ? value : undefined);
-  if (project === undefined || !reference?.trim()) return undefined;
+  return project === undefined ? undefined : resolveProjectList(reference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
+}
 
-  const exact = await project.getTextList(reference, signal);
+async function resolveProjectList<T>(reference: string | undefined, project: IHmiProject, kind: HmiProjectItemKind,
+  load: (id: string, signal?: AbortSignal) => Promise<T | undefined>, signal?: AbortSignal): Promise<T | undefined> {
+  if (!reference?.trim()) return undefined;
+
+  const exact = await load(reference, signal);
   if (exact !== undefined) return exact;
 
   const items = await project.getItems(signal);
-  const aliases = [...new Set(items.filter(item => item.kind === HmiProjectItemKind.TextList &&
+  const aliases = [...new Set(items.filter(item => item.kind === kind &&
     ordinalIgnoreCaseKey(item.name) === ordinalIgnoreCaseKey(reference)).map(item => item.id))];
-  return aliases.length === 1 && aliases[0] !== reference ? project.getTextList(aliases[0]!, signal) : undefined;
+  return aliases.length === 1 && aliases[0] !== reference ? load(aliases[0]!, signal) : undefined;
 }
 
 function createTextListStates(list: HmiTextList): HmiState[] {
@@ -4902,6 +4914,24 @@ function createTextListStates(list: HmiTextList): HmiState[] {
     isDefault: entry.default || (defaultEntry?.sourceId !== undefined ? entry.sourceId === defaultEntry.sourceId
       : defaultEntry?.name !== undefined && entry.name === defaultEntry.name),
   }));
+}
+
+function createGraphicListStates(list: HmiGraphicList): HmiState[] {
+  return list.entries.map(entry => Object.assign(new HmiState(), {
+    name: entry.name,
+    value: entry.from,
+    maximumValue: list.rangeType === HmiListRangeType.Decimal && entry.to >= entry.from ? entry.to : undefined,
+    isDefault: entry.default,
+    image: entry.image ?? createGraphicListImageReference(entry.imageName),
+    alternateImage: entry.alternateImage ?? createGraphicListImageReference(entry.alternateImageName),
+    imageBlink: entry.imageBlink ?? false,
+    imageBlinkRate: entry.imageBlinkRate,
+    imageScaled: true,
+  }));
+}
+
+function createGraphicListImageReference(name: string | undefined): HmiImageSource | undefined {
+  return name?.trim() ? { imageId: name, imageName: name, kind: HmiImageSourceKind.Uri } : undefined;
 }
 
 function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateTriggerMode | undefined, context: HmiHtmlConvertContext): number | undefined {

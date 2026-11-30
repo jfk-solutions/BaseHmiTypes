@@ -7,6 +7,7 @@ import { HmiTextListSort } from "./HmiTextListSort.js";
 
 export class HmiSymbolicIOField extends HmiTextWidgetBase {
   resourceList?: HmiProperty<string>;
+  graphicListReference?: HmiProperty<string>;
   selectedIndex?: HmiProperty<number>;
   /** Configured dropdown entries and their range/bit selection policy. */
   textList?: import('../../text-graphic-lists/HmiTextList.js').HmiTextList;

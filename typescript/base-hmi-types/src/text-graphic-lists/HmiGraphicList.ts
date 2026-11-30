@@ -1,6 +1,7 @@
 import { IHmiObject } from "../IHmiObject.js";
 import { HmiMultilingualText } from "../common/HmiMultilingualText.js";
 import { HmiImageSource } from "../screens/base/HmiImageSource.js";
+import { HmiBlinkRate } from "../screens/base/HmiProperty.js";
 import { HmiListRangeType, HmiTextGraphicListKind } from "./HmiTextList.js";
 
 export class HmiGraphicList implements IHmiObject {
@@ -22,6 +23,10 @@ export class HmiGraphicListEntry {
   default = false;
   imageName?: string;
   image?: HmiImageSource;
+  alternateImageName?: string;
+  alternateImage?: HmiImageSource;
+  imageBlink?: boolean;
+  imageBlinkRate?: HmiBlinkRate;
 }
 
 export enum HmiGraphicListMode {
