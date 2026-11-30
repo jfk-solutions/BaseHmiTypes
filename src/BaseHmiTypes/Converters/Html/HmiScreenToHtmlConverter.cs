@@ -631,7 +631,11 @@ public partial class HmiScreenToHtmlConverter
     {
         html.Append("<div");
         AppendCommonAttributes(html, dotNetControl, context, additionalStyle: "display: flex; flex-direction: column; overflow: hidden;");
-        html.Append("><div style=\"flex: 0 0 auto; padding: 2px 4px; border-bottom: 1px solid currentColor;\">.NET control</div>")
+        AppendAttribute(html, "data-host-technology", dotNetControl.HostTechnology);
+        AppendAttribute(html, "data-state-length", dotNetControl.StateLength?.ToString(CultureInfo.InvariantCulture));
+        var technology = string.IsNullOrWhiteSpace(dotNetControl.HostTechnology) ? ".NET" : dotNetControl.HostTechnology;
+        html.Append("><div style=\"flex: 0 0 auto; padding: 2px 4px; border-bottom: 1px solid currentColor;\">")
+            .Append(WebUtility.HtmlEncode(technology)).Append(" control</div>")
             .Append("<div style=\"flex: 1 1 auto; display: grid; place-items: center; overflow: hidden;\">Metadata preserved</div>");
         foreach (var child in dotNetControl.Items)
             await AppendItemAsync(html, child, project, context, screenStack, cancellationToken).ConfigureAwait(false);

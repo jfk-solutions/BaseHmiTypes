@@ -7,4 +7,8 @@ public class HmiDotNetControlContainer : HmiContainerBase
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiDotNetControlContainer;
     }
 
+    public string? HostTechnology { get; set; }
+
+    /// <summary>The number of persisted state bytes, when available.</summary>
+    public int? StateLength { get; set; }
 }
