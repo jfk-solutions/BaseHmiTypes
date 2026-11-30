@@ -529,9 +529,7 @@ public partial class HmiScreenToHtmlConverter
             html.Append("<span aria-hidden=\"true\">").Append(WebUtility.HtmlEncode(container.Name)).Append("</span>");
         else if (isEmptyCustomWidget)
             html.Append("<div class=\"hmi-hosted-window-content\" style=\"flex: 1 1 auto; display: grid; place-items: center; min-height: 0; overflow: hidden;\">")
-                .Append(WebUtility.HtmlEncode(ResolveStaticValue(customWidget!.HostedTemplate, context)
-                    ?? ResolveStaticValue(customWidget.HostedApplication, context)
-                    ?? container.Name))
+                .Append(WebUtility.HtmlEncode(GetHostedWindowTitle(customWidget!, context)))
                 .Append("</div>");
         if (container is HmiLayoutContainerBase { ChildCoordinateSpace: HmiChildCoordinateSpace.ScreenAbsolute } layoutContainer)
         {
@@ -567,19 +565,27 @@ public partial class HmiScreenToHtmlConverter
         return style.ToString();
     }
 
+    private static string? GetHostedWindowTitle(
+        HmiCustomWidgetContainer container,
+        HmiHtmlConvertContext context)
+    {
+        var template = ResolveStaticValue(container.HostedTemplate, context);
+        if (!string.IsNullOrWhiteSpace(template))
+            return template;
+        var application = ResolveStaticValue(container.HostedApplication, context);
+        return string.IsNullOrWhiteSpace(application) ? container.Name : application;
+    }
+
     private static void AppendHostedWindowCaption(
         StringBuilder html,
         HmiCustomWidgetContainer container,
         HmiHtmlConvertContext context)
     {
-        var title = ResolveStaticValue(container.HostedTemplate, context)
-            ?? ResolveStaticValue(container.HostedApplication, context)
-            ?? container.Name;
         html.Append("<div class=\"hmi-hosted-window-caption\" style=\"flex: 0 0 auto; display: flex; align-items: center; min-height: 22px; padding: 2px 4px; background: #d7dce3; color: #111827;");
         if (ResolveStaticValue(container.Movable, context))
             html.Append("cursor: move;");
         html.Append("\"><span style=\"flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\">")
-            .Append(WebUtility.HtmlEncode(title)).Append("</span>");
+            .Append(WebUtility.HtmlEncode(GetHostedWindowTitle(container, context))).Append("</span>");
         if (ResolveStaticValue(container.ShowMaximizeButton, context))
             html.Append("<button type=\"button\" aria-label=\"Maximize\" disabled style=\"flex: 0 0 auto;\">□</button>");
         if (ResolveStaticValue(container.ShowCloseButton, context))
