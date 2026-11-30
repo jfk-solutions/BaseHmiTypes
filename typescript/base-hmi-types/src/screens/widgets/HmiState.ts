@@ -2,6 +2,7 @@ import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiBlinkRate, HmiColor, HmiFillPattern, HmiFont, HmiGradientDirection, HmiHorizontalAlignment, HmiImageSource, HmiVerticalAlignment } from "../base.js";
 import { HmiDisplayParameterSource } from "./HmiDisplayParameterSource.js";
 import { HmiStateAccess } from "./HmiStateAccess.js";
+import { HmiStateValueComparison } from "./HmiStateValueComparison.js";
 
 export class HmiState {
   /** Parser-specific format of sourceData. */
@@ -12,6 +13,8 @@ export class HmiState {
   readonly sourceProperties: Record<string, string> = {};
   name?: string;
   value?: number;
+  /** One-sided comparison against value, when configured. */
+  valueComparison?: HmiStateValueComparison;
   /** Inclusive upper bound for a range state; omitted for an exact value. */
   maximumValue?: number;
   /** Used when no configured value or range matches. */

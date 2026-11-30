@@ -100,6 +100,7 @@ import { HmiButtonBase } from "../../screens/widgets/HmiButtonBase.js";
 import { HmiBar, HmiBarFillStyle, HmiBarValueMapping } from "../../screens/widgets/HmiBar.js";
 import { HmiDisabledImageMode } from "../../screens/widgets/HmiDisabledImageMode.js";
 import { HmiState } from "../../screens/widgets/HmiState.js";
+import { HmiStateValueComparison } from "../../screens/widgets/HmiStateValueComparison.js";
 import { HmiCheckBoxGroup } from "../../screens/widgets/HmiCheckBoxGroup.js";
 import { HmiDateTimeField } from "../../screens/widgets/HmiDateTimeField.js";
 import { HmiClock } from "../../screens/widgets/HmiClock.js";
@@ -4703,7 +4704,7 @@ async function appendSymbolicInput(
   signal?: AbortSignal,
 ): Promise<void> {
   const selectedValue = getStaticValue(symbolicIoField.value);
-  const selectedState = symbolicIoField.states.find(candidate => candidate.value !== undefined && selectedValue !== undefined && selectedValue >= candidate.value && selectedValue <= (candidate.maximumValue ?? candidate.value))
+  const selectedState = (selectedValue === undefined ? undefined : symbolicIoField.states.find(candidate => matchesStateValue(candidate, selectedValue)))
     ?? symbolicIoField.states.find(candidate => candidate.isDefault)
     ?? symbolicIoField.states[0];
   if (selectedState !== undefined &&
@@ -4834,6 +4835,18 @@ function getSortedTextListStates(field: HmiSymbolicIOField, context: HmiHtmlConv
       a.text?.getDisplayText(culture) ?? "", b.text?.getDisplayText(culture) ?? ""));
   }
   return field.states;
+}
+
+function matchesStateValue(state: HmiState, value: number): boolean {
+  const boundary = state.value;
+  if (boundary === undefined) return false;
+  switch (state.valueComparison) {
+    case HmiStateValueComparison.LessThan: return value < boundary;
+    case HmiStateValueComparison.LessThanOrEqual: return value <= boundary;
+    case HmiStateValueComparison.GreaterThan: return value > boundary;
+    case HmiStateValueComparison.GreaterThanOrEqual: return value >= boundary;
+    default: return value >= boundary && value <= (state.maximumValue ?? boundary);
+  }
 }
 
 function createFontWritingModeStyle(font: HmiFont | undefined): string | undefined {
