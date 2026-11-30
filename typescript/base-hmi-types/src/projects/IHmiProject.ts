@@ -50,6 +50,8 @@ export interface IHmiProjectFolder {
 
 export interface IHmiScreenProvider {
   getScreen(id: string, signal?: AbortSignal): Promise<HmiScreenBase | undefined>;
+  /** Resolves a reference using the project scope of its containing screen. */
+  getReferencedScreen?(containingScreen: HmiScreenBase, id: string, signal?: AbortSignal): Promise<HmiScreenBase | undefined>;
 }
 
 export interface IHmiFaceplateProvider {
