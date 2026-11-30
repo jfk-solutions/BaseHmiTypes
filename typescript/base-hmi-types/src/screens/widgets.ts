@@ -1,5 +1,6 @@
 export * from "./widgets/HmiTouchArea.js";
 export * from "./widgets/HmiState.js";
+export * from "./widgets/HmiPictureColorKey.js";
 export * from "./widgets/HmiStateValueComparison.js";
 export * from "./widgets/HmiStateAccess.js";
 export * from "./widgets/HmiStateTriggerMode.js";

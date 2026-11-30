@@ -103,6 +103,7 @@ import { HmiButtonBase } from "../../screens/widgets/HmiButtonBase.js";
 import { HmiBar, HmiBarFillStyle, HmiBarValueMapping } from "../../screens/widgets/HmiBar.js";
 import { HmiDisabledImageMode } from "../../screens/widgets/HmiDisabledImageMode.js";
 import { HmiState } from "../../screens/widgets/HmiState.js";
+import type { HmiPictureColorKey } from "../../screens/widgets/HmiPictureColorKey.js";
 import { HmiStateTriggerMode } from "../../screens/widgets/HmiStateTriggerMode.js";
 import { HmiStateValueComparison } from "../../screens/widgets/HmiStateValueComparison.js";
 import { HmiCheckBoxGroup } from "../../screens/widgets/HmiCheckBoxGroup.js";
@@ -4775,7 +4776,8 @@ async function appendSymbolicInput(
       ? appendCssDeclaration(imageLayoutStyle, baseFlashStyle)
       : imageLayoutStyle;
     let stateStyle = createSymbolicStateStyle(symbolicIoField, selectedState, disabledForeground, context);
-    if (selectedState.imageBackgroundTransparent !== true && selectedState.imageBackgroundColor !== undefined)
+    if (selectedState.imageColorKey === undefined && selectedState.imageBackgroundTransparent !== true &&
+        selectedState.imageBackgroundColor !== undefined)
       stateStyle = appendCssDeclaration(stateStyle, `background-color: ${colorToCss(selectedState.imageBackgroundColor)};`);
     stateStyle = appendCssDeclaration(stateStyle, "overflow: hidden;");
 
@@ -4795,8 +4797,10 @@ async function appendSymbolicInput(
       appendAttribute(html, "src", imageUri);
       appendAttribute(html, "alt", selectedState.name ?? selectedState.imageName ?? selectedState.image?.imageName ?? symbolicIoField.name);
       appendAttribute(html, "class", "hmi-symbolic-image-base");
-      if (selectedState.imageBackgroundTransparent === true && selectedState.imageBackgroundColor !== undefined) {
-        const key = selectedState.imageBackgroundColor;
+      const key = selectedState.imageColorKey !== undefined
+        ? resolvePictureColorKey(selectedState.imageColorKey, context)
+        : selectedState.imageBackgroundTransparent === true ? selectedState.imageBackgroundColor : undefined;
+      if (key !== undefined) {
         appendAttribute(html, "data-hmi-image-color-key", `${key.red},${key.green},${key.blue}`);
       }
       appendAttribute(html, "style", imageStyle);
@@ -4811,8 +4815,10 @@ async function appendSymbolicInput(
       appendAttribute(html, "src", alternateImageUri);
       appendAttribute(html, "alt", selectedState.name ?? selectedState.alternateImageName ?? selectedState.alternateImage?.imageName ?? symbolicIoField.name);
       appendAttribute(html, "class", "hmi-symbolic-image-alternate");
-      if (selectedState.alternateImageBackgroundTransparent === true && selectedState.alternateImageBackgroundColor !== undefined) {
-        const key = selectedState.alternateImageBackgroundColor;
+      const key = selectedState.alternateImageColorKey !== undefined
+        ? resolvePictureColorKey(selectedState.alternateImageColorKey, context)
+        : selectedState.alternateImageBackgroundTransparent === true ? selectedState.alternateImageBackgroundColor : undefined;
+      if (key !== undefined) {
         appendAttribute(html, "data-hmi-image-color-key", `${key.red},${key.green},${key.blue}`);
       }
       appendAttribute(html, "style", alternateStyle);
@@ -4954,6 +4960,12 @@ function createGraphicListStates(list: HmiGraphicList): HmiState[] {
 
 function createGraphicListImageReference(name: string | undefined): HmiImageSource | undefined {
   return name?.trim() ? { imageId: name, imageName: name, kind: HmiImageSourceKind.Uri } : undefined;
+}
+
+function resolvePictureColorKey(key: HmiPictureColorKey, context: HmiHtmlConvertContext): HmiColor | undefined {
+  return key.color !== undefined && resolveSymbolicSnapshotValue(key.enabled, context, tryConvertFaceplateBooleanValue)
+    ? resolveSymbolicSnapshotValue(key.color, context, tryConvertFaceplateColorValue)
+    : undefined;
 }
 
 function appendSymbolicMissingPicture(html: string[], phaseStyle?: string): void {

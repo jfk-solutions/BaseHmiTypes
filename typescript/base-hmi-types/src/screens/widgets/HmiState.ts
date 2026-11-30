@@ -3,6 +3,7 @@ import { HmiBlinkRate, HmiColor, HmiFillPattern, HmiFont, HmiGradientDirection, 
 import { HmiDisplayParameterSource } from "./HmiDisplayParameterSource.js";
 import { HmiStateAccess } from "./HmiStateAccess.js";
 import { HmiStateValueComparison } from "./HmiStateValueComparison.js";
+import type { HmiPictureColorKey } from "./HmiPictureColorKey.js";
 
 export class HmiState {
   /** Parser-specific format of sourceData. */
@@ -41,6 +42,10 @@ export class HmiState {
   /** RGB key for the alternate/flashing picture, independent of the base image. */
   alternateImageBackgroundColor?: HmiColor;
   alternateImageBackgroundTransparent?: boolean;
+  /** Transparency key for the basic picture, separate from background paint. */
+  imageColorKey?: HmiPictureColorKey;
+  /** Transparency key for the flash picture, separate from background paint. */
+  alternateImageColorKey?: HmiPictureColorKey;
   imageHorizontalAlignment?: HmiHorizontalAlignment;
   imageVerticalAlignment?: HmiVerticalAlignment;
   captionColor?: HmiColor;
