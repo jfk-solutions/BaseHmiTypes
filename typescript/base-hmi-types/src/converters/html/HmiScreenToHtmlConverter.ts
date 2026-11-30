@@ -4799,6 +4799,11 @@ async function appendSymbolicInput(
   html.push("<select");
   appendCommonAttributes(html, symbolicIoField, context, true, textStateStyle);
   appendSymbolicPaletteAttributes(html, symbolicIoField, context);
+  const showDropDownList = context.effectiveProperties.resolve(symbolicIoField, "ShowDropDownList", symbolicIoField.showDropDownList);
+  if (getStaticValue(showDropDownList) === false) {
+    const rows = getStaticValue(symbolicIoField.visibleRowCount) ?? 0;
+    appendAttribute(html, "size", toCss(Math.max(2, rows > 0 ? rows : symbolicIoField.states.length)));
+  }
   if (getStaticValue(symbolicIoField.enabled) === false) appendAttribute(html, "disabled", "disabled");
   html.push(">");
   for (const state of symbolicIoField.states) {

@@ -26,6 +26,7 @@ export class HmiSymbolicIOField extends HmiTextWidgetBase {
   mode?: HmiProperty<number>;
   showDropDownButton?: HmiProperty<boolean>;
   showDropDownList?: HmiProperty<boolean>;
+  visibleRowCount?: HmiProperty<number>;
   selectionForegroundColor?: HmiProperty<HmiColor>;
   selectionBackgroundColor?: HmiProperty<HmiColor>;
   listForegroundColor?: HmiProperty<HmiColor>;
