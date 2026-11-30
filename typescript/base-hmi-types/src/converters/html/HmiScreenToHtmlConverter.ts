@@ -4,6 +4,8 @@ import { HmiCharacterScreen } from "../../screens/screen/HmiCharacterScreen.js";
 import { formatScaleLabel } from "./format-scale-label.js";
 import { nativeBarSigmaRampFactors } from "./bar-sigma-ramp.generated.js";
 import { IHmiProject } from "../../projects/IHmiProject.js";
+import { HmiProjectItemKind } from "../../projects/HmiProjectItemKind.js";
+import { HmiListRangeType, HmiTextList, HmiTextListEntryType } from "../../text-graphic-lists/HmiTextList.js";
 import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiImage } from "../../images/HmiImage.js";
 import { HmiImageType } from "../../images/HmiImageType.js";
@@ -4711,20 +4713,27 @@ async function appendSymbolicInput(
     ? resolveStaticValue(context.effectiveProperties.resolve(symbolicIoField, "DisabledForegroundColor", symbolicIoField.disabledForegroundColor),
       context, tryConvertFaceplateColorValue)
     : undefined;
-  const triggerMode = getStaticValue(symbolicIoField.stateTriggerMode);
+  const textList = symbolicIoField.states.length === 0
+    ? await resolveSymbolicTextList(symbolicIoField, project, context, signal)
+    : undefined;
+  const rows = textList === undefined ? symbolicIoField.states : createTextListStates(textList);
+  const triggerMode = textList?.rangeType === HmiListRangeType.Binary ? HmiStateTriggerMode.SingleSetBit
+    : textList?.rangeType === HmiListRangeType.Bit ? HmiStateTriggerMode.LeastSignificantBit
+      : textList?.rangeType === HmiListRangeType.Decimal ? HmiStateTriggerMode.Value
+        : getStaticValue(symbolicIoField.stateTriggerMode);
   const binaryList = triggerMode === HmiStateTriggerMode.SingleSetBit;
   const selectedValue = getSymbolicStateValue(symbolicIoField, triggerMode, context);
-  let selectedState = selectedValue === undefined ? undefined : symbolicIoField.states.find(candidate => binaryList
+  let selectedState = selectedValue === undefined ? undefined : rows.find(candidate => binaryList
     ? candidate.value === selectedValue
     : matchesStateValue(candidate, selectedValue));
-  if (!binaryList) {
-    selectedState ??= symbolicIoField.states.find(candidate => candidate.isDefault);
+  if (!binaryList || textList !== undefined) {
+    selectedState ??= rows.find(candidate => candidate.isDefault);
   }
   const unmatchedCaption = selectedState === undefined
     ? binaryList ? "***" : selectedValue === undefined ? undefined : symbolicIoField.unmatchedValueText
     : undefined;
   if (unmatchedCaption === undefined) {
-    selectedState ??= symbolicIoField.states[0];
+    selectedState ??= rows[0];
   }
   if (selectedState !== undefined &&
       (selectedState.image !== undefined || selectedState.imageBlink && selectedState.alternateImage !== undefined)) {
@@ -4824,15 +4833,15 @@ async function appendSymbolicInput(
   appendSymbolicPaletteAttributes(html, symbolicIoField, context);
   const showDropDownList = context.effectiveProperties.resolve(symbolicIoField, "ShowDropDownList", symbolicIoField.showDropDownList);
   if (getStaticValue(showDropDownList) === false) {
-    const rows = getStaticValue(symbolicIoField.visibleRowCount) ?? 0;
-    appendAttribute(html, "size", toCss(Math.max(2, rows > 0 ? rows : symbolicIoField.states.length)));
+    const visibleRows = getStaticValue(symbolicIoField.visibleRowCount) ?? 0;
+    appendAttribute(html, "size", toCss(Math.max(2, visibleRows > 0 ? visibleRows : rows.length)));
   }
   if (getStaticValue(symbolicIoField.enabled) === false) appendAttribute(html, "disabled", "disabled");
   html.push(">");
   if (unmatchedCaption !== undefined) {
     html.push('<option value="" disabled="disabled" selected="selected">', escapeHtml(unmatchedCaption), "</option>");
   }
-  for (const state of getSortedTextListStates(symbolicIoField, context)) {
+  for (const state of getSortedTextListStates(rows, getStaticValue(symbolicIoField.textListSort), context)) {
     let optionValue = state.value;
     if (binaryList) {
       if (optionValue === undefined || !Number.isInteger(optionValue) || optionValue < 0 || optionValue > 31) continue;
@@ -4851,18 +4860,48 @@ async function appendSymbolicInput(
   html.push("</select>");
 }
 
-function getSortedTextListStates(field: HmiSymbolicIOField, context: HmiHtmlConvertContext): readonly HmiState[] {
-  const sort = getStaticValue(field.textListSort);
+function getSortedTextListStates(rows: readonly HmiState[], sort: HmiTextListSort | undefined, context: HmiHtmlConvertContext): readonly HmiState[] {
   if (sort === HmiTextListSort.Value) {
-    return [...field.states].sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity));
+    return [...rows].sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity));
   }
   if (sort === HmiTextListSort.Text) {
     const culture = context.options.cultureLcid;
     const collator = new Intl.Collator(tryWindowsCultureName(culture) ?? "en");
-    return [...field.states].sort((a, b) => collator.compare(
+    return [...rows].sort((a, b) => collator.compare(
       a.text?.getDisplayText(culture) ?? "", b.text?.getDisplayText(culture) ?? ""));
   }
-  return field.states;
+  return rows;
+}
+
+async function resolveSymbolicTextList(
+  field: HmiSymbolicIOField, project: IHmiProject | undefined, context: HmiHtmlConvertContext, signal?: AbortSignal,
+): Promise<HmiTextList | undefined> {
+  if (field.textList !== undefined) return field.textList;
+  const reference = resolveStaticValue(field.resourceList, context, value => typeof value === "string" ? value : undefined);
+  if (project === undefined || !reference?.trim()) return undefined;
+
+  const exact = await project.getTextList(reference, signal);
+  if (exact !== undefined) return exact;
+
+  const items = await project.getItems(signal);
+  const aliases = [...new Set(items.filter(item => item.kind === HmiProjectItemKind.TextList &&
+    ordinalIgnoreCaseKey(item.name) === ordinalIgnoreCaseKey(reference)).map(item => item.id))];
+  return aliases.length === 1 && aliases[0] !== reference ? project.getTextList(aliases[0]!, signal) : undefined;
+}
+
+function createTextListStates(list: HmiTextList): HmiState[] {
+  const isDecimal = list.rangeType === HmiListRangeType.Decimal;
+  const defaultEntry = list.defaultEntryReference;
+  return list.entries.map(entry => Object.assign(new HmiState(), {
+    name: entry.name,
+    text: entry.text,
+    value: isDecimal && entry.entryType === HmiTextListEntryType.To ? entry.to : entry.from,
+    maximumValue: isDecimal && entry.entryType === HmiTextListEntryType.Range ? entry.to : undefined,
+    valueComparison: isDecimal && entry.entryType === HmiTextListEntryType.To ? HmiStateValueComparison.LessThanOrEqual
+      : isDecimal && entry.entryType === HmiTextListEntryType.From ? HmiStateValueComparison.GreaterThanOrEqual : undefined,
+    isDefault: entry.default || (defaultEntry?.sourceId !== undefined ? entry.sourceId === defaultEntry.sourceId
+      : defaultEntry?.name !== undefined && entry.name === defaultEntry.name),
+  }));
 }
 
 function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateTriggerMode | undefined, context: HmiHtmlConvertContext): number | undefined {
