@@ -844,7 +844,7 @@ export class HmiScreenToHtmlConverter {
       if (contentStyle !== undefined) {
         html.push('<div class="hmi-screen-window-content"');
         appendAttribute(html, "style", contentStyle);
-        html.push("<div");
+        html.push("><div");
         appendAttribute(html, "style", createScreenWindowTransformStyle(screenWindow, resolved));
         html.push(">");
       }
@@ -920,8 +920,10 @@ function createScreenWindowContentStyle(
 ): string | undefined {
   const fitScreen = getStaticValueOrDefault(screenWindow.fitScreenToWindow, false);
   const zoom = getScreenWindowZoom(screenWindow);
-  const screenWidth = getScreenWindowContentExtent(getStaticValueOrDefault(resolved.width, 0), screenWindow.offsetLeft);
-  const screenHeight = getScreenWindowContentExtent(getStaticValueOrDefault(resolved.height, 0), screenWindow.offsetTop);
+  const sourceWidth = getStaticValueOrDefault(resolved.width, 0);
+  const sourceHeight = getStaticValueOrDefault(resolved.height, 0);
+  const screenWidth = getScreenWindowContentExtent(sourceWidth, screenWindow.offsetLeft);
+  const screenHeight = getScreenWindowContentExtent(sourceHeight, screenWindow.offsetTop);
   const windowWidth = getStaticValueOrDefault(screenWindow.width, 0);
   const windowHeight = getStaticValueOrDefault(screenWindow.height, 0);
   let scaleX: number;
@@ -929,7 +931,7 @@ function createScreenWindowContentStyle(
   if (fitScreen && screenWidth > 0 && screenHeight > 0) {
     scaleX = windowWidth / screenWidth;
     scaleY = windowHeight / screenHeight;
-  } else if (Math.abs(zoom - 1) > 0.000001) {
+  } else if (Math.abs(zoom - 1) > 0.000001 || screenWidth < sourceWidth || screenHeight < sourceHeight) {
     scaleX = zoom;
     scaleY = zoom;
   } else {
