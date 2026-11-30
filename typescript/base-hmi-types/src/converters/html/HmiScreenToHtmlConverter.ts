@@ -100,6 +100,7 @@ import { HmiButtonBase } from "../../screens/widgets/HmiButtonBase.js";
 import { HmiBar, HmiBarFillStyle, HmiBarValueMapping } from "../../screens/widgets/HmiBar.js";
 import { HmiDisabledImageMode } from "../../screens/widgets/HmiDisabledImageMode.js";
 import { HmiState } from "../../screens/widgets/HmiState.js";
+import { HmiStateTriggerMode } from "../../screens/widgets/HmiStateTriggerMode.js";
 import { HmiStateValueComparison } from "../../screens/widgets/HmiStateValueComparison.js";
 import { HmiCheckBoxGroup } from "../../screens/widgets/HmiCheckBoxGroup.js";
 import { HmiDateTimeField } from "../../screens/widgets/HmiDateTimeField.js";
@@ -4703,7 +4704,7 @@ async function appendSymbolicInput(
   context: HmiHtmlConvertContext,
   signal?: AbortSignal,
 ): Promise<void> {
-  const selectedValue = getStaticValue(symbolicIoField.value);
+  const selectedValue = getSymbolicStateValue(symbolicIoField);
   const selectedState = (selectedValue === undefined ? undefined : symbolicIoField.states.find(candidate => matchesStateValue(candidate, selectedValue)))
     ?? symbolicIoField.states.find(candidate => candidate.isDefault)
     ?? symbolicIoField.states[0];
@@ -4835,6 +4836,20 @@ function getSortedTextListStates(field: HmiSymbolicIOField, context: HmiHtmlConv
       a.text?.getDisplayText(culture) ?? "", b.text?.getDisplayText(culture) ?? ""));
   }
   return field.states;
+}
+
+function getSymbolicStateValue(field: HmiSymbolicIOField): number | undefined {
+  const value = getStaticValue(field.value);
+  if (value === undefined || getStaticValue(field.stateTriggerMode) !== HmiStateTriggerMode.LeastSignificantBit) {
+    return value;
+  }
+
+  const bit = getStaticValue(field.stateBitNumber) ?? 0;
+  if (!Number.isInteger(bit) || bit < 0 || bit > 31 || !Number.isInteger(value) || value < -0x80000000 || value > 0xffffffff) {
+    return undefined;
+  }
+
+  return (value >>> bit) & 1;
 }
 
 function matchesStateValue(state: HmiState, value: number): boolean {

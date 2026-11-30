@@ -13,6 +13,8 @@ export class HmiSymbolicIOField extends HmiTextWidgetBase {
   readonly states: HmiState[] = [];
   configuredStateCount?: HmiProperty<number>;
   stateTriggerMode?: HmiProperty<HmiStateTriggerMode>;
+  /** Bit index used by the single-bit state trigger. Bit zero is the default. */
+  stateBitNumber?: HmiProperty<number>;
   value?: HmiProperty<number>;
   messageFile?: HmiProperty<string>;
   useVariableMessageFile?: HmiProperty<boolean>;
