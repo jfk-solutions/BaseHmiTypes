@@ -17,6 +17,8 @@ public sealed class HmiState
     public string? Name { get; set; }
 
     public double? Value { get; set; }
+    /// <summary>One-sided comparison against Value, when configured.</summary>
+    public HmiStateValueComparison? ValueComparison { get; set; }
 
     /// <summary>Inclusive upper bound for a range state; omitted for an exact value.</summary>
     public double? MaximumValue { get; set; }

@@ -4151,7 +4151,9 @@ public partial class HmiScreenToHtmlConverter
         CancellationToken cancellationToken)
     {
         double? selectedValue = symbolicIoField.Value is null ? null : ResolveStaticValue(symbolicIoField.Value, context);
-        var selectedState = symbolicIoField.States.FirstOrDefault(candidate => candidate.Value is double from && selectedValue >= from && selectedValue <= (candidate.MaximumValue ?? from))
+        var selectedState = (selectedValue is double valueSnapshot
+                ? symbolicIoField.States.FirstOrDefault(candidate => MatchesStateValue(candidate, valueSnapshot))
+                : null)
             ?? symbolicIoField.States.FirstOrDefault(candidate => candidate.IsDefault)
             ?? symbolicIoField.States.FirstOrDefault();
         if (selectedState is not null &&
@@ -4280,6 +4282,20 @@ public partial class HmiScreenToHtmlConverter
             html.Append("</option>");
         }
         html.Append("</select>");
+    }
+
+    private static bool MatchesStateValue(HmiState state, double value)
+    {
+        if (state.Value is not double boundary)
+            return false;
+        return state.ValueComparison switch
+        {
+            HmiStateValueComparison.LessThan => value < boundary,
+            HmiStateValueComparison.LessThanOrEqual => value <= boundary,
+            HmiStateValueComparison.GreaterThan => value > boundary,
+            HmiStateValueComparison.GreaterThanOrEqual => value >= boundary,
+            _ => value >= boundary && value <= (state.MaximumValue ?? boundary)
+        };
     }
 
     private static string? CreateFontWritingModeStyle(HmiFont? font, HmiHtmlConvertContext context)
