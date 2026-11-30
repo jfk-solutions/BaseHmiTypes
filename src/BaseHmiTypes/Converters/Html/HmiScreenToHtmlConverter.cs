@@ -4223,7 +4223,8 @@ public partial class HmiScreenToHtmlConverter
             if (blinkAlternateImage || blinkAlternatePlaceholder)
                 imageStyle = AppendCssDeclaration(imageStyle, baseFlashStyle);
             var stateStyle = CreateSymbolicStateStyle(symbolicIoField, selectedState, disabledForeground, context);
-            if (selectedState.ImageBackgroundTransparent != true && selectedState.ImageBackgroundColor is HmiColor imageBackgroundColor)
+            if (selectedState.ImageColorKey is null && selectedState.ImageBackgroundTransparent != true &&
+                selectedState.ImageBackgroundColor is HmiColor imageBackgroundColor)
                 stateStyle = AppendCssDeclaration(stateStyle, $"background-color: {ToCss(imageBackgroundColor)};");
             stateStyle = AppendCssDeclaration(stateStyle, "overflow: hidden;");
 
@@ -4244,7 +4245,10 @@ public partial class HmiScreenToHtmlConverter
                 AppendAttribute(html, "src", imageUri);
                 AppendAttribute(html, "alt", selectedState.Name ?? selectedState.ImageName ?? selectedState.Image?.ImageName ?? symbolicIoField.Name);
                 AppendAttribute(html, "class", "hmi-symbolic-image-base");
-                if (selectedState.ImageBackgroundTransparent == true && selectedState.ImageBackgroundColor is { } baseKey)
+                var imageKey = selectedState.ImageColorKey is { } configuredKey
+                    ? ResolvePictureColorKey(configuredKey, context)
+                    : selectedState.ImageBackgroundTransparent == true ? selectedState.ImageBackgroundColor : null;
+                if (imageKey is { } baseKey)
                     AppendAttribute(html, "data-hmi-image-color-key", $"{baseKey.Red},{baseKey.Green},{baseKey.Blue}");
                 AppendAttribute(html, "style", imageStyle);
                 html.Append('>');
@@ -4261,7 +4265,10 @@ public partial class HmiScreenToHtmlConverter
                 AppendAttribute(html, "src", alternateImageUri);
                 AppendAttribute(html, "alt", selectedState.Name ?? selectedState.AlternateImageName ?? selectedState.AlternateImage?.ImageName ?? symbolicIoField.Name);
                 AppendAttribute(html, "class", "hmi-symbolic-image-alternate");
-                if (selectedState.AlternateImageBackgroundTransparent == true && selectedState.AlternateImageBackgroundColor is { } flashKey)
+                var alternateKey = selectedState.AlternateImageColorKey is { } configuredKey
+                    ? ResolvePictureColorKey(configuredKey, context)
+                    : selectedState.AlternateImageBackgroundTransparent == true ? selectedState.AlternateImageBackgroundColor : null;
+                if (alternateKey is { } flashKey)
                     AppendAttribute(html, "data-hmi-image-color-key", $"{flashKey.Red},{flashKey.Green},{flashKey.Blue}");
                 AppendAttribute(html, "style", alternateStyle);
                 html.Append('>');
@@ -4412,6 +4419,11 @@ public partial class HmiScreenToHtmlConverter
 
     private static HmiImageSource? CreateGraphicListImageReference(string? name) =>
         string.IsNullOrWhiteSpace(name) ? null : new HmiImageSource { ImageId = name, ImageName = name };
+
+    private static HmiColor? ResolvePictureColorKey(HmiPictureColorKey key, HmiHtmlConvertContext context) =>
+        key.Color is not null && ResolveSymbolicSnapshotValue(key.Enabled, context)
+            ? ResolveSymbolicSnapshotValue(key.Color, context, allowTypeConversion: false)
+            : null;
 
     private static void AppendSymbolicMissingPicture(StringBuilder html, string? phaseStyle = null)
     {

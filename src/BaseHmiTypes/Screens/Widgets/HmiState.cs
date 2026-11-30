@@ -68,6 +68,10 @@ public sealed class HmiState
     public HmiColor? AlternateImageBackgroundColor { get; set; }
 
     public bool? AlternateImageBackgroundTransparent { get; set; }
+    /// <summary>Transparency key for the basic picture, separate from background paint.</summary>
+    public HmiPictureColorKey? ImageColorKey { get; set; }
+    /// <summary>Transparency key for the flash picture, separate from background paint.</summary>
+    public HmiPictureColorKey? AlternateImageColorKey { get; set; }
 
     public HmiHorizontalAlignment? ImageHorizontalAlignment { get; set; }
 
