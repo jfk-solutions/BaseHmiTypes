@@ -5,6 +5,11 @@ using BaseHmiTypes.Common;
 
 public abstract class HmiScreenBase : HmiScreenModelBase
 {
+    /// <summary>Preferred order of LCIDs for localized screen resources.</summary>
+    public List<int> LanguageOrder { get; } = [];
+
+    public HmiScreenScriptContext? ScriptContext { get; set; }
+
     /// <summary>Explicit property omissions reported by a Unified engineering export.</summary>
     public List<string> UnifiedExportWarnings { get; } = [];
 

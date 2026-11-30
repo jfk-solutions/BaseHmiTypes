@@ -206,7 +206,7 @@ internal sealed class HmiUnifiedXmlModelWriter
             {
                 if (model is HmiIOField io && property.Name == "Text" && io.ProcessValue != null) continue;
                 var value = property.GetValue(model); if (value == null) continue;
-                var settings = value.GetType().GetProperty("UnifiedTagDynamization")?.GetValue(value) as HmiUnifiedTagDynamization;
+                var settings = value.GetType().GetProperty(nameof(HmiDynamicProperty<object>.BindingSettings))?.GetValue(value) as HmiPropertyBindingSettings;
                 var target = model is HmiMediaControl && property.Name == "Source" ? "Url" : property.Name == "GraphicStretchMode" && model is not HmiScreenBase ? "GraphicStretchMode" : NativeName(property.Name);
                 if (settings != null)
                 {
@@ -260,7 +260,7 @@ internal sealed class HmiUnifiedXmlModelWriter
             var name = item.GetType().Name.Substring(3);
             return System.Text.RegularExpressions.Regex.Replace(name, "(?<!^)([A-Z][a-z]|(?<=[a-z])[A-Z])", "-$1").ToLowerInvariant().Replace("io-field", "iofield");
         }
-        if (role == "Entries" && value is HmiUnifiedMappingEntry entry) return entry.RangeType != null ? "mapping-table-entry-range" : "mapping-table-entry-bitmask";
+        if (role == "Entries" && value is HmiValueMappingEntry entry) return entry.RangeType != null ? "mapping-table-entry-range" : "mapping-table-entry-bitmask";
         if (role == "Dynamizations") return Get(value, "ResourceList") != null ? "resource-list-dynamization" : Get(value, "DynamizationType") as string == "Script" ? "script-dynamization" : "tag-dynamization";
         if (role is "EventHandlers" or "PropertyEventHandlers") return Get(value, "HandlerTag") as string ?? "button-event-handler";
         if (role == "Items") return "multilingual-text-item";
@@ -306,7 +306,7 @@ internal sealed class HmiUnifiedXmlModelWriter
             if (!styles.Contains(selected) && report) Report(path, "Style property has no resolved engineering value.");
             return styles.Contains(selected) ? styles[selected] : null;
         }
-        if (kind is not (HmiPropertyKind.Static or HmiPropertyKind.Default) && type.GetProperty("UnifiedTagDynamization")?.GetValue(value) == null && kind != HmiPropertyKind.Script && report) Report(path, "Dynamic binding lacks engineering settings.");
+        if (kind is not (HmiPropertyKind.Static or HmiPropertyKind.Default) && type.GetProperty(nameof(HmiDynamicProperty<object>.BindingSettings))?.GetValue(value) == null && kind != HmiPropertyKind.Script && report) Report(path, "Dynamic binding lacks engineering settings.");
         return type.GetProperty("StaticValue")?.GetValue(value);
     }
     private static string Scalar(object value, XElement template)

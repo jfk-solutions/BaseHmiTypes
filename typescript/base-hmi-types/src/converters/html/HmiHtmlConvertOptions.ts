@@ -2,6 +2,7 @@ import type { HmiScreenBase } from "../../screens/base/HmiScreenBase.js";
 import type { HmiScreenWindow } from "../../screens/screen/HmiScreenWindow.js";
 import type { HmiFaceplateContainer } from "../../screens/base/HmiFaceplateContainer.js";
 import type { HmiFaceplateType } from "../../screens/base/HmiFaceplateType.js";
+import type { HmiMultiBitSelection } from "../../screens/base/HmiPropertyBindingSettings.js";
 
 export class HmiHtmlConvertOptions {
     /** Optional instance-aware resolution. An undefined result suppresses project fallback. */
@@ -14,6 +15,10 @@ export class HmiHtmlConvertOptions {
     /** Render invisible items and layers at half opacity for engineering previews without changing model visibility or opacity. */
     includeInvisibleItems = false;
     cultureLcid?: number;
+    /** Optional tag value snapshot for rendering mapped properties. */
+    tagValues?: ReadonlyMap<string, unknown>;
+    /** How the target visualization selects a row when a multi-bit mapping is active. */
+    multiBitSelection?: HmiMultiBitSelection;
     missingScreenPlaceholderCssClass = "hmi-missing-screen";
     unsupportedItemPlaceholderCssClass = "hmi-unsupported-item";
 }

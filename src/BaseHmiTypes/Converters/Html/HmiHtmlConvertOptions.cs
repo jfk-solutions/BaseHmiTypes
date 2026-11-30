@@ -1,3 +1,5 @@
+using BaseHmiTypes.Screens.Base;
+
 namespace BaseHmiTypes.Converters.Html;
 
 public class HmiHtmlConvertOptions
@@ -10,6 +12,10 @@ public class HmiHtmlConvertOptions
     public bool IncludeInvisibleItems { get; set; }
 
     public int? CultureLcid { get; set; }
+    /// <summary>Optional tag value snapshot for rendering mapped properties.</summary>
+    public IReadOnlyDictionary<string, object?>? TagValues { get; set; }
+    /// <summary>How the target visualization selects a row when a multi-bit mapping is active.</summary>
+    public HmiMultiBitSelection MultiBitSelection { get; set; }
     /// <summary>Optional instance-aware resolution. A null result suppresses project fallback.</summary>
     public Func<BaseHmiTypes.Screens.Base.HmiScreenBase, CancellationToken, ValueTask<BaseHmiTypes.Screens.Base.HmiScreenBase?>>? TemplateResolver { get; set; }
     public Func<BaseHmiTypes.Screens.HmiScreenWindow, CancellationToken, ValueTask<BaseHmiTypes.Screens.Base.HmiScreenBase?>>? ScreenWindowResolver { get; set; }

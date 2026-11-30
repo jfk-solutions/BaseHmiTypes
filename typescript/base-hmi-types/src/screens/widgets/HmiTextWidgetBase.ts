@@ -1,4 +1,4 @@
-import type { HmiInputBehavior } from "../base/HmiUnifiedTagDynamization.js";
+import type { HmiInputBehavior } from "../base/HmiPropertyBindingSettings.js";
 import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiColor, HmiProperty } from "../base.js";
 import { HmiWidgetBase } from "./HmiWidgetBase.js";

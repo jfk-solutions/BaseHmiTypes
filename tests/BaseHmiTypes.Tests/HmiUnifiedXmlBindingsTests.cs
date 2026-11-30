@@ -23,13 +23,15 @@ public class HmiUnifiedXmlBindingsTests
         Assert.AreEqual("10.25",field.ProcessValue!.StaticValue);Assert.AreEqual("InputOutput",field.IOFieldType!.StaticValue);
         Assert.IsTrue(field.InputBehavior!.AcceptOnDeactivated!.StaticValue);Assert.IsFalse(field.InputBehavior.ClearOnActivate!.StaticValue);Assert.IsTrue(field.InputBehavior.HiddenInput!.StaticValue);
         Assert.AreEqual("@Default.Messages",symbolic.ResourceList!.StaticValue);Assert.AreEqual(2,symbolic.SelectedIndex!.StaticValue);
-        var binding=((HmiDynamicProperty<bool>)field.Visible).UnifiedTagDynamization!;
-        var color=((HmiDynamicProperty<HmiColor>)field.BackgroundColor!).UnifiedTagDynamization!.ValueConverter!.MappingTable!.Entries[0];
+        var binding=((HmiDynamicProperty<bool>)field.Visible).BindingSettings!;
+        var color=((HmiDynamicProperty<HmiColor>)field.BackgroundColor!).BindingSettings!.ValueConverter!.MappingTable!.Entries[0];
         Assert.AreEqual(HmiColor.FromArgb(127,17,34,51),color.Value);Assert.AreEqual(HmiColor.FromArgb(1,170,187,204),color.AlternateValue);Assert.AreEqual(-5,color.From);Assert.AreEqual(3,color.To);
-        Assert.AreEqual(true,binding.UseIndirectAddressing);var entry=binding.ValueConverter!.MappingTable!.Entries[0];
+        Assert.AreEqual(true,binding.UseIndirectAddressing);
+        HmiValueConverter converter = binding.ValueConverter!;
+        var entry = converter.MappingTable!.Entries[0];
         Assert.AreEqual(ulong.MaxValue,entry.Relevant);Assert.AreEqual(9223372036854775809UL,entry.Condition);Assert.AreEqual(false,entry.Value);Assert.AreEqual(true,entry.Flashing);
         var caption=Assert.IsInstanceOfType<HmiButton>(screen.Layers[0].Items[2]);
-        var resource=((HmiDynamicProperty<HmiMultilingualText>)caption.Text!).UnifiedTagDynamization!;
+        var resource=((HmiDynamicProperty<HmiMultilingualText>)caption.Text!).BindingSettings!;
         Assert.AreEqual("@Default.Messages",resource.ResourceList);
         screen.SourceData=null;foreach(var item in screen.Layers[0].Items){item.SourceData=null;item.SourceProperties.Clear();}
         field.ProcessValue="42.75";entry.Value=true;resource.ResourceList="@Default.Edited";
@@ -46,11 +48,15 @@ public class HmiUnifiedXmlBindingsTests
         var restoredItems=reader.Convert(result.Xml).Screen.Layers[0].Items;
         var restored=Assert.IsInstanceOfType<HmiIOField>(restoredItems[0]);
         Assert.AreEqual("42.75",restored.ProcessValue!.StaticValue);
-        Assert.AreEqual(true,((HmiDynamicProperty<bool>)restored.Visible).UnifiedTagDynamization!.ValueConverter!.MappingTable!.Entries[0].Value);
-        Assert.AreEqual("@Default.Edited",((HmiDynamicProperty<HmiMultilingualText>)((HmiButton)restoredItems[2]).Text!).UnifiedTagDynamization!.ResourceList);
-        Assert.AreEqual(color.AlternateValue,((HmiDynamicProperty<HmiColor>)restored.BackgroundColor!).UnifiedTagDynamization!.ValueConverter!.MappingTable!.Entries[0].AlternateValue);
+        var restoredEntry = ((HmiDynamicProperty<bool>)restored.Visible).BindingSettings!.ValueConverter!.MappingTable!.Entries[0];
+        Assert.AreEqual(true, restoredEntry.Value);
+        Assert.AreEqual(entry.Condition, restoredEntry.Condition);
+        Assert.AreEqual(entry.Relevant, restoredEntry.Relevant);
+        Assert.AreEqual(entry.Flashing, restoredEntry.Flashing);
+        Assert.AreEqual("@Default.Edited",((HmiDynamicProperty<HmiMultilingualText>)((HmiButton)restoredItems[2]).Text!).BindingSettings!.ResourceList);
+        Assert.AreEqual(color.AlternateValue,((HmiDynamicProperty<HmiColor>)restored.BackgroundColor!).BindingSettings!.ValueConverter!.MappingTable!.Entries[0].AlternateValue);
         Assert.IsTrue(restored.InputBehavior!.HiddenInput!.StaticValue);
-        Assert.AreEqual("Mask",((HmiDynamicProperty<bool>)restored.InputBehavior.HiddenInput).UnifiedTagDynamization!.TagName);
+        Assert.AreEqual("Mask",((HmiDynamicProperty<bool>)restored.InputBehavior.HiddenInput).BindingSettings!.TagName);
         Assert.IsFalse(result.Diagnostics.Any(d=>d.Message.Contains("Ambiguous")||d.Message.Contains("No selected catalog")));
     }
     [TestMethod]

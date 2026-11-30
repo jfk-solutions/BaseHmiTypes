@@ -50,6 +50,8 @@ import { HmiTrendCompanion } from "../../screens/controls/HmiTrendCompanion.js";
 import { HmiPaintedScreenItemBase } from "../../screens/base/HmiPaintedScreenItemBase.js";
 import { HmiOcxControl } from "../../screens/base/HmiOcxControl.js";
 import { staticProperty, getStaticValue, getStaticValueOrDefault, HmiBlinkProperty, HmiBlinkRate, HmiExpressionProperty, HmiFaceplateInterfaceProperty, HmiTagProperty, HmiProperty, HmiPropertyKind } from "../../screens/base/HmiProperty.js";
+import type { HmiDynamicProperty } from "../../screens/base/HmiProperty.js";
+import { evaluateHmiValueMapping, getHmiMappingFlashPeriodMilliseconds } from "../../screens/base/HmiPropertyBindingSettings.js";
 import { HmiScreenBase } from "../../screens/base/HmiScreenBase.js";
 import { HmiScreenItemBase } from "../../screens/base/HmiScreenItemBase.js";
 import { HmiSymbolContainer } from "../../screens/base/HmiSymbolContainer.js";
@@ -268,7 +270,8 @@ export class HmiScreenToHtmlConverter {
 
       for (let layerIndex = 0; layerIndex < screen.layers.length; layerIndex++) {
         const layer = screen.layers[layerIndex];
-        if (!context.options.includeInvisibleItems && !getStaticValueOrDefault(layer.visible, true)) {
+        const visible = resolveStaticValue(layer.visible, context, tryConvertFaceplateBooleanValue) ?? true;
+        if (!context.options.includeInvisibleItems && !visible) {
           continue;
         }
 
@@ -279,7 +282,7 @@ export class HmiScreenToHtmlConverter {
           appendAttribute(html, "data-hmi-node-key", `${key}/layer:${layerIndex}`);
         }
         html.push(' style="position: absolute; inset: 0; pointer-events: none;' +
-          (context.options.includeInvisibleItems && !getStaticValueOrDefault(layer.visible, true) ? 'opacity: 0.5;' : '') + '">');
+          (context.options.includeInvisibleItems && !visible ? 'opacity: 0.5;' : '') + '">');
         for (let itemIndex = 0; itemIndex < layer.items.length; itemIndex++) {
           await this.appendItemAsync(
             html,
@@ -312,7 +315,7 @@ export class HmiScreenToHtmlConverter {
     includeInspectionAttributes: boolean,
     signal?: AbortSignal,
   ): Promise<void> {
-    if (!context.options.includeInvisibleItems && !getStaticValueOrDefault(item.visible, true)) {
+    if (!context.options.includeInvisibleItems && resolveStaticValue(item.visible, context, tryConvertFaceplateBooleanValue) === false) {
       reportItemDiagnostic(item, context, "Hidden");
       return;
     }
@@ -1239,25 +1242,21 @@ function appendStrokeAttributes(html: string[], item: HmiShapeBase, fillColor: H
   const svgStyle: string[] = [];
   const svgAnimations: string[] = [];
   const fillColorProperty = usesSolidFill ? getFillColorProperty(item, context) : undefined;
-  const fillBlink = fillColorProperty?.kind === HmiPropertyKind.Blink
-    ? fillColorProperty as HmiBlinkProperty<HmiColor>
-    : undefined;
-  if (fillBlink?.staticValue !== undefined && fillBlink.blinkValue !== undefined) {
-    svgStyle.push(`--hmi-background-color-off: ${colorToCss(fillBlink.staticValue)};`);
-    svgStyle.push(`--hmi-background-color-on: ${colorToCss(fillBlink.blinkValue)};`);
-    svgAnimations.push(`hmi-background-color-flash ${getBlinkDuration(fillBlink.rate)}s steps(1, end) infinite`);
+  const fillBlink = resolveColorFlash(fillColorProperty, context);
+  if (fillBlink) {
+    svgStyle.push(`--hmi-background-color-off: ${colorToCss(fillBlink.primary)};`);
+    svgStyle.push(`--hmi-background-color-on: ${colorToCss(fillBlink.alternate)};`);
+    svgAnimations.push(`hmi-background-color-flash ${fillBlink.duration}s steps(1, end) infinite`);
   }
   const strokeColor = getStrokeColorProperty(item, context);
   appendAttribute(html, "stroke", lineStyle === HmiLineStyle.None
     ? "none"
     : colorToCss(getStrokeColor(item, context)));
-  const strokeBlink = strokeColor?.kind === HmiPropertyKind.Blink
-    ? strokeColor as HmiBlinkProperty<HmiColor>
-    : undefined;
-  if (lineStyle !== HmiLineStyle.None && strokeBlink?.staticValue !== undefined && strokeBlink.blinkValue !== undefined) {
-    svgStyle.push(`--hmi-border-color-off: ${colorToCss(strokeBlink.staticValue)};`);
-    svgStyle.push(`--hmi-border-color-on: ${colorToCss(strokeBlink.blinkValue)};`);
-    svgAnimations.push(`hmi-border-color-flash ${getBlinkDuration(strokeBlink.rate)}s steps(1, end) infinite`);
+  const strokeBlink = resolveColorFlash(strokeColor, context);
+  if (lineStyle !== HmiLineStyle.None && strokeBlink) {
+    svgStyle.push(`--hmi-border-color-off: ${colorToCss(strokeBlink.primary)};`);
+    svgStyle.push(`--hmi-border-color-on: ${colorToCss(strokeBlink.alternate)};`);
+    svgAnimations.push(`hmi-border-color-flash ${strokeBlink.duration}s steps(1, end) infinite`);
   }
   if (svgAnimations.length > 0)
     svgStyle.push(`animation: ${svgAnimations.join(", ")};`);
@@ -1730,7 +1729,7 @@ function getButtonPressedContentOffset(button: HmiButton, context: HmiHtmlConver
 
 function appendButtonCaption(html: string[], button: HmiButton, state: HmiState | undefined,
   caption: HmiMultilingualText | undefined, boundedLayout: boolean, hidden: boolean, overlay: boolean, context: HmiHtmlConvertContext): void {
-  const captionBlink = getButtonCaptionBlink(button, state);
+  const captionBlink = getButtonCaptionBlink(button, state, context);
   const captionColor = state?.captionColor ?? state?.foregroundColor ?? resolveStaticValue(button.captionColor, context, tryConvertFaceplateColorValue);
   const wrapped = boundedLayout || captionBlink !== undefined || captionColor !== undefined;
   if (wrapped) {
@@ -1739,7 +1738,7 @@ function appendButtonCaption(html: string[], button: HmiButton, state: HmiState 
     html.push(' style="');
     if (overlay) html.push("grid-area: 1 / 1;z-index: 1;min-width: 0;min-height: 0;width: 100%;height: 100%;overflow: hidden;");
     else if (boundedLayout) html.push("flex: 0 0 auto;width: 100%;max-width: 100%;");
-    if (captionBlink !== undefined) html.push("animation: hmi-caption-color-flash " + getBlinkDuration(captionBlink.rate) + "s steps(1, end) infinite;");
+    if (captionBlink !== undefined) html.push("animation: hmi-caption-color-flash " + captionBlink.duration + "s steps(1, end) infinite;");
     else if (captionColor !== undefined) html.push("color: " + colorToCss(captionColor) + ";");
     html.push('\">');
   }
@@ -1789,25 +1788,24 @@ function appendButtonImage(html: string[], button: HmiButton, imageUri: string, 
   if (aligned) html.push("</span>");
 }
 
-function getButtonCaptionBlink(button: HmiButton, state: HmiState | undefined): HmiBlinkProperty<HmiColor> | undefined {
-  if ((state?.captionColor ?? state?.foregroundColor) !== undefined ||
-      button.captionColor?.kind !== HmiPropertyKind.Blink) return undefined;
-  const blink = button.captionColor as HmiBlinkProperty<HmiColor>;
-  return blink.staticValue !== undefined && blink.blinkValue !== undefined ? blink : undefined;
+function getButtonCaptionBlink(button: HmiButton, state: HmiState | undefined, context: HmiHtmlConvertContext) {
+  if ((state?.captionColor ?? state?.foregroundColor) === undefined)
+    return resolveColorFlash(button.captionColor, context);
+  return undefined;
 }
 
 function createButtonStyle(button: HmiButton, state: HmiState | undefined, context: HmiHtmlConvertContext): string | null {
   const captionColor = resolveStaticValue(button.captionColor, context, tryConvertFaceplateColorValue);
   const stateHasCaptionColor = (state?.captionColor ?? state?.foregroundColor) !== undefined;
-  const captionBlink = getButtonCaptionBlink(button, state);
+  const captionBlink = getButtonCaptionBlink(button, state, context);
   let style = hasThicknessEdges(button.padding) ? "" : "padding: 0;";
   style += "display: flex;";
   if (context.effectiveProperties.resolve(button, "HorizontalAlignment", button.horizontalAlignment) === undefined) style += "justify-content: center;text-align: center;";
   if (context.effectiveProperties.resolve(button, "VerticalAlignment", button.verticalAlignment) === undefined) style += "align-items: center;";
-  if (!stateHasCaptionColor && captionColor !== undefined && captionBlink?.blinkValue !== undefined) {
-    style += `--hmi-caption-color-off: ${colorToCss(captionColor)};`;
-    style += `--hmi-caption-color-on: ${colorToCss(captionBlink.blinkValue)};`;
-    style += `color: ${colorToCss(captionColor)};`;
+  if (captionBlink) {
+    style += `--hmi-caption-color-off: ${colorToCss(captionBlink.primary)};`;
+    style += `--hmi-caption-color-on: ${colorToCss(captionBlink.alternate)};`;
+    style += `color: ${colorToCss(captionBlink.primary)};`;
   } else if (!stateHasCaptionColor && captionColor !== undefined) {
     style += `color: ${colorToCss(captionColor)};`;
   }
@@ -4876,7 +4874,8 @@ async function appendSelectionGroup(
 ): Promise<void> {
   html.push(`<${elementName}`);
   appendCommonAttributes(html, selectionGroup, context);
-  const surfaceBackground = getStaticValue(context.effectiveProperties.resolve(selectionGroup, "BackgroundColor", selectionGroup.backgroundColor));
+  const background = context.effectiveProperties.resolve(selectionGroup, "BackgroundColor", selectionGroup.backgroundColor);
+  const surfaceBackground = resolveStaticValue(background, context, tryConvertFaceplateColorValue);
   if (getFillPattern(selectionGroup, context) === HmiFillPattern.Transparent)
     appendAttribute(html, "surface-background-color", "transparent");
   else if (surfaceBackground !== undefined)
@@ -4885,19 +4884,13 @@ async function appendSelectionGroup(
   const frameBorder = context.effectiveProperties.resolve(selectionGroup, "BorderColor", selectionGroup.borderColor);
   for (const [name, property] of [
     ["foreground", context.effectiveProperties.resolve(selectionGroup, "ForegroundColor", selectionGroup.foregroundColor)],
-    ["background", context.effectiveProperties.resolve(selectionGroup, "BackgroundColor", selectionGroup.backgroundColor)],
+    ["background", background],
   ] as const) {
-    if (property?.kind === HmiPropertyKind.Blink) {
-      const blink = property as HmiBlinkProperty<HmiColor>;
-      if (blink.staticValue !== undefined && blink.blinkValue !== undefined)
-        appendAttribute(html, `${name}-flash-duration`, getBlinkDuration(blink.rate));
-    }
+    const blink = resolveColorFlash(property, context);
+    if (blink) appendAttribute(html, `${name}-flash-duration`, blink.duration);
   }
-  if (frameBorder?.kind === HmiPropertyKind.Blink) {
-    const blink = frameBorder as HmiBlinkProperty<HmiColor>;
-    if (blink.staticValue !== undefined && blink.blinkValue !== undefined)
-      appendAttribute(html, "frame-border-flash-duration", getBlinkDuration(blink.rate));
-  }
+  const borderBlink = resolveColorFlash(frameBorder, context);
+  if (borderBlink) appendAttribute(html, "frame-border-flash-duration", borderBlink.duration);
   appendStaticAttribute(html, "flat-indicators", selectionGroup.flatIndicators);
   appendStaticAttribute(html, "selected-index", selectionGroup.selectedIndex);
   if ((selectionGroup instanceof HmiCheckBoxGroup || selectionGroup instanceof HmiRadioButtonGroup) && selectionGroup.indicatorOnRight !== undefined)
@@ -6456,7 +6449,45 @@ function resolveStaticValue<T>(
       if (converted !== undefined) return converted;
     }
   }
+
+  const selection = resolveMapping(property, context);
+  if (selection) {
+    const converted = convert(selection.entry === null ? selection.converter.defaultValue : selection.entry.value);
+    if (converted !== undefined) return converted;
+  }
+
   return property?.staticValue;
+}
+
+function resolveMapping<T>(property: HmiProperty<T> | undefined, context: HmiHtmlConvertContext) {
+  const settings = (property as HmiDynamicProperty<T> | undefined)?.bindingSettings;
+  const converter = settings?.valueConverter;
+  const tagName = settings?.tagName ?? (property?.kind === HmiPropertyKind.Tag
+    ? (property as HmiTagProperty<T>).tagName : undefined);
+  const tags = context.options.tagValues;
+  if (settings?.useIndirectAddressing !== true && settings?.resourceList == null &&
+      converter?.mappingTable && tagName !== undefined && tags?.has(tagName)) {
+    const entry = evaluateHmiValueMapping(converter.mappingTable, tags.get(tagName), context.options.multiBitSelection);
+    if (entry !== undefined) return { converter, entry };
+  }
+  return undefined;
+}
+
+function resolveColorFlash(property: HmiProperty<HmiColor> | undefined, context: HmiHtmlConvertContext) {
+  const entry = resolveMapping(property, context)?.entry;
+  if (entry) {
+    const period = getHmiMappingFlashPeriodMilliseconds(entry);
+    const primary = tryConvertFaceplateColorValue(entry.value);
+    const alternate = tryConvertFaceplateColorValue(entry.alternateValue);
+    if (period !== undefined && primary && alternate)
+      return { primary, alternate, duration: String(period / 1000) };
+  }
+  if (property?.kind === HmiPropertyKind.Blink) {
+    const blink = property as HmiBlinkProperty<HmiColor>;
+    if (blink.staticValue && blink.blinkValue)
+      return { primary: blink.staticValue, alternate: blink.blinkValue, duration: getBlinkDuration(blink.rate) };
+  }
+  return undefined;
 }
 
 function tryConvertFaceplateTextValue(value: unknown): HmiMultilingualText | undefined {
@@ -6779,7 +6810,8 @@ function appendPosition(html: string[], item: HmiScreenItemBase, context: HmiHtm
 
 function appendOpacity(html: string[], item: HmiScreenItemBase, context: HmiHtmlConvertContext): void {
   const opacity = getStaticValue(context.effectiveProperties.resolve(item, "Opacity", item.opacity));
-  const engineeringOpacity = context.options.includeInvisibleItems && !getStaticValueOrDefault(item.visible, true) ? 0.5 : 1;
+  const engineeringOpacity = context.options.includeInvisibleItems &&
+    resolveStaticValue(item.visible, context, tryConvertFaceplateBooleanValue) === false ? 0.5 : 1;
   if (opacity !== undefined || engineeringOpacity !== 1) {
     html.push(`opacity: ${toCss(Math.min(Math.max(opacity ?? 1, 0), 1) * engineeringOpacity)};`);
   }
@@ -6923,13 +6955,11 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
       item.disabledForegroundColor,
     ) ?? foregroundColor;
   }
-  const foregroundBlink = foregroundColor?.kind === HmiPropertyKind.Blink
-    ? foregroundColor as HmiBlinkProperty<HmiColor>
-    : undefined;
-  if (foregroundBlink?.staticValue !== undefined && foregroundBlink.blinkValue !== undefined) {
-    html.push(`--hmi-foreground-color-off: ${colorToCss(foregroundBlink.staticValue)};`);
-    html.push(`--hmi-foreground-color-on: ${colorToCss(foregroundBlink.blinkValue)};`);
-    animations.push(`hmi-foreground-color-flash ${getBlinkDuration(foregroundBlink.rate)}s steps(1, end) infinite`);
+  const foregroundBlink = resolveColorFlash(foregroundColor, context);
+  if (foregroundBlink) {
+    html.push(`--hmi-foreground-color-off: ${colorToCss(foregroundBlink.primary)};`);
+    html.push(`--hmi-foreground-color-on: ${colorToCss(foregroundBlink.alternate)};`);
+    animations.push(`hmi-foreground-color-flash ${foregroundBlink.duration}s steps(1, end) infinite`);
   } else {
     appendColorStyle(html, "color", foregroundColor, context);
   }
@@ -6944,13 +6974,11 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
   if (!(item instanceof HmiGauge)) {
     const backgroundColor = getFillPattern(item, context) === HmiFillPattern.Transparent
       ? undefined : context.effectiveProperties.resolve(item, "BackgroundColor", item.backgroundColor);
-    const backgroundBlink = backgroundColor?.kind === HmiPropertyKind.Blink
-      ? backgroundColor as HmiBlinkProperty<HmiColor>
-      : undefined;
-    if (backgroundBlink?.staticValue !== undefined && backgroundBlink.blinkValue !== undefined) {
-      html.push(`--hmi-background-color-off: ${colorToCss(backgroundBlink.staticValue)};`);
-      html.push(`--hmi-background-color-on: ${colorToCss(backgroundBlink.blinkValue)};`);
-      animations.push(`hmi-background-color-flash ${getBlinkDuration(backgroundBlink.rate)}s steps(1, end) infinite`);
+    const backgroundBlink = resolveColorFlash(backgroundColor, context);
+    if (backgroundBlink) {
+      html.push(`--hmi-background-color-off: ${colorToCss(backgroundBlink.primary)};`);
+      html.push(`--hmi-background-color-on: ${colorToCss(backgroundBlink.alternate)};`);
+      animations.push(`hmi-background-color-flash ${backgroundBlink.duration}s steps(1, end) infinite`);
     } else {
       appendColorStyle(html, "background-color", backgroundColor, context);
     }
@@ -6965,9 +6993,7 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
     borderColor = context.effectiveProperties.resolve(item, "LineColor", item.lineColor) ?? borderColor;
     borderWidth = context.effectiveProperties.resolve(item, "LineWidth", item.lineWidth) ?? borderWidth;
   }
-  const borderBlink = borderColor?.kind === HmiPropertyKind.Blink
-    ? borderColor as HmiBlinkProperty<HmiColor>
-    : undefined;
+  const borderBlink = resolveColorFlash(borderColor, context);
   const resolvedBorderWidth = getStaticValue(borderWidth);
   const centeredBorder = resolvedBorderWidth !== undefined && resolvedBorderWidth > 1 &&
     ((item instanceof HmiBar || item instanceof HmiSlider) && item.drawInsideFrame !== undefined &&
@@ -6978,10 +7004,10 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
       !getStaticValue(item.drawStrokeInsideFrame) ||
      item instanceof HmiSymbolicIOField && item.drawStrokeInsideFrame !== undefined &&
       !getStaticValue(context.effectiveProperties.resolve(item, "DrawStrokeInsideFrame", item.drawStrokeInsideFrame)));
-  if (borderBlink?.staticValue !== undefined && borderBlink.blinkValue !== undefined) {
-    html.push(`--hmi-border-color-off: ${colorToCss(borderBlink.staticValue)};`);
-    html.push(`--hmi-border-color-on: ${colorToCss(borderBlink.blinkValue)};`);
-    animations.push(`${centeredBorder ? "hmi-outline-color-flash" : "hmi-border-color-flash"} ${getBlinkDuration(borderBlink.rate)}s steps(1, end) infinite`);
+  if (borderBlink) {
+    html.push(`--hmi-border-color-off: ${colorToCss(borderBlink.primary)};`);
+    html.push(`--hmi-border-color-on: ${colorToCss(borderBlink.alternate)};`);
+    animations.push(`${centeredBorder ? "hmi-outline-color-flash" : "hmi-border-color-flash"} ${borderBlink.duration}s steps(1, end) infinite`);
   } else {
     appendColorStyle(html, "border-color", borderColor, context);
   }

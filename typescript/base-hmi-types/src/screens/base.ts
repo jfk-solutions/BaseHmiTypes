@@ -103,4 +103,5 @@ export * from "./base/HmiTrendYAxisCustomBoundSource.js";
 export * from "./base/HmiTrendYAxisScaleMode.js";
 export * from "./base/HmiTouchAreaShape.js";
 
-export * from "./base/HmiUnifiedTagDynamization.js";
+export * from "./base/HmiPropertyBindingSettings.js";
+export * from "./base/HmiVisualDetails.js";

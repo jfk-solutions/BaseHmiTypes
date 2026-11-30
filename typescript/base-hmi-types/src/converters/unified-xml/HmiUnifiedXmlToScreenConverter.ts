@@ -2,10 +2,10 @@ import { readUnifiedText, isFormattedTextAttribute } from "./HmiUnifiedXmlText.j
 import { HmiMediaControl } from "../../screens/controls/HmiMediaControl.js";
 import { HmiLayoutContainerBase } from "../../screens/base/HmiLayoutContainerBase.js";
 import { HmiContainerBase } from "../../screens/base/HmiContainerBase.js";
-import type { HmiUnifiedTagDynamization, HmiUnifiedMappingTable, HmiUnifiedMappingEntry } from "../../screens/base/HmiUnifiedTagDynamization.js";
-import { tagProperty } from "../../screens/base/HmiProperty.js";
+import type { HmiMappingNumericType, HmiPropertyBindingSettings, HmiValueMappingTable, HmiValueMappingEntry } from "../../screens/base/HmiPropertyBindingSettings.js";
+import { HmiValueConverterKind, tagProperty } from "../../screens/base/HmiProperty.js";
 import { unifiedControlConstructor } from "./HmiUnifiedControlConstructors.js";
-import { HmiInputBehavior } from "../../screens/base/HmiUnifiedTagDynamization.js";
+import { HmiInputBehavior } from "../../screens/base/HmiPropertyBindingSettings.js";
 import { HmiScriptTriggerType, type HmiScriptTrigger } from "../../screens/base/HmiProperty.js";
 import { HmiUnifiedXmlCatalog } from "./HmiUnifiedXmlCatalog.js";
 import { HmiScreenToUnifiedXmlConverter, type HmiUnifiedXmlDiagnostic } from "./HmiScreenToUnifiedXmlConverter.js";
@@ -379,32 +379,41 @@ class Context {
     const name=attr(node,'property-name');if(name===undefined)throw new Error('Missing dynamized property name.');
     const target=name==="Url"&&model instanceof HmiMediaControl?"source":names[name]??name[0]!.toLowerCase()+name.slice(1);
     if(!(target in model)||scalarFields.has(target)){this.report(`${path}.dynamizations.${name}`,'No typed model target for dynamization.');return;}
-    const settings:HmiUnifiedTagDynamization={propertyName:name};
-    const readProperties=(source:Element,destination:object)=>{
+    const settings:HmiPropertyBindingSettings={propertyName:name};
+    const readProperties=(source:Element,destination:object, retainMappingTypes = false)=>{
       for(const p of elements(this.contract(source),u,'property')){
         if(attr(source,attr(p,'xml')!)===undefined&&attr(elements(p,u,'default')[0],'kind')==='null')continue;
         const field=attr(p,'name')!,lexical=attr(source,attr(p,'xml')!)??text(elements(p,u,'default')[0]);
         if(lexical===undefined)continue;
         if(destination===settings&&field==='Tag')settings.tagName=lexical;
-        else if(!['PropertyName','DynamizationType'].includes(field))record(destination)[field[0]!.toLowerCase()+field.slice(1)]=decode(lexical,elements(p,u,'value')[0]);
+        else if(!['PropertyName','DynamizationType'].includes(field)){
+          const template = elements(p,u,'value')[0];
+          const key = field[0]!.toLowerCase() + field.slice(1);
+          record(destination)[key] = decode(lexical, template);
+          if (retainMappingTypes && ["From", "To", "Value", "AlternateValue"].includes(field)) {
+            const type = mappingNumericTypes.get(attr(template, "type") ?? "");
+            if (type) record(destination)[key + "Type"] = type;
+          }
+        }
       }
     };
     readProperties(node,settings);
     if(node.localName==='resource-list-dynamization')settings.resourceList??='';
     const converter=elements(node,n,'value-converter')[0];
     if(converter){
-      this.contract(converter);settings.valueConverter={};
+      this.contract(converter);
+      settings.valueConverter={kind:HmiValueConverterKind.Unknown,language:HmiScriptLanguage.Unknown,parameters:{}};
       const table=elements(converter,n,'mapping-table')[0];
       if(table){
-        const mapping:HmiUnifiedMappingTable={entries:[]};settings.valueConverter.mappingTable=mapping;readProperties(table,mapping);
+        const mapping:HmiValueMappingTable={entries:[]};settings.valueConverter.mappingTable=mapping;readProperties(table,mapping);
         for(const wrapper of elements(table,n,'entries'))for(const entry of children(wrapper)){
           if(entry.namespaceURI!==n||!['mapping-table-entry-range','mapping-table-entry-bitmask'].includes(entry.localName))throw new Error('Invalid mapping-table entry.');
-          const value:HmiUnifiedMappingEntry={};readProperties(entry,value);mapping.entries.push(value);
+          const value:HmiValueMappingEntry={};readProperties(entry,value,true);mapping.entries.push(value);
         }
       }
     }
     const previous=record(model)[target] as {staticValue?:unknown}|undefined;
-    const property=tagProperty(settings.tagName??'',previous?.staticValue);property.unifiedTagDynamization=settings;record(model)[target]=property;
+    const property=tagProperty(settings.tagName??'',previous?.staticValue);property.bindingSettings=settings;record(model)[target]=property;
   }
   private visual(model: HmiScreen | HmiScreenItemBase, name: string, value: unknown, path: string): boolean {
     if (name === "Url" && model instanceof HmiMediaControl) return assign(model, "source", value);
@@ -504,6 +513,12 @@ function assign(model: object, target: string, value: unknown, scalar = true): b
   if (target === "bold" && typeof value !== "boolean") return false;
   record(model)[target] = scalar && scalarFields.has(target) ? value : staticProperty(value); return true;
 }
+const mappingNumericTypes = new Map<string, HmiMappingNumericType>([
+  ["System.Byte", "USInt"], ["System.SByte", "SInt"], ["System.Int16", "Int"], ["System.UInt16", "UInt"],
+  ["System.Int32", "DInt"], ["System.UInt32", "UDInt"], ["System.Int64", "LInt"], ["System.UInt64", "ULInt"],
+  ["System.Single", "Real"], ["System.Double", "LReal"],
+]);
+
 function decode(lexical: string, template: Element): unknown {
   const type = attr(template, "type");
   if (attr(template, "kind") === "enum" || ["System.String", "System.DateTime", "System.TimeSpan", "System.Guid", "System.Decimal", "System.Char", "System.Byte[]"].includes(type ?? "")) return lexical;

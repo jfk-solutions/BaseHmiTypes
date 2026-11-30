@@ -115,14 +115,15 @@ public partial class HmiScreenToHtmlConverter
 
             foreach (var layer in screen.Layers)
             {
-                if (!context.Options.IncludeInvisibleItems && !layer.Visible.GetStaticValueOrDefault(true))
+                var visible = layer.Visible == null || ResolveStaticValue(layer.Visible, context);
+                if (!context.Options.IncludeInvisibleItems && !visible)
                     continue;
 
                 html.Append("<div");
                 AppendAttribute(html, "id", layer.Name);
                 AppendAttribute(html, "data-hmi-layer", "true");
                 html.Append(" style=\"position: absolute; inset: 0; pointer-events: none;");
-                if (context.Options.IncludeInvisibleItems && !layer.Visible.GetStaticValueOrDefault(true))
+                if (context.Options.IncludeInvisibleItems && !visible)
                     html.Append("opacity: 0.5;");
                 html.Append("\">");
                 foreach (var item in layer.Items)
@@ -165,7 +166,7 @@ public partial class HmiScreenToHtmlConverter
         IList<HmiScreenBase> screenStack,
         CancellationToken cancellationToken)
     {
-        if (!context.Options.IncludeInvisibleItems && !item.Visible.GetStaticValueOrDefault(true))
+        if (!context.Options.IncludeInvisibleItems && item.Visible != null && !ResolveStaticValue(item.Visible, context))
         {
             ReportItemDiagnostic(item, context, "Hidden");
             return;
@@ -1254,23 +1255,21 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "fill", fill);
         var svgStyle = new StringBuilder();
         var svgAnimations = new List<string>();
-        if (usesSolidFill && GetFillColorProperty(item, context) is HmiBlinkProperty<HmiColor> fillBlink &&
-            fillBlink.StaticValue is HmiColor fillOff && fillBlink.BlinkValue is HmiColor fillOn)
+        if (usesSolidFill && ResolveColorFlash(GetFillColorProperty(item, context), context) is { } fillBlink)
         {
-            svgStyle.Append("--hmi-background-color-off: ").Append(ToCss(fillOff)).Append(';')
-                .Append("--hmi-background-color-on: ").Append(ToCss(fillOn)).Append(';');
-            svgAnimations.Add($"hmi-background-color-flash {GetBlinkDuration(fillBlink.Rate)}s steps(1, end) infinite");
+            svgStyle.Append("--hmi-background-color-off: ").Append(ToCss(fillBlink.Primary)).Append(';')
+                .Append("--hmi-background-color-on: ").Append(ToCss(fillBlink.Alternate)).Append(';');
+            svgAnimations.Add($"hmi-background-color-flash {fillBlink.Duration}s steps(1, end) infinite");
         }
         var strokeColor = GetStrokeColorProperty(item, context);
         AppendAttribute(html, "stroke", lineStyle == HmiLineStyle.None
             ? "none"
             : ToCss(GetStrokeColor(item, context)));
-        if (lineStyle != HmiLineStyle.None && strokeColor is HmiBlinkProperty<HmiColor> strokeBlink &&
-            strokeBlink.StaticValue is HmiColor strokeOff && strokeBlink.BlinkValue is HmiColor strokeOn)
+        if (lineStyle != HmiLineStyle.None && ResolveColorFlash(strokeColor, context) is { } strokeBlink)
         {
-            svgStyle.Append("--hmi-border-color-off: ").Append(ToCss(strokeOff)).Append(';')
-                .Append("--hmi-border-color-on: ").Append(ToCss(strokeOn)).Append(';');
-            svgAnimations.Add($"hmi-border-color-flash {GetBlinkDuration(strokeBlink.Rate)}s steps(1, end) infinite");
+            svgStyle.Append("--hmi-border-color-off: ").Append(ToCss(strokeBlink.Primary)).Append(';')
+                .Append("--hmi-border-color-on: ").Append(ToCss(strokeBlink.Alternate)).Append(';');
+            svgAnimations.Add($"hmi-border-color-flash {strokeBlink.Duration}s steps(1, end) infinite");
         }
         if (svgAnimations.Count > 0)
             svgStyle.Append("animation: ").Append(string.Join(", ", svgAnimations)).Append(';');
@@ -1902,7 +1901,7 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendButtonCaption(StringBuilder html, HmiButton button, HmiState? state,
         HmiMultilingualText? caption, bool boundedLayout, bool hidden, bool overlay, HmiHtmlConvertContext context)
     {
-        var captionBlink = GetButtonCaptionBlink(button, state);
+        var captionBlink = GetButtonCaptionBlink(button, state, context);
         var captionColor = state?.CaptionColor ?? state?.ForegroundColor ??
             (button.CaptionColor is null ? (HmiColor?)null : ResolveStaticValue(button.CaptionColor, context));
         var wrapped = boundedLayout || captionBlink is not null || captionColor is not null;
@@ -1913,8 +1912,8 @@ public partial class HmiScreenToHtmlConverter
             html.Append(" style=\"");
             if (overlay) html.Append("grid-area: 1 / 1;z-index: 1;min-width: 0;min-height: 0;width: 100%;height: 100%;overflow: hidden;");
             else if (boundedLayout) html.Append("flex: 0 0 auto;width: 100%;max-width: 100%;");
-            if (captionBlink is not null)
-                html.Append("animation: hmi-caption-color-flash ").Append(GetBlinkDuration(captionBlink.Rate)).Append("s steps(1, end) infinite;");
+            if (captionBlink is { } blink)
+                html.Append("animation: hmi-caption-color-flash ").Append(blink.Duration).Append("s steps(1, end) infinite;");
             else if (captionColor is { } staticCaptionColor)
                 html.Append("color: ").Append(ToCss(staticCaptionColor)).Append(';');
             html.Append("\">");
@@ -1979,9 +1978,9 @@ public partial class HmiScreenToHtmlConverter
         if (aligned) html.Append("</span>");
     }
 
-    private static HmiBlinkProperty<HmiColor>? GetButtonCaptionBlink(HmiButton button, HmiState? state) =>
-        (state?.CaptionColor ?? state?.ForegroundColor) is null &&
-        button.CaptionColor is HmiBlinkProperty<HmiColor> blink ? blink : null;
+    private static (HmiColor Primary, HmiColor Alternate, string Duration)? GetButtonCaptionBlink(
+        HmiButton button, HmiState? state, HmiHtmlConvertContext context) =>
+        (state?.CaptionColor ?? state?.ForegroundColor) is null ? ResolveColorFlash(button.CaptionColor, context) : null;
 
     private static string? CreateButtonStyle(
         HmiButton button,
@@ -2006,11 +2005,11 @@ public partial class HmiScreenToHtmlConverter
                     break;
             }
         }
-        if (GetButtonCaptionBlink(button, state) is { } blinkColor && blinkColor.BlinkValue is HmiColor alternateColor)
+        if (GetButtonCaptionBlink(button, state, context) is { } blinkColor)
         {
-            style.Append("--hmi-caption-color-off: ").Append(ToCss(ResolveStaticValue(button.CaptionColor, context))).Append(';')
-                .Append("--hmi-caption-color-on: ").Append(ToCss(alternateColor)).Append(';')
-                .Append("color: ").Append(ToCss(ResolveStaticValue(button.CaptionColor, context))).Append(';');
+            style.Append("--hmi-caption-color-off: ").Append(ToCss(blinkColor.Primary)).Append(';')
+                .Append("--hmi-caption-color-on: ").Append(ToCss(blinkColor.Alternate)).Append(';')
+                .Append("color: ").Append(ToCss(blinkColor.Primary)).Append(';');
         }
         else if (!stateHasCaptionColor && button.CaptionColor is not null)
         {
@@ -4313,15 +4312,12 @@ public partial class HmiScreenToHtmlConverter
         else if (surfaceBackground?.StaticValue is HmiColor surfaceColor)
             AppendAttribute(html, "surface-background-color", ToCss(surfaceColor));
         AppendAttribute(html, "frame-border-style", GetBorderStyleCss(selectionGroup, context));
-        if (context.EffectiveProperties.Resolve(selectionGroup, nameof(HmiPaintedScreenItemBase.BorderColor), selectionGroup.BorderColor)
-            is HmiBlinkProperty<HmiColor> { StaticValue: HmiColor, BlinkValue: HmiColor } borderBlink)
-            AppendAttribute(html, "frame-border-flash-duration", GetBlinkDuration(borderBlink.Rate));
-        if (context.EffectiveProperties.Resolve(selectionGroup, nameof(HmiPaintedScreenItemBase.ForegroundColor), selectionGroup.ForegroundColor)
-            is HmiBlinkProperty<HmiColor> { StaticValue: HmiColor, BlinkValue: HmiColor } foregroundBlink)
-            AppendAttribute(html, "foreground-flash-duration", GetBlinkDuration(foregroundBlink.Rate));
-        if (context.EffectiveProperties.Resolve(selectionGroup, nameof(HmiPaintedScreenItemBase.BackgroundColor), selectionGroup.BackgroundColor)
-            is HmiBlinkProperty<HmiColor> { StaticValue: HmiColor, BlinkValue: HmiColor } backgroundBlink)
-            AppendAttribute(html, "background-flash-duration", GetBlinkDuration(backgroundBlink.Rate));
+        if (ResolveColorFlash(context.EffectiveProperties.Resolve(selectionGroup, nameof(HmiPaintedScreenItemBase.BorderColor), selectionGroup.BorderColor), context) is { } borderBlink)
+            AppendAttribute(html, "frame-border-flash-duration", borderBlink.Duration);
+        if (ResolveColorFlash(context.EffectiveProperties.Resolve(selectionGroup, nameof(HmiPaintedScreenItemBase.ForegroundColor), selectionGroup.ForegroundColor), context) is { } foregroundBlink)
+            AppendAttribute(html, "foreground-flash-duration", foregroundBlink.Duration);
+        if (ResolveColorFlash(surfaceBackground, context) is { } backgroundBlink)
+            AppendAttribute(html, "background-flash-duration", backgroundBlink.Duration);
         AppendStaticAttribute(html, "flat-indicators", selectionGroup.FlatIndicators);
         AppendStaticAttribute(html, "selected-index", selectionGroup.SelectedIndex);
         var selectedFields = selectionGroup switch
@@ -6128,7 +6124,14 @@ public partial class HmiScreenToHtmlConverter
     {
         if (property is HmiFaceplateInterfaceProperty<T> faceplateInterfaceProperty &&
             context.TryGetFaceplateInterfaceValue(faceplateInterfaceProperty.InterfaceName, out var interfaceValue) &&
-            TryConvertFaceplateInterfaceValue(interfaceValue, out T? converted))
+            TryConvertPreviewValue(interfaceValue, out T? converted))
+        {
+            return converted;
+        }
+
+        var mapping = ResolveMapping(property, context);
+        if (mapping is { } selection &&
+            TryConvertPreviewValue(selection.Entry == null ? selection.Converter.DefaultValue : selection.Entry.Value, out converted))
         {
             return converted;
         }
@@ -6136,7 +6139,33 @@ public partial class HmiScreenToHtmlConverter
         return property == null ? default : property.StaticValue;
     }
 
-    private static bool TryConvertFaceplateInterfaceValue<T>(object? value, out T? converted)
+    private static (HmiValueConverter Converter, HmiValueMappingEntry? Entry)? ResolveMapping<T>(
+        HmiProperty<T>? property, HmiHtmlConvertContext context)
+    {
+        if (property is HmiDynamicProperty<T> dynamicProperty &&
+            dynamicProperty.BindingSettings is { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: { MappingTable: { } table } converter } settings &&
+            (settings.TagName ?? (property as HmiTagProperty<T>)?.TagName) is { } tagName &&
+            context.Options.TagValues?.TryGetValue(tagName, out var tagValue) == true &&
+            table.TryEvaluate(tagValue, context.Options.MultiBitSelection, out var entry))
+            return (converter, entry);
+
+        return null;
+    }
+
+    private static (HmiColor Primary, HmiColor Alternate, string Duration)? ResolveColorFlash(
+        HmiProperty<HmiColor>? property, HmiHtmlConvertContext context)
+    {
+        if (ResolveMapping(property, context)?.Entry is
+            { Value: HmiColor primary, AlternateValue: HmiColor alternate } row &&
+            row.GetFlashPeriodMilliseconds() is double period)
+            return (primary, alternate, (period / 1000).ToString("G", CultureInfo.InvariantCulture));
+
+        if (property is HmiBlinkProperty<HmiColor> { StaticValue: HmiColor off, BlinkValue: HmiColor on } blink)
+            return (off, on, GetBlinkDuration(blink.Rate));
+        return null;
+    }
+
+    private static bool TryConvertPreviewValue<T>(object? value, out T? converted)
     {
         if (value is T typed)
         {
@@ -6469,7 +6498,7 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendOpacity(StringBuilder html, HmiScreenItemBase item, HmiHtmlConvertContext context)
     {
         var opacity = context.EffectiveProperties.Resolve(item, nameof(HmiScreenItemBase.Opacity), item.Opacity);
-        var engineeringOpacity = context.Options.IncludeInvisibleItems && !item.Visible.GetStaticValueOrDefault(true) ? 0.5d : 1d;
+        var engineeringOpacity = context.Options.IncludeInvisibleItems && item.Visible != null && !ResolveStaticValue(item.Visible, context) ? 0.5d : 1d;
         if (opacity is not null || engineeringOpacity != 1d)
             html.Append("opacity: ").Append(ToCss(Clamp(opacity?.StaticValue ?? 1d, 0d, 1d) * engineeringOpacity)).Append(';');
     }
@@ -6643,13 +6672,11 @@ public partial class HmiScreenToHtmlConverter
                 !ResolveStaticValue(framedSymbolic.DrawStrokeInsideFrame, context));
         var animations = new List<string>();
 
-        if (foregroundColor is HmiBlinkProperty<HmiColor> foregroundBlink &&
-            foregroundBlink.StaticValue is HmiColor foregroundOff &&
-            foregroundBlink.BlinkValue is HmiColor foregroundOn)
+        if (ResolveColorFlash(foregroundColor, context) is { } foregroundBlink)
         {
-            html.Append("--hmi-foreground-color-off: ").Append(ToCss(foregroundOff)).Append(';')
-                .Append("--hmi-foreground-color-on: ").Append(ToCss(foregroundOn)).Append(';');
-            animations.Add($"hmi-foreground-color-flash {GetBlinkDuration(foregroundBlink.Rate)}s steps(1, end) infinite");
+            html.Append("--hmi-foreground-color-off: ").Append(ToCss(foregroundBlink.Primary)).Append(';')
+                .Append("--hmi-foreground-color-on: ").Append(ToCss(foregroundBlink.Alternate)).Append(';');
+            animations.Add($"hmi-foreground-color-flash {foregroundBlink.Duration}s steps(1, end) infinite");
         }
         else if (foregroundColor?.StaticValue != null)
         {
@@ -6663,14 +6690,11 @@ public partial class HmiScreenToHtmlConverter
         {
             html.Append("text-shadow: 1px 1px ").Append(ToCss(ResolveStaticValue(disabledShadowProperty, context))).Append(';');
         }
-        if (backgroundColor is HmiBlinkProperty<HmiColor> backgroundBlink &&
-            backgroundBlink.StaticValue is HmiColor backgroundOff &&
-            backgroundBlink.BlinkValue is HmiColor backgroundOn &&
-            item is not HmiGauge)
+        if (item is not HmiGauge && ResolveColorFlash(backgroundColor, context) is { } backgroundBlink)
         {
-            html.Append("--hmi-background-color-off: ").Append(ToCss(backgroundOff)).Append(';')
-                .Append("--hmi-background-color-on: ").Append(ToCss(backgroundOn)).Append(';');
-            animations.Add($"hmi-background-color-flash {GetBlinkDuration(backgroundBlink.Rate)}s steps(1, end) infinite");
+            html.Append("--hmi-background-color-off: ").Append(ToCss(backgroundBlink.Primary)).Append(';')
+                .Append("--hmi-background-color-on: ").Append(ToCss(backgroundBlink.Alternate)).Append(';');
+            animations.Add($"hmi-background-color-flash {backgroundBlink.Duration}s steps(1, end) infinite");
         }
         else if (backgroundColor?.StaticValue != null && item is not HmiGauge)
         {
@@ -6678,12 +6702,11 @@ public partial class HmiScreenToHtmlConverter
         }
         if (item is HmiBar && backgroundColor is not null)
             html.Append("--hmi-bar-track-background: ").Append(ToCss(ResolveStaticValue(backgroundColor, context))).Append(';');
-        if (borderColor is HmiBlinkProperty<HmiColor> borderBlink &&
-            borderBlink.StaticValue is HmiColor borderOff && borderBlink.BlinkValue is HmiColor borderOn)
+        if (ResolveColorFlash(borderColor, context) is { } borderBlink)
         {
-            html.Append("--hmi-border-color-off: ").Append(ToCss(borderOff)).Append(';')
-                .Append("--hmi-border-color-on: ").Append(ToCss(borderOn)).Append(';');
-            animations.Add($"{(centeredBorder ? "hmi-outline-color-flash" : "hmi-border-color-flash")} {GetBlinkDuration(borderBlink.Rate)}s steps(1, end) infinite");
+            html.Append("--hmi-border-color-off: ").Append(ToCss(borderBlink.Primary)).Append(';')
+                .Append("--hmi-border-color-on: ").Append(ToCss(borderBlink.Alternate)).Append(';');
+            animations.Add($"{(centeredBorder ? "hmi-outline-color-flash" : "hmi-border-color-flash")} {borderBlink.Duration}s steps(1, end) infinite");
         }
         else if (borderColor?.StaticValue != null)
         {

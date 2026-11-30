@@ -11,6 +11,8 @@ public sealed class HmiTag : IHmiObject
     public string? DataType { get; set; }
 
     public string? NativeDataType { get; set; }
+    /// <summary>Reference to the structure type used by this tag.</summary>
+    public string? StructureType { get; set; }
 
     public string? SourceType { get; set; }
 
@@ -70,6 +72,8 @@ public sealed class HmiTag : IHmiObject
     public string? AcquisitionMode { get; set; }
     /// <summary>Name of the configured acquisition cycle.</summary>
     public string? AcquisitionCycle { get; set; }
+    /// <summary>Whether the tag is scoped to a runtime session or shared across the system.</summary>
+    public string? Scope { get; set; }
 
     /// <summary>PLC refresh group consumed by UpdateTag.</summary>
     public uint? UpdateId { get; set; }

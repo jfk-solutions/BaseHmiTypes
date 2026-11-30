@@ -401,7 +401,7 @@ public sealed class HmiUnifiedXmlToScreenConverter
             var property = model.GetType().GetProperty(target);
             if (property == null || !property.CanWrite || !property.PropertyType.IsGenericType || property.PropertyType.GetGenericTypeDefinition() != typeof(HmiProperty<>))
             { Report(path + ".Dynamizations." + name, "No typed model target for dynamization."); return; }
-            var settings = new HmiUnifiedTagDynamization { PropertyName = name };
+            var settings = new HmiPropertyBindingSettings { PropertyName = name };
             void ReadProperties(XElement source, object destination)
             {
                 foreach (var p in Contract(source).Elements(U + "property"))
@@ -419,21 +419,21 @@ public sealed class HmiUnifiedXmlToScreenConverter
             var converter = node.Element(N + "value-converter");
             if (converter != null)
             {
-                Contract(converter); settings.ValueConverter = new HmiUnifiedValueConverter();
+                Contract(converter); settings.ValueConverter = new HmiValueConverter();
                 var table = converter.Element(N + "mapping-table");
                 if (table != null)
                 {
-                    var mapping = settings.ValueConverter.MappingTable = new HmiUnifiedMappingTable(); ReadProperties(table, mapping);
+                    var mapping = settings.ValueConverter.MappingTable = new HmiValueMappingTable(); ReadProperties(table, mapping);
                     foreach (var entry in table.Elements(N + "entries").SelectMany(e => e.Elements()))
                     {
                         if (entry.Name != N + "mapping-table-entry-range" && entry.Name != N + "mapping-table-entry-bitmask") throw new FormatException("Invalid mapping-table entry.");
-                        var value = new HmiUnifiedMappingEntry(); ReadProperties(entry, value); mapping.Entries.Add(value);
+                        var value = new HmiValueMappingEntry(); ReadProperties(entry, value); mapping.Entries.Add(value);
                     }
                 }
             }
             var wrapper = Activator.CreateInstance(typeof(HmiTagProperty<>).MakeGenericType(property.PropertyType.GetGenericArguments()[0]))!;
             wrapper.GetType().GetProperty("TagName")!.SetValue(wrapper, settings.TagName);
-            wrapper.GetType().GetProperty("UnifiedTagDynamization")!.SetValue(wrapper, settings);
+            wrapper.GetType().GetProperty(nameof(HmiDynamicProperty<object>.BindingSettings))!.SetValue(wrapper, settings);
             var original = property.GetValue(model);
             if (original != null) wrapper.GetType().GetProperty("StaticValue")!.SetValue(wrapper, original.GetType().GetProperty("StaticValue")!.GetValue(original));
             property.SetValue(model, wrapper);

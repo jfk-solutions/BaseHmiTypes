@@ -3,9 +3,110 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {DOMParser,XMLSerializer} from '@xmldom/xmldom';
 import {HmiUnifiedXmlCatalog,HmiUnifiedXmlToScreenConverter,HmiScreenToUnifiedXmlConverter,HmiIOField,HmiSymbolicIOField,HmiScreen,HmiLayer,HmiClock,HmiWebControl,HmiMediaControl,HmiBar,staticProperty,HmiEventBinding,HmiTextScriptAction,HmiScriptLanguage,HmiScreenToHtmlConverter,getStaticValue} from '../dist/index.js';
+import {evaluateHmiValueMapping,getHmiMappingFlashPeriodMilliseconds,HmiButton,HmiHtmlConvertOptions,HmiMultilingualText,HmiPropertyKind,HmiValueConverterKind} from '../dist/index.js';
 globalThis.DOMParser=DOMParser;globalThis.XMLSerializer=XMLSerializer;
 const catalog=await HmiUnifiedXmlCatalog.read(new Uint8Array(await readFile(HmiUnifiedXmlCatalog.url)));
 const source=await readFile('../../tests/BaseHmiTypes.Tests/Fixtures/unified-v19-bindings.xml','utf8');
+
+test('preview flashes the selected multi-bit row', async () => {
+ const high = 1n << 63n;
+ const upper = {
+     bitDynamizationType: 'MultiBit', condition: high, relevant: high | 4n,
+     value: { alpha: 255, red: 0, green: 128, blue: 0 },
+     alternateValue: { alpha: 255, red: 255, green: 0, blue: 0 },
+     flashing: true, flashingRate: 'Fast',
+ };
+ const lower = { ...upper, condition: 4n, flashing: false, blinkIntervalMilliseconds: 125 };
+ const table = { conditionType: 'Bitmask', entries: [upper, lower] };
+ assert.equal(evaluateHmiValueMapping(table, high | 1n), upper);
+ assert.equal(evaluateHmiValueMapping(table, high | 4n), null);
+ assert.equal(evaluateHmiValueMapping(table, high | 1n, 'LowestSetBit'), null);
+ assert.equal(evaluateHmiValueMapping(table, high | 4n, 'LowestSetBit'), lower);
+ assert.equal(evaluateHmiValueMapping(table, -high, 'LowestSetBit'), upper);
+ assert.equal(getHmiMappingFlashPeriodMilliseconds({ flashing: true, flashingRate: 'Slow' }), 2000);
+ assert.equal(getHmiMappingFlashPeriodMilliseconds({ flashing: true }), 1000);
+ assert.equal(getHmiMappingFlashPeriodMilliseconds(lower), undefined);
+
+ const screen = new HmiScreen();
+ const layer = new HmiLayer();
+ const button = new HmiButton();
+ button.name = 'Button';
+ button.backgroundColor = {
+     kind: HmiPropertyKind.Tag, tagName: 'Flags', triggers: [],
+     bindingSettings: { valueConverter: {
+         kind: HmiValueConverterKind.Range, language: HmiScriptLanguage.Unknown,
+         parameters: {}, mappingTable: table,
+     } },
+ };
+ layer.items.push(button);
+ screen.layers.push(layer);
+ const renderer = new HmiScreenToHtmlConverter();
+ const tagValues = new Map([['Flags', high | 1n]]);
+ const options = Object.assign(new HmiHtmlConvertOptions(), { tagValues });
+ const render = () => renderer.convertAsync(screen, undefined, options);
+ const html = await render();
+ assert.match(html, /hmi-background-color-flash 0\.5s/);
+ assert.match(html, /--hmi-background-color-off:/);
+ assert.match(html, /--hmi-background-color-on:/);
+ options.multiBitSelection = 'LowestSetBit';
+ assert.doesNotMatch(await render(), /hmi-background-color-flash 0\.5s/);
+ tagValues.set('Flags', high | 4n);
+ assert.doesNotMatch(await render(), /hmi-background-color-flash 0\.25s/);
+ upper.blinkIntervalMilliseconds = 125;
+ tagValues.set('Flags', high);
+ assert.match(await render(), /hmi-background-color-flash 0\.25s/);
+});
+
+test('preview uses ordered mapping entries and typed defaults', async () => {
+ const high = 1n << 63n;
+ const first = { rangeType: 'Range', from: high, to: high, value: 'Mapped caption',
+     alternateValue: 'Alternate caption', flashing: true, blinkIntervalMilliseconds: 125 };
+ const upper = { rangeType: 'From', from: high, value: 'Open range caption' };
+ const lower = { rangeType: 'To', to: 0, value: 'Lower range caption' };
+ const mappingTable = { conditionType: 'Range', entries: [first, upper, lower] };
+ assert.equal(evaluateHmiValueMapping(mappingTable, Number(high)), first);
+ assert.equal(evaluateHmiValueMapping(mappingTable, high + 1n), upper);
+ assert.equal(evaluateHmiValueMapping(mappingTable, 0), lower);
+ assert.equal(evaluateHmiValueMapping(mappingTable, 1), null);
+ const bit = { bitDynamizationType: 'SingleBit', condition: high, relevant: high, value: false };
+ const bits = { conditionType: 'Singlebit', entries: [bit] };
+ assert.equal(evaluateHmiValueMapping(bits, high + 1n), bit);
+ assert.equal(evaluateHmiValueMapping(bits, 1), null);
+ assert.equal(evaluateHmiValueMapping(bits, Number(high)), undefined);
+
+ const screen = new HmiScreen();
+ const layer = new HmiLayer();
+ const button = new HmiButton();
+ button.name = 'Button';
+ button.text = {
+     kind: HmiPropertyKind.Tag, tagName: 'Status', triggers: [],
+     staticValue: HmiMultilingualText.fromText('Static caption'),
+     bindingSettings: { valueConverter: {
+         kind: HmiValueConverterKind.Range, language: HmiScriptLanguage.Unknown,
+         parameters: {}, mappingTable, defaultValue: 'Default caption',
+     } },
+ };
+ button.visible = {
+     kind: HmiPropertyKind.Tag, tagName: 'Visibility', triggers: [], staticValue: true,
+     bindingSettings: { valueConverter: {
+         kind: HmiValueConverterKind.Range, language: HmiScriptLanguage.Unknown,
+         parameters: {}, mappingTable: bits, defaultValue: true,
+     } },
+ };
+ layer.items.push(button);
+ screen.layers.push(layer);
+ const renderer = new HmiScreenToHtmlConverter();
+ const tagValues = new Map();
+ const options = Object.assign(new HmiHtmlConvertOptions(), { tagValues });
+ assert.match(await renderer.convertAsync(screen, undefined, options), />Static caption</);
+ tagValues.set('Status', high);
+ assert.match(await renderer.convertAsync(screen, undefined, options), />Mapped caption</);
+ tagValues.set('Status', 1);
+ assert.match(await renderer.convertAsync(screen, undefined, options), />Default caption</);
+ tagValues.set('Visibility', high);
+ assert.doesNotMatch(await renderer.convertAsync(screen, undefined, options), />Default caption</);
+});
+
 test('IO controls and exact tag/resource engineering settings survive edits without source XML',async()=>{
  const reader=new HmiUnifiedXmlToScreenConverter(catalog),{screen}=await reader.convert(source);
  const [field,symbolic,caption]=screen.layers[0].items;
@@ -13,16 +114,17 @@ test('IO controls and exact tag/resource engineering settings survive edits with
  assert.equal(getStaticValue(field.processValue),'10.25');assert.equal(getStaticValue(field.ioFieldType),'InputOutput');
  assert.equal(getStaticValue(field.inputBehavior.acceptOnDeactivated),true);assert.equal(getStaticValue(field.inputBehavior.clearOnActivate),false);assert.equal(getStaticValue(field.inputBehavior.hiddenInput),true);
  assert.equal(getStaticValue(symbolic.resourceList),'@Default.Messages');assert.equal(getStaticValue(symbolic.selectedIndex),2);
- const binding=field.visible.unifiedTagDynamization;
- const color=field.backgroundColor.unifiedTagDynamization.valueConverter.mappingTable.entries[0];
+ const binding=field.visible.bindingSettings;
+ const color=field.backgroundColor.bindingSettings.valueConverter.mappingTable.entries[0];
  assert.deepEqual(color.value,{alpha:127,red:17,green:34,blue:51});assert.deepEqual(color.alternateValue,{alpha:1,red:170,green:187,blue:204});
  assert.equal(color.from,-5);assert.equal(color.to,3);
+ assert.equal(color.fromType, 'DInt'); assert.equal(color.toType, 'DInt');
  assert.equal(binding.useIndirectAddressing,true);assert.equal(binding.valueConverter.mappingTable.entries[0].relevant,18446744073709551615n);
  assert.equal(binding.valueConverter.mappingTable.entries[0].condition,9223372036854775809n);
  assert.equal(binding.valueConverter.mappingTable.entries[0].value,false);assert.equal(binding.valueConverter.mappingTable.entries[0].flashing,true);
- assert.equal(caption.text.unifiedTagDynamization.resourceList,'@Default.Messages');
+ assert.equal(caption.text.bindingSettings.resourceList,'@Default.Messages');
  screen.sourceData=undefined;for(const item of screen.layers[0].items){item.sourceData=undefined;item.sourceProperties={};}
- field.processValue.staticValue='42.75';binding.valueConverter.mappingTable.entries[0].value=true;caption.text.unifiedTagDynamization.resourceList='@Default.Edited';
+ field.processValue.staticValue='42.75';binding.valueConverter.mappingTable.entries[0].value=true;caption.text.bindingSettings.resourceList='@Default.Edited';
  const result=new HmiScreenToUnifiedXmlConverter(catalog).convert(screen,'Panel');
  assert.match(result.xml,/apiVersion="19.0.0.0"/);assert.match(result.xml,/condition="9223372036854775809"/);
  const doc=new DOMParser().parseFromString(result.xml,'application/xml'),n=HmiScreenToUnifiedXmlConverter.namespace,u=HmiScreenToUnifiedXmlConverter.contractNamespace;
@@ -34,11 +136,11 @@ test('IO controls and exact tag/resource engineering settings survive edits with
  await assert.rejects(reader.convert(new XMLSerializer().serializeToString(doc)),/ambiguous contract selector/);
  const restoredItems=(await reader.convert(result.xml)).screen.layers[0].items;const restored=restoredItems[0];
  assert.ok(restored instanceof HmiIOField);assert.equal(getStaticValue(restored.processValue),'42.75');
- assert.equal(restored.visible.unifiedTagDynamization.valueConverter.mappingTable.entries[0].value,true);
- assert.deepEqual(restored.backgroundColor.unifiedTagDynamization.valueConverter.mappingTable.entries[0],color);
- assert.equal(restoredItems[2].text.unifiedTagDynamization.resourceList,'@Default.Edited');
+ assert.deepEqual(restored.visible.bindingSettings.valueConverter.mappingTable.entries[0],binding.valueConverter.mappingTable.entries[0]);
+ assert.deepEqual(restored.backgroundColor.bindingSettings.valueConverter.mappingTable.entries[0],color);
+ assert.equal(restoredItems[2].text.bindingSettings.resourceList,'@Default.Edited');
  assert.equal(getStaticValue(restored.inputBehavior.hiddenInput),true);
- assert.equal(restored.inputBehavior.hiddenInput.unifiedTagDynamization.tagName,"Mask");
+ assert.equal(restored.inputBehavior.hiddenInput.bindingSettings.tagName,"Mask");
  assert.match(await new HmiScreenToHtmlConverter().convertAsync(screen),/value="42.75"/);
  assert.ok(!result.diagnostics.some(d=>/Ambiguous|No selected catalog/.test(d.message)),JSON.stringify(result.diagnostics));
 });

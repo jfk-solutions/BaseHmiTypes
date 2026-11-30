@@ -8,6 +8,8 @@ export class HmiTag implements IHmiObject {
   name?: string;
   dataType?: string;
   nativeDataType?: string;
+  /** Reference to the structure type used by this tag. */
+  structureType?: string;
   sourceType?: string;
   connection?: string;
   plcTag?: string;
@@ -39,6 +41,8 @@ export class HmiTag implements IHmiObject {
   acquisitionMode?: string;
   /** Name of the configured acquisition cycle. */
   acquisitionCycle?: string;
+  /** Whether the tag is scoped to a runtime session or shared across the system. */
+  scope?: string;
   /** PLC refresh group consumed by UpdateTag. */
   updateId?: number;
   multiplexing = false;

@@ -9,7 +9,7 @@ import { unifiedCultureName } from "./HmiScreenToUnifiedXmlConverter.js";
 import { HmiFont } from "../../screens/base/HmiFont.js";
 import type { HmiUnifiedXmlExportResult, HmiUnifiedXmlDiagnostic } from "./HmiScreenToUnifiedXmlConverter.js";
 import { HmiPropertyKind, HmiScriptLanguage } from "../../screens/base/HmiProperty.js";
-import type { HmiUnifiedTagDynamization, HmiUnifiedMappingEntry } from "../../screens/base/HmiUnifiedTagDynamization.js";
+import type { HmiPropertyBindingSettings, HmiValueMappingEntry } from "../../screens/base/HmiPropertyBindingSettings.js";
 import { HmiScreenBase } from "../../screens/base/HmiScreenBase.js";
 import { HmiScreenItemBase } from "../../screens/base/HmiScreenItemBase.js";
 import { HmiText } from "../../screens/shapes/HmiText.js";
@@ -271,7 +271,7 @@ export class HmiUnifiedXmlModelWriter {
                     continue;
                 if (!raw || typeof raw !== 'object')
                     continue;
-                const value = rec(raw), settings = value.unifiedTagDynamization as HmiUnifiedTagDynamization | undefined;
+                const value = rec(raw), settings = value.bindingSettings as HmiPropertyBindingSettings | undefined;
                 if (settings)
                     bindings.push({ propertyName: settings.propertyName ?? (model instanceof HmiMediaControl && field === "source" ? "Url" : nativeName(field)), dynamizationType: settings.resourceList !== undefined ? 'ResourceList' : 'Tag', tag: value.tagName ?? settings.tagName, resourceList: settings.resourceList, address: settings.address, dataType: settings.dataType, plcTag: settings.plcTag, readOnly: settings.readOnly, useIndirectAddressing: settings.useIndirectAddressing, valueConverter: settings.valueConverter });
                 else if (value.kind === HmiPropertyKind.Script && value.language === HmiScriptLanguage.JavaScript)
@@ -324,7 +324,7 @@ export class HmiUnifiedXmlModelWriter {
             return value.constructor.name.slice(3).replace(/(?<!^)([A-Z][a-z]|(?<=[a-z])[A-Z])/g, '-$1').toLowerCase().replace('io-field', 'iofield');
         }
         if (role === 'Entries')
-            return (value as HmiUnifiedMappingEntry).rangeType !== undefined ? 'mapping-table-entry-range' : 'mapping-table-entry-bitmask';
+            return (value as HmiValueMappingEntry).rangeType !== undefined ? 'mapping-table-entry-range' : 'mapping-table-entry-bitmask';
         if (role === 'Dynamizations')
             return get(value, 'ResourceList') !== undefined ? 'resource-list-dynamization' : get(value, 'DynamizationType') === 'Script' ? 'script-dynamization' : 'tag-dynamization';
         if (role === 'EventHandlers' || role === 'PropertyEventHandlers')
@@ -348,7 +348,7 @@ export class HmiUnifiedXmlModelWriter {
             if(resolved === undefined && report) this.report(path, 'Style property has no resolved engineering value.');
             return resolved;
         }
-        if (p.kind !== HmiPropertyKind.Static && p.kind !== HmiPropertyKind.Default && p.kind !== HmiPropertyKind.Script && !p.unifiedTagDynamization && report)
+        if (p.kind !== HmiPropertyKind.Static && p.kind !== HmiPropertyKind.Default && p.kind !== HmiPropertyKind.Script && !p.bindingSettings && report)
             this.report(path, 'Dynamic binding lacks engineering settings.');
         return p.staticValue;
     }

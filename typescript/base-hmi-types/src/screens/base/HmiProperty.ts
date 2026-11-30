@@ -1,4 +1,4 @@
-import type { HmiUnifiedTagDynamization } from "./HmiUnifiedTagDynamization.js";
+import type { HmiMappingNumericType, HmiPropertyBindingSettings, HmiValueMappingTable } from "./HmiPropertyBindingSettings.js";
 export enum HmiPropertyKind {
   Static = "Static",
   Default = "Default",
@@ -61,7 +61,7 @@ export interface HmiProperty<T> {
 }
 
 export interface HmiDynamicProperty<T> extends HmiProperty<T> {
-  unifiedTagDynamization?: HmiUnifiedTagDynamization;
+  bindingSettings?: HmiPropertyBindingSettings;
   triggers: HmiTrigger[];
 }
 
@@ -111,8 +111,11 @@ export interface HmiEventTrigger extends HmiTrigger {
 }
 
 export interface HmiValueConverter {
-  /** Ordered inclusive ranges for a Range converter. First match wins. */
-  ranges?: HmiValueRange[];
+  /** Ordered conditions and values for preview, editing and export. */
+  mappingTable?: HmiValueMappingTable;
+  /** The typed default value associated with the exact mapping. */
+  defaultValue?: unknown;
+  defaultValueType?: HmiMappingNumericType;
   kind: HmiValueConverterKind;
   name?: string;
   expression?: string;
@@ -122,15 +125,6 @@ export interface HmiValueConverter {
    * Range: bitPosition or bitSelection (single, lowest, highest), optional defaultValue.
    * TextList/GraphicList: listName; uses the list's own range and bit policy. */
   parameters: Record<string, unknown>;
-}
-
-export interface HmiValueRange {
-  minimum: number;
-  maximum: number;
-  value: unknown;
-  alternateValue?: unknown;
-  /** Half-period of a flashing state; absent means solid. */
-  blinkIntervalMilliseconds?: number;
 }
 
 export interface HmiStaticProperty<T> extends HmiProperty<T> {

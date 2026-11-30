@@ -79,7 +79,7 @@ public abstract class HmiProperty<T>
 
 public abstract class HmiDynamicProperty<T> : HmiProperty<T>
 {
-    public HmiUnifiedTagDynamization? UnifiedTagDynamization { get; set; }
+    public HmiPropertyBindingSettings? BindingSettings { get; set; }
     public IList<HmiTrigger> Triggers { get; } = new List<HmiTrigger>();
 }
 
@@ -130,8 +130,12 @@ public sealed class HmiEventTrigger : HmiTrigger
 
 public sealed class HmiValueConverter
 {
-    /// <summary>Ordered inclusive ranges for a Range converter. First match wins.</summary>
-    public IList<HmiValueRange> Ranges { get; } = new List<HmiValueRange>();
+    /// <summary>Ordered conditions and values for preview, editing and export.</summary>
+    public HmiValueMappingTable? MappingTable { get; set; }
+
+    /// <summary>The typed default value associated with the exact mapping.</summary>
+    public object? DefaultValue { get; set; }
+
     public HmiValueConverterKind Kind { get; set; } = HmiValueConverterKind.Unknown;
 
     public string? Name { get; set; }
@@ -146,16 +150,6 @@ public sealed class HmiValueConverter
     /// Range supports bitPosition or bitSelection (single, lowest, highest), and defaultValue.
     /// TextList and GraphicList use listName and the list's own range/bit policy.</summary>
     public IDictionary<string, object?> Parameters { get; } = new Dictionary<string, object?>();
-}
-
-public sealed class HmiValueRange
-{
-    public double Minimum { get; set; }
-    public double Maximum { get; set; }
-    public object? Value { get; set; }
-    public object? AlternateValue { get; set; }
-    /// <summary>Half-period of a flashing state; null means solid.</summary>
-    public double? BlinkIntervalMilliseconds { get; set; }
 }
 
 public sealed class HmiStaticProperty<T> : HmiProperty<T>

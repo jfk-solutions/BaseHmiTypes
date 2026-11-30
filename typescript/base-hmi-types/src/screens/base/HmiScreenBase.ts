@@ -17,8 +17,13 @@ import { HmiBackgroundImageLayout } from "./HmiBackgroundImageLayout.js";
 import { HmiEventBinding } from "../../scripts/HmiEventBinding.js";
 import { HmiDeviceKeyBinding } from './HmiDeviceKeyBinding.js';
 import type { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
+import type { HmiScreenScriptContext } from "../../scripts/HmiScript.js";
 
 export abstract class HmiScreenBase extends HmiScreenModelBase {
+  /** Preferred order of LCIDs for localized screen resources. */
+  readonly languageOrder: number[] = [];
+  scriptContext?: HmiScreenScriptContext;
+
   /** Explicit property omissions reported by a Unified engineering export. */
   readonly unifiedExportWarnings: string[] = [];
 

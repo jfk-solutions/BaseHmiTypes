@@ -116,6 +116,24 @@ even in mixed projects whose project-wide profile is Advanced.
 Leave it disabled for runtime rendering; internal control settings such as hidden
 table columns are unaffected.
 
+## WinCC ML documents
+
+`BaseHmiTypes.Converters.WinCcMl.WinCcMlConverter` writes WinCC ML from the
+shared HMI model. Screen, tag table, JavaScript module, and structure writers
+return document contents for the caller to save. For example,
+`WinCcMlConverter.WriteScreen(screen, "Overview")` returns files keyed by
+suffix. Use `WinCcMlConverter.WriteScreenForMigration(screen, "Overview", reportUnsupported)`
+for a graphical screen recovered from an older panel. The callback reports
+unsupported items, events, and bindings while the writer exports supported
+content. Mappings depend on the properties the source reader populates.
+Script modules currently require JavaScript.
+
+Screen producers can retain explicit and inherited settings, resource references,
+source order, and control parts through `VisualDetails`. These values are available
+to renderers and other consumers alongside the screen's normalized properties.
+Screen scripts and standalone modules can supply the original shared code and
+function structure through `ScriptContext` and `Module`.
+
 ## WinCC Unified XML format
 
 BaseHmiTypes owns the [Unified XML specification](docs/WINCC-UNIFIED-XML.md), the
