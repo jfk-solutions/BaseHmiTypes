@@ -1340,7 +1340,7 @@ public partial class HmiScreenToHtmlConverter
         HmiColor? fillColor,
         HmiHtmlConvertContext context)
     {
-        if (fillColor is null)
+        if (fillColor is null || GetFillPattern(item, context) == HmiFillPattern.Transparent)
             return;
 
         if (!TryGetFillPercentage(item.FillAnimation, out var percentage))
@@ -4728,7 +4728,8 @@ public partial class HmiScreenToHtmlConverter
 
     private static void AppendFillAnimationStyle(StringBuilder html, HmiShapeBase item, HmiHtmlConvertContext context)
     {
-        if (!TryGetFillPercentage(item.FillAnimation, out var percentage) || GetFillColor(item, context) is not HmiColor fillColor)
+        if (GetFillPattern(item, context) == HmiFillPattern.Transparent ||
+            !TryGetFillPercentage(item.FillAnimation, out var percentage) || GetFillColor(item, context) is not HmiColor fillColor)
             return;
 
         var direction = item.FillAnimation?.Direction switch
