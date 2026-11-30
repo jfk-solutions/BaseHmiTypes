@@ -1333,6 +1333,12 @@ function appendSvgFillDefinition(html: string[], item: HmiShapeBase, fillColor: 
   html.push("><stop");
   appendAttribute(html, "offset", `${toCss(percentage)}%`);
   appendAttribute(html, "stop-color", colorToCss(fillColor));
+  const blink = resolveColorFlash(getFillColorProperty(item, context), context);
+  if (blink) {
+    appendAttribute(html, "style",
+      `--hmi-background-color-off: ${colorToCss(blink.primary)};--hmi-background-color-on: ${colorToCss(blink.alternate)};` +
+      `stop-color: var(--hmi-level-fill-color, ${colorToCss(blink.primary)});animation: hmi-level-fill-color-flash ${blink.duration}s steps(1, end) infinite;`);
+  }
   html.push("></stop><stop");
   appendAttribute(html, "offset", `${toCss(percentage)}%`);
   appendAttribute(html, "stop-color", "transparent");
@@ -5303,7 +5309,8 @@ function appendFillAnimationStyle(html: string[], item: HmiShapeBase, context: H
       direction = "to right";
       break;
   }
-  const color = colorToCss(fillColor);
+  const blink = resolveColorFlash(getFillColorProperty(item, context), context);
+  const color = blink ? `var(--hmi-level-fill-color, ${colorToCss(blink.primary)})` : colorToCss(fillColor);
   html.push("background-color: transparent;");
   html.push(`background-image: linear-gradient(${direction}, ${color} 0%, ${color} ${toCss(percentage)}%, transparent ${toCss(percentage)}%, transparent 100%);`);
 }
@@ -6991,7 +6998,10 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
     if (backgroundBlink) {
       html.push(`--hmi-background-color-off: ${colorToCss(backgroundBlink.primary)};`);
       html.push(`--hmi-background-color-on: ${colorToCss(backgroundBlink.alternate)};`);
-      animations.push(`hmi-background-color-flash ${backgroundBlink.duration}s steps(1, end) infinite`);
+      const animation = item instanceof HmiRectangle && tryGetFillPercentage(item.fillAnimation) !== undefined
+        ? "hmi-level-fill-color-flash"
+        : "hmi-background-color-flash";
+      animations.push(`${animation} ${backgroundBlink.duration}s steps(1, end) infinite`);
     } else {
       appendColorStyle(html, "background-color", backgroundColor, context);
     }
