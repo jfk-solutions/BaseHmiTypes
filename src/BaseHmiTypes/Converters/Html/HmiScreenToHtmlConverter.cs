@@ -1364,6 +1364,10 @@ public partial class HmiScreenToHtmlConverter
         html.Append("><stop");
         AppendAttribute(html, "offset", ToCss(percentage) + "%");
         AppendAttribute(html, "stop-color", ToCss(fillColor.Value));
+        if (ResolveColorFlash(GetFillColorProperty(item, context), context) is { } blink)
+            AppendAttribute(html, "style",
+                $"--hmi-background-color-off: {ToCss(blink.Primary)};--hmi-background-color-on: {ToCss(blink.Alternate)};" +
+                $"stop-color: var(--hmi-level-fill-color, {ToCss(blink.Primary)});animation: hmi-level-fill-color-flash {blink.Duration}s steps(1, end) infinite;");
         html.Append("></stop><stop");
         AppendAttribute(html, "offset", ToCss(percentage) + "%");
         AppendAttribute(html, "stop-color", "transparent");
@@ -4739,11 +4743,14 @@ public partial class HmiScreenToHtmlConverter
             HmiFillDirection.Left => "to left",
             _ => "to right"
         };
+        var color = ResolveColorFlash(GetFillColorProperty(item, context), context) is { } blink
+            ? $"var(--hmi-level-fill-color, {ToCss(blink.Primary)})"
+            : ToCss(fillColor);
         html.Append("background-color: transparent;");
         html.Append("background-image: linear-gradient(")
             .Append(direction).Append(", ")
-            .Append(ToCss(fillColor)).Append(" 0%, ")
-            .Append(ToCss(fillColor)).Append(' ').Append(ToCss(percentage)).Append("%, transparent ")
+            .Append(color).Append(" 0%, ")
+            .Append(color).Append(' ').Append(ToCss(percentage)).Append("%, transparent ")
             .Append(ToCss(percentage)).Append("%, transparent 100%);");
     }
 
@@ -6724,7 +6731,10 @@ public partial class HmiScreenToHtmlConverter
         {
             html.Append("--hmi-background-color-off: ").Append(ToCss(backgroundBlink.Primary)).Append(';')
                 .Append("--hmi-background-color-on: ").Append(ToCss(backgroundBlink.Alternate)).Append(';');
-            animations.Add($"hmi-background-color-flash {backgroundBlink.Duration}s steps(1, end) infinite");
+            var animation = item is HmiRectangle rectangle && TryGetFillPercentage(rectangle.FillAnimation, out _)
+                ? "hmi-level-fill-color-flash"
+                : "hmi-background-color-flash";
+            animations.Add($"{animation} {backgroundBlink.Duration}s steps(1, end) infinite");
         }
         else if (backgroundColor?.StaticValue != null && item is not HmiGauge)
         {
