@@ -950,8 +950,10 @@ public partial class HmiScreenToHtmlConverter
     {
         var fitScreen = ResolveStaticValue(screenWindow.FitScreenToWindow, context);
         var zoom = GetScreenWindowZoom(screenWindow, context);
-        var screenWidth = GetScreenWindowContentExtent(resolved.Width.GetStaticValueOrDefault(), screenWindow.OffsetLeft, context);
-        var screenHeight = GetScreenWindowContentExtent(resolved.Height.GetStaticValueOrDefault(), screenWindow.OffsetTop, context);
+        var sourceWidth = resolved.Width.GetStaticValueOrDefault();
+        var sourceHeight = resolved.Height.GetStaticValueOrDefault();
+        var screenWidth = GetScreenWindowContentExtent(sourceWidth, screenWindow.OffsetLeft, context);
+        var screenHeight = GetScreenWindowContentExtent(sourceHeight, screenWindow.OffsetTop, context);
         var windowWidth = screenWindow.Width.GetStaticValueOrDefault();
         var windowHeight = screenWindow.Height.GetStaticValueOrDefault();
 
@@ -962,7 +964,7 @@ public partial class HmiScreenToHtmlConverter
             scaleX = windowWidth / screenWidth;
             scaleY = windowHeight / screenHeight;
         }
-        else if (Math.Abs(zoom - 1d) > 0.000001d)
+        else if (Math.Abs(zoom - 1d) > 0.000001d || screenWidth < sourceWidth || screenHeight < sourceHeight)
         {
             scaleX = zoom;
             scaleY = zoom;
