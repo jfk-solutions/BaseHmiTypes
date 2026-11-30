@@ -4150,12 +4150,19 @@ public partial class HmiScreenToHtmlConverter
         HmiHtmlConvertContext context,
         CancellationToken cancellationToken)
     {
-        var selectedValue = GetSymbolicStateValue(symbolicIoField, context);
-        var selectedState = (selectedValue is double valueSnapshot
-                ? symbolicIoField.States.FirstOrDefault(candidate => MatchesStateValue(candidate, valueSnapshot))
-                : null)
-            ?? symbolicIoField.States.FirstOrDefault(candidate => candidate.IsDefault)
-            ?? symbolicIoField.States.FirstOrDefault();
+        var triggerMode = ResolveStaticValue(symbolicIoField.StateTriggerMode, context);
+        var binaryList = triggerMode == HmiStateTriggerMode.SingleSetBit;
+        var selectedValue = GetSymbolicStateValue(symbolicIoField, triggerMode, context);
+        var selectedState = selectedValue is double valueSnapshot
+            ? symbolicIoField.States.FirstOrDefault(candidate => binaryList
+                ? candidate.Value == valueSnapshot
+                : MatchesStateValue(candidate, valueSnapshot))
+            : null;
+        if (!binaryList)
+            selectedState ??= symbolicIoField.States.FirstOrDefault(candidate => candidate.IsDefault)
+                ?? symbolicIoField.States.FirstOrDefault();
+        var missingBinaryState = binaryList && selectedState is null;
+        const string missingBinaryCaption = "***";
         if (selectedState is not null &&
             (selectedState.Image is not null || selectedState.ImageBlink && selectedState.AlternateImage is not null))
         {
@@ -4233,7 +4240,8 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "role", "status");
             AppendAttribute(html, "data-state-value", selectedState?.Value is double readOnlyValue ? ToCss(readOnlyValue) : null);
             html.Append('>');
-            AppendMultilingualText(html, selectedState?.Text, context);
+            if (missingBinaryState) html.Append(missingBinaryCaption);
+            else AppendMultilingualText(html, selectedState?.Text, context);
             html.Append("</div>");
             return;
         }
@@ -4244,7 +4252,7 @@ public partial class HmiScreenToHtmlConverter
             AppendSymbolicPaletteAttributes(html, symbolicIoField, context);
             AppendAttribute(html, "type", "text");
             AppendAttribute(html, "readonly", "readonly");
-            AppendAttribute(html, "value", selectedState?.Text?.GetDisplayText(context.CultureInfo) ?? string.Empty);
+            AppendAttribute(html, "value", missingBinaryState ? missingBinaryCaption : selectedState?.Text?.GetDisplayText(context.CultureInfo) ?? string.Empty);
             AppendAttribute(html, "data-state-value", selectedState?.Value is double readOnlyValue ? ToCss(readOnlyValue) : null);
             if (!ResolveStaticValue(symbolicIoField.Enabled, context)) AppendAttribute(html, "disabled", "disabled");
             html.Append('>');
@@ -4262,6 +4270,8 @@ public partial class HmiScreenToHtmlConverter
         if (!ResolveStaticValue(symbolicIoField.Enabled, context))
             AppendAttribute(html, "disabled", "disabled");
         html.Append('>');
+        if (missingBinaryState)
+            html.Append("<option value=\"\" disabled=\"disabled\" selected=\"selected\">").Append(missingBinaryCaption).Append("</option>");
         var states = ResolveStaticValue(symbolicIoField.TextListSort, context) switch
         {
             HmiTextListSort.Value => symbolicIoField.States.OrderBy(state => state.Value ?? double.PositiveInfinity),
@@ -4271,8 +4281,15 @@ public partial class HmiScreenToHtmlConverter
         };
         foreach (var state in states)
         {
+            var optionValue = state.Value;
+            if (binaryList)
+            {
+                if (optionValue is not double index || index is not (>= 0 and <= 31) || index != Math.Truncate(index))
+                    continue;
+                optionValue = 1 << (int)index;
+            }
             html.Append("<option");
-            if (state.Value is double value)
+            if (optionValue is double value)
                 AppendAttribute(html, "value", ToCss(value));
             AppendAttribute(html, "style", CreateSymbolicOptionStyle(symbolicIoField, state, ReferenceEquals(state, selectedState), context));
             if (ReferenceEquals(state, selectedState))
@@ -4284,20 +4301,24 @@ public partial class HmiScreenToHtmlConverter
         html.Append("</select>");
     }
 
-    private static double? GetSymbolicStateValue(HmiSymbolicIOField field, HmiHtmlConvertContext context)
+    private static double? GetSymbolicStateValue(HmiSymbolicIOField field, HmiStateTriggerMode triggerMode, HmiHtmlConvertContext context)
     {
         if (field.Value is null)
             return null;
 
         var value = ResolveStaticValue(field.Value, context);
-        if (ResolveStaticValue(field.StateTriggerMode, context) != HmiStateTriggerMode.LeastSignificantBit)
+        if (triggerMode is not (HmiStateTriggerMode.LeastSignificantBit or HmiStateTriggerMode.SingleSetBit))
             return value;
 
-        var bit = ResolveStaticValue(field.StateBitNumber, context);
-        if (bit is < 0 or > 31 || value is not (>= int.MinValue and <= uint.MaxValue) || value != Math.Truncate(value))
+        if (value is not (>= int.MinValue and <= uint.MaxValue) || value != Math.Truncate(value))
             return null;
 
-        return (unchecked((uint)(long)value) >> bit) & 1u;
+        var mask = unchecked((uint)(long)value);
+        if (triggerMode == HmiStateTriggerMode.SingleSetBit)
+            return System.Numerics.BitOperations.IsPow2(mask) ? System.Numerics.BitOperations.TrailingZeroCount(mask) : null;
+
+        var bit = ResolveStaticValue(field.StateBitNumber, context);
+        return bit is >= 0 and <= 31 ? (mask >> bit) & 1u : null;
     }
 
     private static bool MatchesStateValue(HmiState state, double value)

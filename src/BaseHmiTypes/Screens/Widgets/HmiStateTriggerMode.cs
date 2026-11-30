@@ -3,5 +3,6 @@ namespace BaseHmiTypes.Screens.Widgets;
 public enum HmiStateTriggerMode
 {
     Value,
-    LeastSignificantBit
+    LeastSignificantBit,
+    SingleSetBit
 }
