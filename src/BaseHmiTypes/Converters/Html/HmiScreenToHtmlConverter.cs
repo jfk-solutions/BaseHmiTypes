@@ -2081,7 +2081,7 @@ public partial class HmiScreenToHtmlConverter
         return style.ToString();
     }
 
-    private static string? CreateStateStyle(HmiState? state)
+    private static string? CreateStateStyle(HmiState? state, bool includeForeground = true)
     {
         if (state is null)
             return null;
@@ -2089,7 +2089,7 @@ public partial class HmiScreenToHtmlConverter
         var style = new StringBuilder();
         if (state.BackgroundColor is HmiColor backgroundColor)
             style.Append("background-color: ").Append(ToCss(backgroundColor)).Append(';');
-        if ((state.CaptionColor ?? state.ForegroundColor) is HmiColor foregroundColor)
+        if (includeForeground && (state.CaptionColor ?? state.ForegroundColor) is HmiColor foregroundColor)
             style.Append("color: ").Append(ToCss(foregroundColor)).Append(';');
         if (state.BorderColor is HmiColor borderColor)
             style.Append("border-color: ").Append(ToCss(borderColor)).Append(';');
@@ -4113,9 +4113,9 @@ public partial class HmiScreenToHtmlConverter
         return Math.Min(Math.Max(value, minimum), maximum);
     }
 
-    private static string? CreateSymbolicStateStyle(HmiSymbolicIOField field, HmiState? state, HmiHtmlConvertContext context)
+    private static string? CreateSymbolicStateStyle(HmiSymbolicIOField field, HmiState? state, HmiColor? disabledForeground, HmiHtmlConvertContext context)
     {
-        var style = CreateStateStyle(state);
+        var style = CreateStateStyle(state, includeForeground: disabledForeground is null);
         var width = context.EffectiveProperties.Resolve(field, nameof(HmiPaintedScreenItemBase.BorderWidth), field.BorderWidth);
         if (field.DrawStrokeInsideFrame is not null && !ResolveStaticValue(field.DrawStrokeInsideFrame, context) &&
             ResolveStaticValue(width, context) > 1 && state?.BorderColor is HmiColor color)
@@ -4123,10 +4123,12 @@ public partial class HmiScreenToHtmlConverter
         return style;
     }
 
-    private static string? CreateSymbolicOptionStyle(HmiSymbolicIOField field, HmiState state, bool selected, HmiHtmlConvertContext context)
+    private static string? CreateSymbolicOptionStyle(HmiSymbolicIOField field, HmiState state, bool selected, HmiColor? disabledForeground, HmiHtmlConvertContext context)
     {
-        var style = new StringBuilder(CreateStateStyle(state));
-        if ((selected && context.EffectiveProperties.TryGetStaticValue(field, nameof(HmiSymbolicIOField.SelectionForegroundColor), field.SelectionForegroundColor, out var foreground))
+        var style = new StringBuilder(CreateStateStyle(state, includeForeground: disabledForeground is null));
+        if (disabledForeground is HmiColor disabledColor)
+            style.Append("color: ").Append(ToCss(disabledColor)).Append(';');
+        else if ((selected && context.EffectiveProperties.TryGetStaticValue(field, nameof(HmiSymbolicIOField.SelectionForegroundColor), field.SelectionForegroundColor, out var foreground))
             || context.EffectiveProperties.TryGetStaticValue(field, nameof(HmiSymbolicIOField.ListForegroundColor), field.ListForegroundColor, out foreground))
             style.Append("color: ").Append(ToCss(foreground)).Append(';');
         if ((selected && context.EffectiveProperties.TryGetStaticValue(field, nameof(HmiSymbolicIOField.SelectionBackgroundColor), field.SelectionBackgroundColor, out var background))
@@ -4150,6 +4152,13 @@ public partial class HmiScreenToHtmlConverter
         HmiHtmlConvertContext context,
         CancellationToken cancellationToken)
     {
+        HmiColor? disabledForeground = null;
+        if (!ResolveStaticValue(symbolicIoField.Enabled, context) && ResolveStaticValue(symbolicIoField.UseDisabledForegroundColor, context) &&
+            context.EffectiveProperties.Resolve(symbolicIoField, nameof(HmiPaintedScreenItemBase.DisabledForegroundColor),
+                symbolicIoField.DisabledForegroundColor) is { } disabledForegroundProperty)
+        {
+            disabledForeground = ResolveStaticValue(disabledForegroundProperty, context);
+        }
         var triggerMode = ResolveStaticValue(symbolicIoField.StateTriggerMode, context);
         var binaryList = triggerMode == HmiStateTriggerMode.SingleSetBit;
         var selectedValue = GetSymbolicStateValue(symbolicIoField, triggerMode, context);
@@ -4179,7 +4188,7 @@ public partial class HmiScreenToHtmlConverter
             var imageStyle = imageLayoutStyle;
             if (blinkAlternateImage)
                 imageStyle = AppendCssDeclaration(imageStyle, $"animation: hmi-symbolic-base-flash {GetBlinkDuration(selectedState.ImageBlinkRate)}s steps(1, end) infinite;");
-            var stateStyle = CreateSymbolicStateStyle(symbolicIoField, selectedState, context);
+            var stateStyle = CreateSymbolicStateStyle(symbolicIoField, selectedState, disabledForeground, context);
             if (selectedState.ImageBackgroundTransparent != true && selectedState.ImageBackgroundColor is HmiColor imageBackgroundColor)
                 stateStyle = AppendCssDeclaration(stateStyle, $"background-color: {ToCss(imageBackgroundColor)};");
             stateStyle = AppendCssDeclaration(stateStyle, "overflow: hidden;");
@@ -4229,7 +4238,7 @@ public partial class HmiScreenToHtmlConverter
             return;
         }
 
-        var textStateStyle = CreateSymbolicStateStyle(symbolicIoField, selectedState, context) + CreateFontWritingModeStyle(symbolicIoField.Font, context);
+        var textStateStyle = CreateSymbolicStateStyle(symbolicIoField, selectedState, disabledForeground, context) + CreateFontWritingModeStyle(symbolicIoField.Font, context);
         if (ResolveStaticValue(symbolicIoField.ReadOnly, context) && symbolicIoField.ShowDropDownButton?.GetStaticValue() == false)
         {
             html.Append("<div");
@@ -4291,7 +4300,7 @@ public partial class HmiScreenToHtmlConverter
             html.Append("<option");
             if (optionValue is double value)
                 AppendAttribute(html, "value", ToCss(value));
-            AppendAttribute(html, "style", CreateSymbolicOptionStyle(symbolicIoField, state, ReferenceEquals(state, selectedState), context));
+            AppendAttribute(html, "style", CreateSymbolicOptionStyle(symbolicIoField, state, ReferenceEquals(state, selectedState), disabledForeground, context));
             if (ReferenceEquals(state, selectedState))
                 AppendAttribute(html, "selected", "selected");
             html.Append('>');
