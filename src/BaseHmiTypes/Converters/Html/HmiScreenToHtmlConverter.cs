@@ -11,6 +11,7 @@ using BaseHmiTypes.Screens.Controls;
 using BaseHmiTypes.Screens.Defaults;
 using BaseHmiTypes.Screens.Shapes;
 using BaseHmiTypes.Screens.Widgets;
+using BaseHmiTypes.TextGraphicLists;
 
 namespace BaseHmiTypes.Converters.Html;
 
@@ -4159,21 +4160,31 @@ public partial class HmiScreenToHtmlConverter
         {
             disabledForeground = ResolveStaticValue(disabledForegroundProperty, context);
         }
-        var triggerMode = ResolveStaticValue(symbolicIoField.StateTriggerMode, context);
+        var textList = symbolicIoField.States.Count == 0
+            ? await ResolveSymbolicTextListAsync(symbolicIoField, project, context, cancellationToken).ConfigureAwait(false)
+            : null;
+        IList<HmiState> rows = textList is null ? symbolicIoField.States : CreateTextListStates(textList);
+        var triggerMode = textList?.RangeType switch
+        {
+            HmiListRangeType.Binary => HmiStateTriggerMode.SingleSetBit,
+            HmiListRangeType.Bit => HmiStateTriggerMode.LeastSignificantBit,
+            HmiListRangeType.Decimal => HmiStateTriggerMode.Value,
+            _ => ResolveStaticValue(symbolicIoField.StateTriggerMode, context)
+        };
         var binaryList = triggerMode == HmiStateTriggerMode.SingleSetBit;
         var selectedValue = GetSymbolicStateValue(symbolicIoField, triggerMode, context);
         var selectedState = selectedValue is double valueSnapshot
-            ? symbolicIoField.States.FirstOrDefault(candidate => binaryList
+            ? rows.FirstOrDefault(candidate => binaryList
                 ? candidate.Value == valueSnapshot
                 : MatchesStateValue(candidate, valueSnapshot))
             : null;
-        if (!binaryList)
-            selectedState ??= symbolicIoField.States.FirstOrDefault(candidate => candidate.IsDefault);
+        if (!binaryList || textList is not null)
+            selectedState ??= rows.FirstOrDefault(candidate => candidate.IsDefault);
         var unmatchedCaption = selectedState is null
             ? binaryList ? "***" : selectedValue.HasValue ? symbolicIoField.UnmatchedValueText : null
             : null;
         if (unmatchedCaption is null)
-            selectedState ??= symbolicIoField.States.FirstOrDefault();
+            selectedState ??= rows.FirstOrDefault();
         if (selectedState is not null &&
             (selectedState.Image is not null || selectedState.ImageBlink && selectedState.AlternateImage is not null))
         {
@@ -4275,8 +4286,8 @@ public partial class HmiScreenToHtmlConverter
         if (context.EffectiveProperties.TryGetStaticValue(symbolicIoField, nameof(HmiSymbolicIOField.ShowDropDownList),
                 symbolicIoField.ShowDropDownList, out var showDropDownList) && !showDropDownList)
         {
-            var rows = ResolveStaticValue(symbolicIoField.VisibleRowCount, context);
-            AppendAttribute(html, "size", ToCss(Math.Max(2, rows > 0 ? rows : symbolicIoField.States.Count)));
+            var visibleRows = ResolveStaticValue(symbolicIoField.VisibleRowCount, context);
+            AppendAttribute(html, "size", ToCss(Math.Max(2, visibleRows > 0 ? visibleRows : rows.Count)));
         }
         if (!ResolveStaticValue(symbolicIoField.Enabled, context))
             AppendAttribute(html, "disabled", "disabled");
@@ -4285,10 +4296,10 @@ public partial class HmiScreenToHtmlConverter
             html.Append("<option value=\"\" disabled=\"disabled\" selected=\"selected\">").Append(WebUtility.HtmlEncode(unmatchedCaption)).Append("</option>");
         var states = ResolveStaticValue(symbolicIoField.TextListSort, context) switch
         {
-            HmiTextListSort.Value => symbolicIoField.States.OrderBy(state => state.Value ?? double.PositiveInfinity),
-            HmiTextListSort.Text => symbolicIoField.States.OrderBy(state => state.Text?.GetDisplayText(context.CultureInfo) ?? string.Empty,
+            HmiTextListSort.Value => rows.OrderBy(state => state.Value ?? double.PositiveInfinity),
+            HmiTextListSort.Text => rows.OrderBy(state => state.Text?.GetDisplayText(context.CultureInfo) ?? string.Empty,
                 StringComparer.Create(context.CultureInfo ?? CultureInfo.InvariantCulture, ignoreCase: false)),
-            _ => (IEnumerable<HmiState>)symbolicIoField.States
+            _ => (IEnumerable<HmiState>)rows
         };
         foreach (var state in states)
         {
@@ -4311,6 +4322,44 @@ public partial class HmiScreenToHtmlConverter
         }
         html.Append("</select>");
     }
+
+    private static async ValueTask<HmiTextList?> ResolveSymbolicTextListAsync(
+        HmiSymbolicIOField field, IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
+    {
+        if (field.TextList is { } attached)
+            return attached;
+        var reference = ResolveStaticValue(field.ResourceList, context);
+        if (project is null || string.IsNullOrWhiteSpace(reference))
+            return null;
+
+        var exact = await project.GetTextListAsync(reference, cancellationToken).ConfigureAwait(false);
+        if (exact is not null)
+            return exact;
+
+        var items = await project.GetItemsAsync(cancellationToken).ConfigureAwait(false);
+        var matches = items.Where(item => item.Kind == HmiProjectItemKind.TextList &&
+                string.Equals(item.Name, reference, StringComparison.OrdinalIgnoreCase))
+            .Select(item => item.Id).Distinct(StringComparer.Ordinal).Take(2).ToArray();
+        return matches.Length == 1 && matches[0] != reference
+            ? await project.GetTextListAsync(matches[0], cancellationToken).ConfigureAwait(false)
+            : null;
+    }
+
+    private static HmiState[] CreateTextListStates(HmiTextList list) => list.Entries.Select(entry => new HmiState
+    {
+        Name = entry.Name,
+        Text = entry.Text,
+        Value = list.RangeType == HmiListRangeType.Decimal && entry.EntryType == HmiTextListEntryType.To ? entry.To : entry.From,
+        MaximumValue = list.RangeType == HmiListRangeType.Decimal && entry.EntryType == HmiTextListEntryType.Range ? entry.To : null,
+        ValueComparison = list.RangeType == HmiListRangeType.Decimal ? entry.EntryType switch
+        {
+            HmiTextListEntryType.To => HmiStateValueComparison.LessThanOrEqual,
+            HmiTextListEntryType.From => HmiStateValueComparison.GreaterThanOrEqual,
+            _ => null
+        } : null,
+        IsDefault = entry.Default || (list.DefaultEntryReference is { } reference &&
+            (reference.SourceId is not null ? entry.SourceId == reference.SourceId : reference.Name is not null && entry.Name == reference.Name))
+    }).ToArray();
 
     private static double? GetSymbolicStateValue(HmiSymbolicIOField field, HmiStateTriggerMode triggerMode, HmiHtmlConvertContext context)
     {
