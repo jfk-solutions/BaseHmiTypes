@@ -4317,7 +4317,7 @@ public partial class HmiScreenToHtmlConverter
         if (field.Value is null)
             return null;
 
-        var value = ResolveStaticValue(field.Value, context);
+        var value = ResolveSymbolicSnapshotValue(field.Value, context);
         if (triggerMode is not (HmiStateTriggerMode.LeastSignificantBit or HmiStateTriggerMode.SingleSetBit))
             return value;
 
@@ -4328,8 +4328,22 @@ public partial class HmiScreenToHtmlConverter
         if (triggerMode == HmiStateTriggerMode.SingleSetBit)
             return System.Numerics.BitOperations.IsPow2(mask) ? System.Numerics.BitOperations.TrailingZeroCount(mask) : null;
 
-        var bit = ResolveStaticValue(field.StateBitNumber, context);
+        var bit = ResolveSymbolicSnapshotValue(field.StateBitNumber, context);
         return bit is >= 0 and <= 31 ? (mask >> bit) & 1u : null;
+    }
+
+    private static T? ResolveSymbolicSnapshotValue<T>(HmiProperty<T>? property, HmiHtmlConvertContext context)
+    {
+        if (property is HmiTagProperty<T> tag &&
+            tag.BindingSettings is null or { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: null } &&
+            (tag.BindingSettings?.TagName ?? tag.TagName) is { } tagName &&
+            context.Options.TagValues?.TryGetValue(tagName, out var value) == true &&
+            TryConvertPreviewValue(value, out T? converted))
+        {
+            return converted;
+        }
+
+        return ResolveStaticValue(property, context);
     }
 
     private static bool MatchesStateValue(HmiState state, double value)
