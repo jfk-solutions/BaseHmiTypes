@@ -4251,6 +4251,12 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<select");
         AppendCommonAttributes(html, symbolicIoField, context, additionalStyle: textStateStyle);
         AppendSymbolicPaletteAttributes(html, symbolicIoField, context);
+        if (context.EffectiveProperties.TryGetStaticValue(symbolicIoField, nameof(HmiSymbolicIOField.ShowDropDownList),
+                symbolicIoField.ShowDropDownList, out var showDropDownList) && !showDropDownList)
+        {
+            var rows = ResolveStaticValue(symbolicIoField.VisibleRowCount, context);
+            AppendAttribute(html, "size", ToCss(Math.Max(2, rows > 0 ? rows : symbolicIoField.States.Count)));
+        }
         if (!ResolveStaticValue(symbolicIoField.Enabled, context))
             AppendAttribute(html, "disabled", "disabled");
         html.Append('>');
