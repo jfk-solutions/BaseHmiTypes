@@ -4717,7 +4717,7 @@ async function appendSymbolicInput(
   const textList = symbolicIoField.states.length === 0
     ? await resolveSymbolicTextList(symbolicIoField, project, context, signal)
     : undefined;
-  const graphicListReference = resolveStaticValue(symbolicIoField.graphicListReference, context,
+  const graphicListReference = resolveSymbolicSnapshotValue(symbolicIoField.graphicListReference, context,
     value => typeof value === "string" ? value : undefined);
   const graphicList = symbolicIoField.states.length === 0 && textList === undefined && project !== undefined
     ? await resolveProjectList(graphicListReference,
@@ -4739,7 +4739,8 @@ async function appendSymbolicInput(
     selectedState ??= rows.find(candidate => candidate.isDefault);
   }
   const showMissingPicture = symbolicIoField.showMissingPicturePlaceholder === true && textList === undefined &&
-    graphicList === undefined && !graphicListReference?.trim() && (selectedState !== undefined || rows.length === 0);
+    graphicList === undefined && symbolicIoField.graphicListReference?.kind !== HmiPropertyKind.Tag &&
+    !graphicListReference?.trim() && (selectedState !== undefined || rows.length === 0);
   const unmatchedCaption = selectedState === undefined && graphicList === undefined
     ? binaryList ? "***" : selectedValue === undefined ? undefined : symbolicIoField.unmatchedValueText
     : undefined;
