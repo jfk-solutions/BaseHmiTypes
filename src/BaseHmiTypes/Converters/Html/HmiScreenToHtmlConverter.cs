@@ -4194,8 +4194,11 @@ public partial class HmiScreenToHtmlConverter
             : null;
         if (unmatchedCaption is null && graphicList is null)
             selectedState ??= rows.FirstOrDefault();
+        var imageBlink = selectedState is not null && (graphicList is null && symbolicIoField.PictureFlashEnabled is { } flashEnabled
+            ? ResolveSymbolicSnapshotValue(flashEnabled, context)
+            : selectedState.ImageBlink);
         if (selectedState is not null &&
-            (selectedState.Image is not null || selectedState.ImageBlink && selectedState.AlternateImage is not null))
+            (selectedState.Image is not null || imageBlink && selectedState.AlternateImage is not null))
         {
             var imageUri = selectedState.Image is null
                 ? null
@@ -4203,10 +4206,13 @@ public partial class HmiScreenToHtmlConverter
             var alternateImageUri = selectedState.AlternateImage is null
                 ? null
                 : await ResolveImageUriAsync(selectedState.AlternateImage, project, cancellationToken, context.Options.CultureLcid).ConfigureAwait(false);
-            var blinkAlternateImage = selectedState.ImageBlink && !string.IsNullOrWhiteSpace(alternateImageUri);
-            var blinkAlternatePlaceholder = showMissingPicture && selectedState.ImageBlink && selectedState.AlternateImage is null &&
+            var blinkAlternateImage = imageBlink && !string.IsNullOrWhiteSpace(alternateImageUri);
+            var blinkAlternatePlaceholder = showMissingPicture && imageBlink && selectedState.AlternateImage is null &&
                 !string.IsNullOrWhiteSpace(imageUri);
-            var blinkDuration = GetBlinkDuration(selectedState.ImageBlinkRate);
+            var blinkRate = graphicList is null && symbolicIoField.PictureFlashRate is { } flashRate
+                ? ResolveStaticValue(flashRate, context)
+                : selectedState.ImageBlinkRate;
+            var blinkDuration = GetBlinkDuration(blinkRate);
             var baseFlashStyle = $"animation: hmi-symbolic-base-flash {blinkDuration}s steps(1, end) infinite;";
             var alternateFlashStyle = $"animation: hmi-symbolic-alternate-flash {blinkDuration}s steps(1, end) infinite;";
             const string centeredPlaceholderStyle = "position: absolute; inset: 0; margin: auto;";
@@ -4228,9 +4234,9 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "role", "status");
             AppendAttribute(html, "data-state-value", selectedState.Value is double stateValue ? ToCss(stateValue) : null);
             AppendAttribute(html, "data-image-name", selectedState.ImageName ?? selectedState.Image?.ImageName);
-            AppendAttribute(html, "data-image-blink", selectedState.ImageBlink ? "true" : "false");
+            AppendAttribute(html, "data-image-blink", imageBlink ? "true" : "false");
             AppendAttribute(html, "data-alternate-image-name", selectedState.AlternateImageName ?? selectedState.AlternateImage?.ImageName);
-            AppendAttribute(html, "data-image-blink-rate", selectedState.ImageBlinkRate?.ToString());
+            AppendAttribute(html, "data-image-blink-rate", blinkRate?.ToString());
             html.Append('>');
             if (!string.IsNullOrWhiteSpace(imageUri))
             {

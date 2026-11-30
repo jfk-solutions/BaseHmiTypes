@@ -8,6 +8,10 @@ public class HmiSymbolicIOField : HmiTextWidgetBase
     public HmiProperty<string>? GraphicListReference { get; set; }
     /// <summary>Shows an icon when a manually configured picture state has no picture to display.</summary>
     public bool ShowMissingPicturePlaceholder { get; set; }
+    /// <summary>Overrides flashing for inline picture states when configured.</summary>
+    public HmiProperty<bool>? PictureFlashEnabled { get; set; }
+    /// <summary>Overrides the flash rate for inline picture states when configured.</summary>
+    public HmiProperty<HmiBlinkRate>? PictureFlashRate { get; set; }
     public HmiProperty<int>? SelectedIndex { get; set; }
     public HmiSymbolicIOField()
     {
