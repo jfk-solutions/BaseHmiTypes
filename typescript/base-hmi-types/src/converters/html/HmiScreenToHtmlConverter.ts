@@ -4756,11 +4756,17 @@ async function appendSymbolicInput(
       ? undefined
       : await resolveImageUri(selectedState.alternateImage, project, signal, context.options.cultureLcid);
     const blinkAlternateImage = selectedState.imageBlink && Boolean(alternateImageUri?.trim());
+    const blinkAlternatePlaceholder = showMissingPicture && selectedState.imageBlink &&
+      selectedState.alternateImage === undefined && Boolean(imageUri?.trim());
+    const blinkDuration = getBlinkDuration(selectedState.imageBlinkRate);
+    const baseFlashStyle = `animation: hmi-symbolic-base-flash ${blinkDuration}s steps(1, end) infinite;`;
+    const alternateFlashStyle = `animation: hmi-symbolic-alternate-flash ${blinkDuration}s steps(1, end) infinite;`;
+    const centeredPlaceholderStyle = "position: absolute; inset: 0; margin: auto;";
     const imageLayoutStyle = selectedState.imageScaled === false
       ? "width: auto; height: auto; max-width: 100%; max-height: 100%; display: block;"
       : "width: 100%; height: 100%; object-fit: contain; display: block;";
-    const imageStyle = blinkAlternateImage
-      ? appendCssDeclaration(imageLayoutStyle, `animation: hmi-symbolic-base-flash ${getBlinkDuration(selectedState.imageBlinkRate)}s steps(1, end) infinite;`)
+    const imageStyle = blinkAlternateImage || blinkAlternatePlaceholder
+      ? appendCssDeclaration(imageLayoutStyle, baseFlashStyle)
       : imageLayoutStyle;
     let stateStyle = createSymbolicStateStyle(symbolicIoField, selectedState, disabledForeground, context);
     if (selectedState.imageBackgroundTransparent !== true && selectedState.imageBackgroundColor !== undefined)
@@ -4789,10 +4795,12 @@ async function appendSymbolicInput(
       }
       appendAttribute(html, "style", imageStyle);
       html.push(">");
+    } else if (showMissingPicture && blinkAlternateImage && selectedState.image === undefined) {
+      appendSymbolicMissingPicture(html, appendCssDeclaration(centeredPlaceholderStyle, baseFlashStyle));
     }
     if (blinkAlternateImage) {
       let alternateStyle = appendCssDeclaration(imageLayoutStyle, "position: absolute; inset: 0;");
-      alternateStyle = appendCssDeclaration(alternateStyle, `animation: hmi-symbolic-alternate-flash ${getBlinkDuration(selectedState.imageBlinkRate)}s steps(1, end) infinite;`);
+      alternateStyle = appendCssDeclaration(alternateStyle, alternateFlashStyle);
       html.push("<img");
       appendAttribute(html, "src", alternateImageUri);
       appendAttribute(html, "alt", selectedState.name ?? selectedState.alternateImageName ?? selectedState.alternateImage?.imageName ?? symbolicIoField.name);
@@ -4803,6 +4811,8 @@ async function appendSymbolicInput(
       }
       appendAttribute(html, "style", alternateStyle);
       html.push(">");
+    } else if (blinkAlternatePlaceholder) {
+      appendSymbolicMissingPicture(html, appendCssDeclaration(centeredPlaceholderStyle, alternateFlashStyle));
     }
     if (selectedState.text !== undefined) {
       html.push("<span>");
@@ -4824,13 +4834,7 @@ async function appendSymbolicInput(
     appendAttribute(html, "data-state-value", selectedState?.value !== undefined ? toCss(selectedState.value) : undefined);
     html.push(">");
     if (unmatchedCaption !== undefined) html.push(escapeHtml(unmatchedCaption));
-    else if (showMissingPicture) {
-      html.push('<svg class="hmi-symbolic-missing-picture" role="img" aria-label="No picture configured" ' +
-        'viewBox="0 0 24 24" width="24" height="24" style="max-width: 100%; max-height: 100%;" ' +
-        'fill="none" stroke="currentColor" stroke-width="1.5">' +
-        '<rect x="2.5" y="4.5" width="19" height="15" rx="1"/>' +
-        '<circle cx="8" cy="9" r="1.5"/><path d="M3 17l5-4 3 2 4-5 6 6"/></svg>');
-    }
+    else if (showMissingPicture) appendSymbolicMissingPicture(html);
     else appendMultilingualText(html, selectedState?.text, context);
     html.push("</div>");
     return;
@@ -4944,6 +4948,16 @@ function createGraphicListStates(list: HmiGraphicList): HmiState[] {
 
 function createGraphicListImageReference(name: string | undefined): HmiImageSource | undefined {
   return name?.trim() ? { imageId: name, imageName: name, kind: HmiImageSourceKind.Uri } : undefined;
+}
+
+function appendSymbolicMissingPicture(html: string[], phaseStyle?: string): void {
+  html.push('<svg class="hmi-symbolic-missing-picture" role="img" aria-label="No picture configured" ' +
+    'viewBox="0 0 24 24" width="24" height="24"');
+  const fitStyle = "max-width: 100%; max-height: 100%;";
+  appendAttribute(html, "style", phaseStyle === undefined ? fitStyle : appendCssDeclaration(fitStyle, phaseStyle));
+  html.push(' fill="none" stroke="currentColor" stroke-width="1.5">' +
+    '<rect x="2.5" y="4.5" width="19" height="15" rx="1"/>' +
+    '<circle cx="8" cy="9" r="1.5"/><path d="M3 17l5-4 3 2 4-5 6 6"/></svg>');
 }
 
 function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateTriggerMode | undefined, context: HmiHtmlConvertContext): number | undefined {
