@@ -38,12 +38,31 @@ export function ordinalIgnoreCaseKey(value: string): string {
   }).join("");
 }
 
-export function isScreenInStack(screen: HmiScreenBase, screenStack: Set<HmiScreenBase>): boolean {
+export function isScreenInStack(screen: HmiScreenBase, screenStack: Set<HmiScreenBase>, project?: IHmiProject): boolean {
+  const scope = project?.getScreenScope?.(screen);
   for (const active of screenStack) {
     if (active === screen) return true;
+    const activeScope = scope === undefined ? undefined : project?.getScreenScope?.(active);
+    if (activeScope !== undefined && activeScope !== scope) continue;
     if (screen.id?.trim() && active.id !== undefined && ordinalIgnoreCaseKey(active.id) === ordinalIgnoreCaseKey(screen.id)) return true;
     if (!screen.id?.trim() && !active.id?.trim() && screen.name?.trim() && active.kind === screen.kind
       && active.name !== undefined && ordinalIgnoreCaseKey(active.name) === ordinalIgnoreCaseKey(screen.name)) return true;
   }
   return false;
+}
+
+export async function resolveScreenWindowTarget(
+  project: IHmiProject | undefined,
+  screenStack: Set<HmiScreenBase>,
+  id: string | undefined,
+  name: string | undefined,
+  signal?: AbortSignal,
+): Promise<HmiScreenBase | undefined> {
+  if (!project) return undefined;
+  const containingScreen = project.getReferencedScreen ? Array.from(screenStack).pop() : undefined;
+  const resolve = (target: string) => containingScreen && project.getReferencedScreen
+    ? project.getReferencedScreen(containingScreen, target, signal)
+    : project.getScreen(target, signal);
+  const byId = id ? await resolve(id) : undefined;
+  return byId ?? (name ? resolve(name) : undefined);
 }

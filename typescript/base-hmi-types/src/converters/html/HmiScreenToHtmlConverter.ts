@@ -18,7 +18,7 @@ import { HmiChildCoordinateSpace } from "../../screens/base/HmiChildCoordinateSp
 import { HmiFaceplateContainer } from "../../screens/base/HmiFaceplateContainer.js";
 import { HmiFaceplateType } from "../../screens/base/HmiFaceplateType.js";
 import type { HmiFaceplateInterfaceMember } from "../../screens/base/HmiFaceplateInterfaceMember.js";
-import { HmiHtmlReferenceResolver, isScreenInStack, ordinalIgnoreCaseKey } from "./HmiHtmlReferences.js";
+import { HmiHtmlReferenceResolver, isScreenInStack, ordinalIgnoreCaseKey, resolveScreenWindowTarget } from "./HmiHtmlReferences.js";
 import { HmiFaceplateInterfaceValue } from "../../screens/base/HmiFaceplateInterfaceValue.js";
 import { HmiContainerBase } from "../../screens/base/HmiContainerBase.js";
 import { HmiCustomWidgetContainer } from "../../screens/base/HmiCustomWidgetContainer.js";
@@ -217,7 +217,7 @@ export class HmiScreenToHtmlConverter {
       return html.join("") + '</section>';
     }
     signal?.throwIfAborted();
-    if (isScreenInStack(screen, screenStack)) {
+    if (isScreenInStack(screen, screenStack, project)) {
       const placeholder = ["<div"];
       appendAttribute(placeholder, "class", context.options.missingScreenPlaceholderCssClass);
       appendAttribute(placeholder, "data-hmi-recursive-screen", screen.id ?? screen.name ?? "anonymous");
@@ -812,16 +812,9 @@ export class HmiScreenToHtmlConverter {
   ): Promise<void> {
     const screenId = getStaticValue(screenWindow.screenId);
     const screenName = getStaticValue(screenWindow.screenName);
-    const containingScreen = project?.getReferencedScreen ? Array.from(screenStack).pop() : undefined;
-    const resolve = (id: string) => containingScreen && project?.getReferencedScreen
-      ? project.getReferencedScreen(containingScreen, id, signal)
-      : project?.getScreen(id, signal);
-    let resolved = context.options.screenWindowResolver
+    const resolved = context.options.screenWindowResolver
       ? await context.options.screenWindowResolver(screenWindow, signal)
-      : screenId ? await resolve(screenId) : undefined;
-    if (!context.options.screenWindowResolver && resolved === undefined && project && screenName) {
-      resolved = await resolve(screenName);
-    }
+      : await resolveScreenWindowTarget(project, screenStack, screenId, screenName, signal);
     html.push("<div");
     appendStaticAttribute(html, "data-fit-screen-to-window", screenWindow.fitScreenToWindow);
     appendStaticAttribute(html, "data-fit-window-to-screen", screenWindow.fitWindowToScreen);
@@ -842,7 +835,7 @@ export class HmiScreenToHtmlConverter {
         html.push(escapeHtml(screenName ?? screenId ?? ""));
         html.push("</div>");
       }
-    } else if (isScreenInStack(resolved, screenStack)) {
+    } else if (isScreenInStack(resolved, screenStack, project)) {
       html.push("<div");
       appendAttribute(html, "class", context.options.missingScreenPlaceholderCssClass);
       html.push(">Recursive screen reference</div>");
@@ -1013,7 +1006,7 @@ async function resolveTemplateAsync(
     template = await project!.getScreen(templateName, signal);
   }
 
-  if (template === undefined || isScreenInStack(template, screenStack)) {
+  if (template === undefined || isScreenInStack(template, screenStack, project)) {
     return undefined;
   }
 

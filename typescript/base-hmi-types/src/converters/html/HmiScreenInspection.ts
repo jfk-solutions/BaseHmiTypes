@@ -1,7 +1,7 @@
 import { IHmiProject } from "../../projects/IHmiProject.js";
 import { HmiContainerBase } from "../../screens/base/HmiContainerBase.js";
 import { HmiFaceplateContainer } from "../../screens/base/HmiFaceplateContainer.js";
-import { HmiHtmlReferenceResolver, isScreenInStack } from "./HmiHtmlReferences.js";
+import { HmiHtmlReferenceResolver, isScreenInStack, resolveScreenWindowTarget } from "./HmiHtmlReferences.js";
 import { HmiGroup } from "../../screens/base/HmiGroup.js";
 import { HmiLayer } from "../../screens/base/HmiLayer.js";
 import { HmiLayoutContainerBase } from "../../screens/base/HmiLayoutContainerBase.js";
@@ -107,7 +107,7 @@ async function inspectScreen(
       const referenceName = templateName || templateId || "Template";
       if (!template) {
         node.children.push(createReferenceNode(`${key}/template-reference`, referenceName, "template", "missing"));
-      } else if (isScreenInStack(template, screenStack)) {
+      } else if (isScreenInStack(template, screenStack, project)) {
         node.children.push(createReferenceNode(`${key}/template-reference`, template.name || referenceName, "template", "recursive"));
       } else {
         node.children.push(await inspectScreen(template, project, `${key}/template`, "template", rendered, screenStack, modelsByKey, references, signal));
@@ -198,7 +198,7 @@ async function inspectItem(
     const referenceName = item.faceplateName ?? item.faceplateId ?? "Faceplate";
     if (!referenced) {
       node.children.push(createReferenceNode(`${key}/faceplate-reference`, referenceName, "faceplate", "missing"));
-    } else if (isScreenInStack(referenced, screenStack)) {
+    } else if (isScreenInStack(referenced, screenStack, project)) {
       node.children.push(createReferenceNode(`${key}/faceplate-reference`, referenced.name ?? referenceName, "faceplate", "recursive"));
     } else {
       node.children.push(await inspectScreen(referenced, project, `${key}/faceplate`, "faceplate", rendered, screenStack, modelsByKey, references, signal));
@@ -208,11 +208,11 @@ async function inspectItem(
   if (item instanceof HmiScreenWindow) {
     const screenId = getStaticValue(item.screenId)?.trim();
     const screenName = getStaticValue(item.screenName)?.trim();
-    const referenced = await resolveScreen(project, screenId, screenName, signal);
+    const referenced = await resolveScreenWindowTarget(project, screenStack, screenId, screenName, signal);
     const referenceName = screenName || screenId || "Subscreen";
     if (!referenced) {
       node.children.push(createReferenceNode(`${key}/subscreen-reference`, referenceName, "subscreen", "missing"));
-    } else if (isScreenInStack(referenced, screenStack)) {
+    } else if (isScreenInStack(referenced, screenStack, project)) {
       node.children.push(createReferenceNode(`${key}/subscreen-reference`, referenced.name || referenceName, "subscreen", "recursive"));
     } else {
       node.children.push(await inspectScreen(referenced, project, `${key}/subscreen`, "subscreen", rendered, screenStack, modelsByKey, references, signal));

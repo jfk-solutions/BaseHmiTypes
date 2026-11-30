@@ -52,6 +52,8 @@ export interface IHmiScreenProvider {
   getScreen(id: string, signal?: AbortSignal): Promise<HmiScreenBase | undefined>;
   /** Resolves a reference using the project scope of its containing screen. */
   getReferencedScreen?(containingScreen: HmiScreenBase, id: string, signal?: AbortSignal): Promise<HmiScreenBase | undefined>;
+  /** Returns the reference identity of a screen's local namespace, when known. */
+  getScreenScope?(screen: HmiScreenBase): object | undefined;
 }
 
 export interface IHmiFaceplateProvider {
