@@ -4704,10 +4704,17 @@ async function appendSymbolicInput(
   context: HmiHtmlConvertContext,
   signal?: AbortSignal,
 ): Promise<void> {
-  const selectedValue = getSymbolicStateValue(symbolicIoField);
-  const selectedState = (selectedValue === undefined ? undefined : symbolicIoField.states.find(candidate => matchesStateValue(candidate, selectedValue)))
-    ?? symbolicIoField.states.find(candidate => candidate.isDefault)
-    ?? symbolicIoField.states[0];
+  const triggerMode = getStaticValue(symbolicIoField.stateTriggerMode);
+  const binaryList = triggerMode === HmiStateTriggerMode.SingleSetBit;
+  const selectedValue = getSymbolicStateValue(symbolicIoField, triggerMode);
+  let selectedState = selectedValue === undefined ? undefined : symbolicIoField.states.find(candidate => binaryList
+    ? candidate.value === selectedValue
+    : matchesStateValue(candidate, selectedValue));
+  if (!binaryList) {
+    selectedState ??= symbolicIoField.states.find(candidate => candidate.isDefault) ?? symbolicIoField.states[0];
+  }
+  const missingBinaryState = binaryList && selectedState === undefined;
+  const missingBinaryCaption = "***";
   if (selectedState !== undefined &&
       (selectedState.image !== undefined || selectedState.imageBlink && selectedState.alternateImage !== undefined)) {
     const imageUri = selectedState.image === undefined
@@ -4784,7 +4791,8 @@ async function appendSymbolicInput(
     appendAttribute(html, "role", "status");
     appendAttribute(html, "data-state-value", selectedState?.value !== undefined ? toCss(selectedState.value) : undefined);
     html.push(">");
-    appendMultilingualText(html, selectedState?.text, context);
+    if (missingBinaryState) html.push(missingBinaryCaption);
+    else appendMultilingualText(html, selectedState?.text, context);
     html.push("</div>");
     return;
   }
@@ -4794,7 +4802,7 @@ async function appendSymbolicInput(
     appendSymbolicPaletteAttributes(html, symbolicIoField, context);
     appendAttribute(html, "type", "text");
     appendAttribute(html, "readonly", "readonly");
-    appendAttribute(html, "value", selectedState?.text?.getDisplayText(context.options.cultureLcid) ?? "");
+    appendAttribute(html, "value", missingBinaryState ? missingBinaryCaption : selectedState?.text?.getDisplayText(context.options.cultureLcid) ?? "");
     appendAttribute(html, "data-state-value", selectedState?.value !== undefined ? toCss(selectedState.value) : undefined);
     if (getStaticValue(symbolicIoField.enabled) === false) appendAttribute(html, "disabled", "disabled");
     html.push(">");
@@ -4810,10 +4818,18 @@ async function appendSymbolicInput(
   }
   if (getStaticValue(symbolicIoField.enabled) === false) appendAttribute(html, "disabled", "disabled");
   html.push(">");
+  if (missingBinaryState) {
+    html.push('<option value="" disabled="disabled" selected="selected">', missingBinaryCaption, "</option>");
+  }
   for (const state of getSortedTextListStates(symbolicIoField, context)) {
+    let optionValue = state.value;
+    if (binaryList) {
+      if (optionValue === undefined || !Number.isInteger(optionValue) || optionValue < 0 || optionValue > 31) continue;
+      optionValue = 1 << optionValue;
+    }
     html.push("<option");
-    if (state.value !== undefined)
-      appendAttribute(html, "value", toCss(state.value));
+    if (optionValue !== undefined)
+      appendAttribute(html, "value", toCss(optionValue));
     appendAttribute(html, "style", createSymbolicOptionStyle(symbolicIoField, state, state === selectedState, context));
     if (state === selectedState)
       appendAttribute(html, "selected", "selected");
@@ -4838,18 +4854,23 @@ function getSortedTextListStates(field: HmiSymbolicIOField, context: HmiHtmlConv
   return field.states;
 }
 
-function getSymbolicStateValue(field: HmiSymbolicIOField): number | undefined {
+function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateTriggerMode | undefined): number | undefined {
   const value = getStaticValue(field.value);
-  if (value === undefined || getStaticValue(field.stateTriggerMode) !== HmiStateTriggerMode.LeastSignificantBit) {
+  if (value === undefined || (triggerMode !== HmiStateTriggerMode.LeastSignificantBit && triggerMode !== HmiStateTriggerMode.SingleSetBit)) {
     return value;
   }
 
-  const bit = getStaticValue(field.stateBitNumber) ?? 0;
-  if (!Number.isInteger(bit) || bit < 0 || bit > 31 || !Number.isInteger(value) || value < -0x80000000 || value > 0xffffffff) {
+  if (!Number.isInteger(value) || value < -0x80000000 || value > 0xffffffff) {
     return undefined;
   }
 
-  return (value >>> bit) & 1;
+  const mask = value >>> 0;
+  if (triggerMode === HmiStateTriggerMode.SingleSetBit) {
+    return mask !== 0 && (mask & (mask - 1)) === 0 ? 31 - Math.clz32(mask) : undefined;
+  }
+
+  const bit = getStaticValue(field.stateBitNumber) ?? 0;
+  return Number.isInteger(bit) && bit >= 0 && bit <= 31 ? (mask >>> bit) & 1 : undefined;
 }
 
 function matchesStateValue(state: HmiState, value: number): boolean {
