@@ -4713,7 +4713,7 @@ async function appendSymbolicInput(
     : undefined;
   const triggerMode = getStaticValue(symbolicIoField.stateTriggerMode);
   const binaryList = triggerMode === HmiStateTriggerMode.SingleSetBit;
-  const selectedValue = getSymbolicStateValue(symbolicIoField, triggerMode);
+  const selectedValue = getSymbolicStateValue(symbolicIoField, triggerMode, context);
   let selectedState = selectedValue === undefined ? undefined : symbolicIoField.states.find(candidate => binaryList
     ? candidate.value === selectedValue
     : matchesStateValue(candidate, selectedValue));
@@ -4865,8 +4865,8 @@ function getSortedTextListStates(field: HmiSymbolicIOField, context: HmiHtmlConv
   return field.states;
 }
 
-function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateTriggerMode | undefined): number | undefined {
-  const value = getStaticValue(field.value);
+function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateTriggerMode | undefined, context: HmiHtmlConvertContext): number | undefined {
+  const value = resolveSymbolicSnapshotValue(field.value, context, tryConvertFaceplateDoubleValue);
   if (value === undefined || (triggerMode !== HmiStateTriggerMode.LeastSignificantBit && triggerMode !== HmiStateTriggerMode.SingleSetBit)) {
     return value;
   }
@@ -4880,8 +4880,23 @@ function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateT
     return mask !== 0 && (mask & (mask - 1)) === 0 ? 31 - Math.clz32(mask) : undefined;
   }
 
-  const bit = getStaticValue(field.stateBitNumber) ?? 0;
+  const bit = resolveSymbolicSnapshotValue(field.stateBitNumber, context, tryConvertFaceplateInt32Value) ?? 0;
   return Number.isInteger(bit) && bit >= 0 && bit <= 31 ? (mask >>> bit) & 1 : undefined;
+}
+
+function resolveSymbolicSnapshotValue<T>(
+  property: HmiProperty<T> | undefined, context: HmiHtmlConvertContext, convert: (value: unknown) => T | undefined,
+): T | undefined {
+  if (property?.kind === HmiPropertyKind.Tag) {
+    const tag = property as HmiTagProperty<T>;
+    const settings = tag.bindingSettings;
+    const tagName = settings?.tagName ?? tag.tagName;
+    if (tagName !== undefined && settings?.useIndirectAddressing !== true && settings?.resourceList == null && settings?.valueConverter == null) {
+      const value = convert(context.options.tagValues?.get(tagName));
+      if (value !== undefined) return value;
+    }
+  }
+  return resolveStaticValue(property, context, convert);
 }
 
 function matchesStateValue(state: HmiState, value: number): boolean {
