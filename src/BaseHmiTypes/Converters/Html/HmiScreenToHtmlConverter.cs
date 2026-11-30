@@ -6450,36 +6450,32 @@ public partial class HmiScreenToHtmlConverter
             return;
 
         html.Append("transform: rotate(").Append(ToCss(item.RotationAngle.GetStaticValueOrDefault())).Append("deg);");
-        if (item.RotationCenterX != null && item.RotationCenterY != null)
+        if (item.RotationCenterX != null || item.RotationCenterY != null)
         {
-            var x = item.RotationCenterX.GetStaticValueOrDefault();
-            var y = item.RotationCenterY.GetStaticValueOrDefault();
             var placement = item.RotationCenterPlacement.GetStaticValueOrDefault(string.Empty);
-            if (placement == "AbsoluteFromCenter")
-            {
-                html.Append("transform-origin: calc(50% + ").Append(ToCss(x))
-                    .Append("px) calc(50% + ").Append(ToCss(y)).Append("px);");
-            }
-            else if (placement == "NormedFromCenter")
-            {
-                html.Append("transform-origin: ").Append(ToCss((1 + x) * 50))
-                    .Append("% ").Append(ToCss((1 + y) * 50)).Append("%;");
-            }
-            else
-            {
-                if (placement == "AbsoluteToContainer")
-                {
-                    x -= item.X.GetStaticValueOrDefault();
-                    y -= item.Y.GetStaticValueOrDefault();
-                }
-                html.Append("transform-origin: ").Append(ToCss(x))
-                    .Append("px ").Append(ToCss(y)).Append("px;");
-            }
+            html.Append("transform-origin: ")
+                .Append(GetTransformOriginCoordinate(item.RotationCenterX, item.X, placement)).Append(' ')
+                .Append(GetTransformOriginCoordinate(item.RotationCenterY, item.Y, placement)).Append(';');
         }
         else
         {
             html.Append("transform-origin: center;");
         }
+    }
+
+    private static string GetTransformOriginCoordinate(HmiProperty<double>? coordinate, HmiProperty<double>? position, string placement)
+    {
+        if (coordinate is null)
+            return "50%";
+
+        var value = coordinate.GetStaticValueOrDefault();
+        return placement switch
+        {
+            "AbsoluteFromCenter" => $"calc(50% + {ToCss(value)}px)",
+            "NormedFromCenter" => ToCss((1 + value) * 50) + "%",
+            "AbsoluteToContainer" => ToCss(value - position.GetStaticValueOrDefault()) + "px",
+            _ => ToCss(value) + "px"
+        };
     }
 
     private static void AppendSymbolAttributes(StringBuilder html, HmiSymbolContainer symbolContainer, HmiHtmlConvertContext context)
