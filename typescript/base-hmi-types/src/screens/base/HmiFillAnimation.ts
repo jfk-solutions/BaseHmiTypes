@@ -1,7 +1,10 @@
 import { HmiAnimationRangeSource } from "./HmiAnimationRangeSource.js";
 import { HmiFillDirection } from "./HmiFillDirection.js";
+import type { HmiProperty } from "./HmiProperty.js";
 
 export class HmiFillAnimation {
+  /** Controls whether filling is enabled. When omitted, filling is enabled. */
+  enabled?: HmiProperty<boolean>;
   expression?: string;
   /** Static value used to preview a dynamic expression. */
   expressionFallback?: number;

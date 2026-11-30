@@ -1595,7 +1595,7 @@ function getPatternColor(item: HmiPaintedScreenItemBase, context: HmiHtmlConvert
 }
 
 function tryGetFillPercentage(animation: HmiFillAnimation | undefined): number | undefined {
-  if (animation === undefined) return undefined;
+  if (animation === undefined || getStaticValue(animation.enabled) === false) return undefined;
   const parsed = animation.expression === undefined ? Number.NaN : Number(animation.expression);
   const value = animation.expressionFallback ?? (Number.isFinite(parsed) ? parsed : undefined);
   if (value === undefined) return undefined;
