@@ -4204,12 +4204,18 @@ public partial class HmiScreenToHtmlConverter
                 ? null
                 : await ResolveImageUriAsync(selectedState.AlternateImage, project, cancellationToken, context.Options.CultureLcid).ConfigureAwait(false);
             var blinkAlternateImage = selectedState.ImageBlink && !string.IsNullOrWhiteSpace(alternateImageUri);
+            var blinkAlternatePlaceholder = showMissingPicture && selectedState.ImageBlink && selectedState.AlternateImage is null &&
+                !string.IsNullOrWhiteSpace(imageUri);
+            var blinkDuration = GetBlinkDuration(selectedState.ImageBlinkRate);
+            var baseFlashStyle = $"animation: hmi-symbolic-base-flash {blinkDuration}s steps(1, end) infinite;";
+            var alternateFlashStyle = $"animation: hmi-symbolic-alternate-flash {blinkDuration}s steps(1, end) infinite;";
+            const string centeredPlaceholderStyle = "position: absolute; inset: 0; margin: auto;";
             var imageLayoutStyle = selectedState.ImageScaled == false
                 ? "width: auto; height: auto; max-width: 100%; max-height: 100%; display: block;"
                 : "width: 100%; height: 100%; object-fit: contain; display: block;";
             var imageStyle = imageLayoutStyle;
-            if (blinkAlternateImage)
-                imageStyle = AppendCssDeclaration(imageStyle, $"animation: hmi-symbolic-base-flash {GetBlinkDuration(selectedState.ImageBlinkRate)}s steps(1, end) infinite;");
+            if (blinkAlternateImage || blinkAlternatePlaceholder)
+                imageStyle = AppendCssDeclaration(imageStyle, baseFlashStyle);
             var stateStyle = CreateSymbolicStateStyle(symbolicIoField, selectedState, disabledForeground, context);
             if (selectedState.ImageBackgroundTransparent != true && selectedState.ImageBackgroundColor is HmiColor imageBackgroundColor)
                 stateStyle = AppendCssDeclaration(stateStyle, $"background-color: {ToCss(imageBackgroundColor)};");
@@ -4237,10 +4243,14 @@ public partial class HmiScreenToHtmlConverter
                 AppendAttribute(html, "style", imageStyle);
                 html.Append('>');
             }
+            else if (showMissingPicture && blinkAlternateImage && selectedState.Image is null)
+            {
+                AppendSymbolicMissingPicture(html, AppendCssDeclaration(centeredPlaceholderStyle, baseFlashStyle));
+            }
             if (blinkAlternateImage)
             {
                 var alternateStyle = AppendCssDeclaration(imageLayoutStyle, "position: absolute; inset: 0;");
-                alternateStyle = AppendCssDeclaration(alternateStyle, $"animation: hmi-symbolic-alternate-flash {GetBlinkDuration(selectedState.ImageBlinkRate)}s steps(1, end) infinite;");
+                alternateStyle = AppendCssDeclaration(alternateStyle, alternateFlashStyle);
                 html.Append("<img");
                 AppendAttribute(html, "src", alternateImageUri);
                 AppendAttribute(html, "alt", selectedState.Name ?? selectedState.AlternateImageName ?? selectedState.AlternateImage?.ImageName ?? symbolicIoField.Name);
@@ -4249,6 +4259,10 @@ public partial class HmiScreenToHtmlConverter
                     AppendAttribute(html, "data-hmi-image-color-key", $"{flashKey.Red},{flashKey.Green},{flashKey.Blue}");
                 AppendAttribute(html, "style", alternateStyle);
                 html.Append('>');
+            }
+            else if (blinkAlternatePlaceholder)
+            {
+                AppendSymbolicMissingPicture(html, AppendCssDeclaration(centeredPlaceholderStyle, alternateFlashStyle));
             }
             if (selectedState.Text is not null)
             {
@@ -4272,14 +4286,7 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "data-state-value", selectedState?.Value is double readOnlyValue ? ToCss(readOnlyValue) : null);
             html.Append('>');
             if (unmatchedCaption is not null) html.Append(WebUtility.HtmlEncode(unmatchedCaption));
-            else if (showMissingPicture)
-            {
-                html.Append("<svg class=\"hmi-symbolic-missing-picture\" role=\"img\" aria-label=\"No picture configured\" " +
-                    "viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" style=\"max-width: 100%; max-height: 100%;\" " +
-                    "fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\">" +
-                    "<rect x=\"2.5\" y=\"4.5\" width=\"19\" height=\"15\" rx=\"1\"/>" +
-                    "<circle cx=\"8\" cy=\"9\" r=\"1.5\"/><path d=\"M3 17l5-4 3 2 4-5 6 6\"/></svg>");
-            }
+            else if (showMissingPicture) AppendSymbolicMissingPicture(html);
             else AppendMultilingualText(html, selectedState?.Text, context);
             html.Append("</div>");
             return;
@@ -4399,6 +4406,17 @@ public partial class HmiScreenToHtmlConverter
 
     private static HmiImageSource? CreateGraphicListImageReference(string? name) =>
         string.IsNullOrWhiteSpace(name) ? null : new HmiImageSource { ImageId = name, ImageName = name };
+
+    private static void AppendSymbolicMissingPicture(StringBuilder html, string? phaseStyle = null)
+    {
+        html.Append("<svg class=\"hmi-symbolic-missing-picture\" role=\"img\" aria-label=\"No picture configured\" " +
+            "viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"");
+        const string fitStyle = "max-width: 100%; max-height: 100%;";
+        AppendAttribute(html, "style", phaseStyle is null ? fitStyle : AppendCssDeclaration(fitStyle, phaseStyle));
+        html.Append(" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\">" +
+            "<rect x=\"2.5\" y=\"4.5\" width=\"19\" height=\"15\" rx=\"1\"/>" +
+            "<circle cx=\"8\" cy=\"9\" r=\"1.5\"/><path d=\"M3 17l5-4 3 2 4-5 6 6\"/></svg>");
+    }
 
     private static double? GetSymbolicStateValue(HmiSymbolicIOField field, HmiStateTriggerMode triggerMode, HmiHtmlConvertContext context)
     {
