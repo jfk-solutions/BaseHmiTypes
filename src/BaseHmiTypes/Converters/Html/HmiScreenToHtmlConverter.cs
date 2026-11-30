@@ -863,9 +863,9 @@ public partial class HmiScreenToHtmlConverter
         if (context.Options.ScreenWindowResolver is { } resolver)
             resolved = await resolver(screenWindow, cancellationToken).ConfigureAwait(false);
         else if (project != null && !string.IsNullOrWhiteSpace(screenWindow.ScreenId?.StaticValue))
-            resolved = await project.GetScreenAsync(screenWindow.ScreenId!.StaticValue!, cancellationToken).ConfigureAwait(false);
+            resolved = await GetReferencedScreenAsync(screenWindow.ScreenId!.StaticValue!).ConfigureAwait(false);
         if (context.Options.ScreenWindowResolver is null && resolved is null && project != null && !string.IsNullOrWhiteSpace(screenWindow.ScreenName?.StaticValue))
-            resolved = await project.GetScreenAsync(screenWindow.ScreenName!.StaticValue!, cancellationToken).ConfigureAwait(false);
+            resolved = await GetReferencedScreenAsync(screenWindow.ScreenName!.StaticValue!).ConfigureAwait(false);
 
         html.Append("<div");
         AppendStaticAttribute(html, "data-fit-screen-to-window", screenWindow.FitScreenToWindow, context);
@@ -912,6 +912,11 @@ public partial class HmiScreenToHtmlConverter
 
         html.Append("</div>");
         AppendScreenWindowScrollInitializer(html, screenWindow, context);
+
+        ValueTask<HmiScreenBase?> GetReferencedScreenAsync(string id) =>
+            project is IHmiScopedScreenLookup scoped && screenStack.Count > 0
+                ? scoped.GetReferencedScreenAsync(screenStack[screenStack.Count - 1], id, cancellationToken)
+                : project!.GetScreenAsync(id, cancellationToken);
     }
 
     private static string CreateScreenWindowStyle(
