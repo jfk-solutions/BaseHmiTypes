@@ -1864,14 +1864,14 @@ function createButtonStyle(button: HmiButton, state: HmiState | undefined, conte
   return style;
 }
 
-function createStateStyle(state: HmiState | undefined): string | null {
+function createStateStyle(state: HmiState | undefined, includeForeground = true): string | null {
   if (!state) return null;
 
   const style: string[] = [];
   if (state.backgroundColor)
     style.push(`background-color: ${colorToCss(state.backgroundColor)};`);
   const foregroundColor = state.captionColor ?? state.foregroundColor;
-  if (foregroundColor)
+  if (includeForeground && foregroundColor)
     style.push(`color: ${colorToCss(foregroundColor)};`);
   if (state.borderColor)
     style.push(`border-color: ${colorToCss(state.borderColor)};`);
@@ -4665,8 +4665,8 @@ function resolveScaleValue(scale: HmiScaleWidgetBase, minimum: number, maximum: 
   return Math.min(Math.max(value, minimum), maximum);
 }
 
-function createSymbolicStateStyle(field: HmiSymbolicIOField, state: HmiState | undefined, context: HmiHtmlConvertContext): string | undefined {
-  let style = createStateStyle(state) ?? undefined;
+function createSymbolicStateStyle(field: HmiSymbolicIOField, state: HmiState | undefined, disabledForeground: HmiColor | undefined, context: HmiHtmlConvertContext): string | undefined {
+  let style = createStateStyle(state, disabledForeground === undefined) ?? undefined;
   const width = context.effectiveProperties.resolve(field, "BorderWidth", field.borderWidth);
   if (field.drawStrokeInsideFrame !== undefined &&
       !getStaticValue(context.effectiveProperties.resolve(field, "DrawStrokeInsideFrame", field.drawStrokeInsideFrame)) &&
@@ -4675,9 +4675,10 @@ function createSymbolicStateStyle(field: HmiSymbolicIOField, state: HmiState | u
   return style;
 }
 
-function createSymbolicOptionStyle(field: HmiSymbolicIOField, state: HmiState, selected: boolean, context: HmiHtmlConvertContext): string | undefined {
-  let style = createStateStyle(state) ?? "";
-  const foreground = (selected ? context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "SelectionForegroundColor", field.selectionForegroundColor).value : undefined)
+function createSymbolicOptionStyle(field: HmiSymbolicIOField, state: HmiState, selected: boolean, disabledForeground: HmiColor | undefined, context: HmiHtmlConvertContext): string | undefined {
+  let style = createStateStyle(state, disabledForeground === undefined) ?? "";
+  const foreground = disabledForeground
+    ?? (selected ? context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "SelectionForegroundColor", field.selectionForegroundColor).value : undefined)
     ?? context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "ListForegroundColor", field.listForegroundColor).value;
   const background = (selected ? context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "SelectionBackgroundColor", field.selectionBackgroundColor).value : undefined)
     ?? context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "ListBackgroundColor", field.listBackgroundColor).value;
@@ -4704,6 +4705,12 @@ async function appendSymbolicInput(
   context: HmiHtmlConvertContext,
   signal?: AbortSignal,
 ): Promise<void> {
+  const useDisabledForeground = resolveStaticValue(symbolicIoField.enabled, context, tryConvertFaceplateBooleanValue) === false
+    && resolveStaticValue(symbolicIoField.useDisabledForegroundColor, context, tryConvertFaceplateBooleanValue) === true;
+  const disabledForeground = useDisabledForeground
+    ? resolveStaticValue(context.effectiveProperties.resolve(symbolicIoField, "DisabledForegroundColor", symbolicIoField.disabledForegroundColor),
+      context, tryConvertFaceplateColorValue)
+    : undefined;
   const triggerMode = getStaticValue(symbolicIoField.stateTriggerMode);
   const binaryList = triggerMode === HmiStateTriggerMode.SingleSetBit;
   const selectedValue = getSymbolicStateValue(symbolicIoField, triggerMode);
@@ -4730,7 +4737,7 @@ async function appendSymbolicInput(
     const imageStyle = blinkAlternateImage
       ? appendCssDeclaration(imageLayoutStyle, `animation: hmi-symbolic-base-flash ${getBlinkDuration(selectedState.imageBlinkRate)}s steps(1, end) infinite;`)
       : imageLayoutStyle;
-    let stateStyle = createSymbolicStateStyle(symbolicIoField, selectedState, context);
+    let stateStyle = createSymbolicStateStyle(symbolicIoField, selectedState, disabledForeground, context);
     if (selectedState.imageBackgroundTransparent !== true && selectedState.imageBackgroundColor !== undefined)
       stateStyle = appendCssDeclaration(stateStyle, `background-color: ${colorToCss(selectedState.imageBackgroundColor)};`);
     stateStyle = appendCssDeclaration(stateStyle, "overflow: hidden;");
@@ -4781,7 +4788,7 @@ async function appendSymbolicInput(
     return;
   }
 
-  const textStateStyle = (createSymbolicStateStyle(symbolicIoField, selectedState, context) ?? "") + (createFontWritingModeStyle(symbolicIoField.font) ?? "");
+  const textStateStyle = (createSymbolicStateStyle(symbolicIoField, selectedState, disabledForeground, context) ?? "") + (createFontWritingModeStyle(symbolicIoField.font) ?? "");
   if (getStaticValue(symbolicIoField.readOnly) === true && getStaticValue(symbolicIoField.showDropDownButton) === false) {
     html.push("<div");
     appendCommonAttributes(html, symbolicIoField, context, true, textStateStyle + "display: flex; align-items: " +
@@ -4830,7 +4837,7 @@ async function appendSymbolicInput(
     html.push("<option");
     if (optionValue !== undefined)
       appendAttribute(html, "value", toCss(optionValue));
-    appendAttribute(html, "style", createSymbolicOptionStyle(symbolicIoField, state, state === selectedState, context));
+    appendAttribute(html, "style", createSymbolicOptionStyle(symbolicIoField, state, state === selectedState, disabledForeground, context));
     if (state === selectedState)
       appendAttribute(html, "selected", "selected");
     html.push(">");
