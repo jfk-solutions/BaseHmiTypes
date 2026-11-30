@@ -683,7 +683,7 @@ export class HmiScreenToHtmlConverter {
     if (isEmptyCustomWidget && !hasWindowChrome)
       html.push(`<span aria-hidden="true">${escapeHtml(container.name ?? "")}</span>`);
     else if (isEmptyCustomWidget)
-      html.push(`<div class="hmi-hosted-window-content" style="flex: 1 1 auto; display: grid; place-items: center; min-height: 0; overflow: hidden;">${escapeHtml(getStaticValue(customWidget!.hostedTemplate) ?? getStaticValue(customWidget!.hostedApplication) ?? container.name ?? "")}</div>`);
+      html.push(`<div class="hmi-hosted-window-content" style="flex: 1 1 auto; display: grid; place-items: center; min-height: 0; overflow: hidden;">${escapeHtml(getHostedWindowTitle(customWidget!))}</div>`);
     if (container instanceof HmiLayoutContainerBase && container.childCoordinateSpace === HmiChildCoordinateSpace.ScreenAbsolute) {
       const childContext = context.withPositionOffset(-getStaticValueOrDefault(container.x, 0), -getStaticValueOrDefault(container.y, 0));
       for (let childIndex = 0; childIndex < items.length; childIndex++) {
@@ -886,11 +886,17 @@ function createHostedWindowStyle(container: HmiCustomWidgetContainer): string {
   return style;
 }
 
+function getHostedWindowTitle(container: HmiCustomWidgetContainer): string {
+  const template = getStaticValue(container.hostedTemplate);
+  if (template?.trim()) return template;
+  const application = getStaticValue(container.hostedApplication);
+  return application?.trim() ? application : container.name ?? "";
+}
+
 function appendHostedWindowCaption(html: string[], container: HmiCustomWidgetContainer): void {
-  const title = getStaticValue(container.hostedTemplate) ?? getStaticValue(container.hostedApplication) ?? container.name ?? "";
   html.push('<div class="hmi-hosted-window-caption" style="flex: 0 0 auto; display: flex; align-items: center; min-height: 22px; padding: 2px 4px; background: #d7dce3; color: #111827;');
   if (getStaticValueOrDefault(container.movable, false)) html.push("cursor: move;");
-  html.push(`"><span style="flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(title)}</span>`);
+  html.push(`"><span style="flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(getHostedWindowTitle(container))}</span>`);
   if (getStaticValueOrDefault(container.showMaximizeButton, false))
     html.push('<button type="button" aria-label="Maximize" disabled style="flex: 0 0 auto;">□</button>');
   if (getStaticValueOrDefault(container.showCloseButton, false))
