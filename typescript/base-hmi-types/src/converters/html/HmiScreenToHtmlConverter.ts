@@ -4682,8 +4682,11 @@ async function appendSymbolicInput(
   const selectedState = symbolicIoField.states.find(candidate => candidate.value !== undefined && selectedValue !== undefined && selectedValue >= candidate.value && selectedValue <= (candidate.maximumValue ?? candidate.value))
     ?? symbolicIoField.states.find(candidate => candidate.isDefault)
     ?? symbolicIoField.states[0];
-  if (selectedState?.image !== undefined) {
-    const imageUri = await resolveImageUri(selectedState.image, project, signal, context.options.cultureLcid);
+  if (selectedState !== undefined &&
+      (selectedState.image !== undefined || selectedState.imageBlink && selectedState.alternateImage !== undefined)) {
+    const imageUri = selectedState.image === undefined
+      ? undefined
+      : await resolveImageUri(selectedState.image, project, signal, context.options.cultureLcid);
     const alternateImageUri = selectedState.alternateImage === undefined
       ? undefined
       : await resolveImageUri(selectedState.alternateImage, project, signal, context.options.cultureLcid);
@@ -4705,7 +4708,7 @@ async function appendSymbolicInput(
     appendAttribute(html, "class", "hmi-symbolic-image-state");
     appendAttribute(html, "role", "status");
     appendAttribute(html, "data-state-value", selectedState.value === undefined ? undefined : toCss(selectedState.value));
-    appendAttribute(html, "data-image-name", selectedState.imageName ?? selectedState.image.imageName);
+    appendAttribute(html, "data-image-name", selectedState.imageName ?? selectedState.image?.imageName);
     appendAttribute(html, "data-image-blink", selectedState.imageBlink ? "true" : "false");
     appendAttribute(html, "data-alternate-image-name", selectedState.alternateImageName ?? selectedState.alternateImage?.imageName);
     appendAttribute(html, "data-image-blink-rate", selectedState.imageBlinkRate);
@@ -4713,7 +4716,7 @@ async function appendSymbolicInput(
     if (imageUri?.trim()) {
       html.push("<img");
       appendAttribute(html, "src", imageUri);
-      appendAttribute(html, "alt", selectedState.name ?? selectedState.imageName ?? selectedState.image.imageName ?? symbolicIoField.name);
+      appendAttribute(html, "alt", selectedState.name ?? selectedState.imageName ?? selectedState.image?.imageName ?? symbolicIoField.name);
       appendAttribute(html, "class", "hmi-symbolic-image-base");
       if (selectedState.imageBackgroundTransparent === true && selectedState.imageBackgroundColor !== undefined) {
         const key = selectedState.imageBackgroundColor;
