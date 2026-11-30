@@ -1311,8 +1311,8 @@ function lineCapToCss(lineCap: HmiLineCap): string {
 }
 
 function appendSvgFillDefinition(html: string[], item: HmiShapeBase, fillColor: HmiColor | undefined, context: HmiHtmlConvertContext): void {
+  if (fillColor === undefined || getFillPattern(item, context) === HmiFillPattern.Transparent) return;
   const percentage = tryGetFillPercentage(item.fillAnimation);
-  if (fillColor === undefined) return;
   if (percentage === undefined) {
     const colorGradient = getColorGradient(item);
     if (colorGradient !== undefined) {
@@ -5283,6 +5283,7 @@ function gradientDirectionToCss(direction: HmiGradientDirection): string {
 }
 
 function appendFillAnimationStyle(html: string[], item: HmiShapeBase, context: HmiHtmlConvertContext): void {
+  if (getFillPattern(item, context) === HmiFillPattern.Transparent) return;
   const percentage = tryGetFillPercentage(item.fillAnimation);
   const fillColor = getFillColor(item, context);
   if (percentage === undefined || fillColor === undefined) return;
