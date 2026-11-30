@@ -73,7 +73,7 @@ public partial class HmiScreenToHtmlConverter
             return ConvertCharacterScreen(characterScreen, context.Options);
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (IsScreenInStack(screen, screenStack))
+        if (IsScreenInStack(screen, screenStack, project as IHmiScreenScopeProvider))
         {
             var placeholder = new StringBuilder("<div");
             AppendAttribute(placeholder, "class", context.Options.MissingScreenPlaceholderCssClass);
@@ -1051,22 +1051,30 @@ public partial class HmiScreenToHtmlConverter
         if (options.TemplateResolver is null && template == null && !string.IsNullOrWhiteSpace(templateName))
             template = await project!.GetScreenAsync(templateName!, cancellationToken).ConfigureAwait(false);
 
-        if (template == null || IsScreenInStack(template, screenStack))
+        if (template == null || IsScreenInStack(template, screenStack, project as IHmiScreenScopeProvider))
             return null;
 
         return template;
     }
 
-    private static bool IsScreenInStack(HmiScreenBase screen, IEnumerable<HmiScreenBase> screenStack)
+    private static bool IsScreenInStack(HmiScreenBase screen, IEnumerable<HmiScreenBase> screenStack, IHmiScreenScopeProvider? scopeProvider)
     {
-        return screenStack.Any(active =>
-            ReferenceEquals(active, screen) ||
-            (!string.IsNullOrWhiteSpace(screen.Id) &&
-             string.Equals(active.Id, screen.Id, StringComparison.OrdinalIgnoreCase)) ||
-            (string.IsNullOrWhiteSpace(screen.Id) && string.IsNullOrWhiteSpace(active.Id) &&
-             !string.IsNullOrWhiteSpace(screen.Name) && active.Kind == screen.Kind &&
-             string.Equals(active.Name, screen.Name, StringComparison.OrdinalIgnoreCase) &&
-             string.Equals((active as HmiFaceplateType)?.Version, (screen as HmiFaceplateType)?.Version, StringComparison.OrdinalIgnoreCase)));
+        var scope = scopeProvider?.GetScreenScope(screen);
+        foreach (var active in screenStack)
+        {
+            if (ReferenceEquals(active, screen))
+                return true;
+            if (scope is not null && scopeProvider!.GetScreenScope(active) is { } activeScope && !ReferenceEquals(activeScope, scope))
+                continue;
+            if (!string.IsNullOrWhiteSpace(screen.Id) && string.Equals(active.Id, screen.Id, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (string.IsNullOrWhiteSpace(screen.Id) && string.IsNullOrWhiteSpace(active.Id) &&
+                !string.IsNullOrWhiteSpace(screen.Name) && active.Kind == screen.Kind &&
+                string.Equals(active.Name, screen.Name, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals((active as HmiFaceplateType)?.Version, (screen as HmiFaceplateType)?.Version, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     private static void AppendLine(StringBuilder html, HmiLine line, HmiHtmlConvertContext context)
