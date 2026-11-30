@@ -1645,7 +1645,7 @@ public partial class HmiScreenToHtmlConverter
     private static bool TryGetFillPercentage(HmiFillAnimation? animation, out double percentage)
     {
         percentage = 0d;
-        if (animation is null)
+        if (animation is null || animation.Enabled?.StaticValue == false)
             return false;
 
         double value;

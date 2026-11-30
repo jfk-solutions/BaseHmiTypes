@@ -2,6 +2,9 @@ namespace BaseHmiTypes.Screens.Base;
 
 public class HmiFillAnimation
 {
+    /// <summary>Controls whether filling is enabled. When omitted, filling is enabled.</summary>
+    public HmiProperty<bool>? Enabled { get; set; }
+
     public string? Expression { get; set; }
 
     /// <summary>Gets or sets the static value used to preview a dynamic expression.</summary>
