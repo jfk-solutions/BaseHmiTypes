@@ -4150,7 +4150,7 @@ public partial class HmiScreenToHtmlConverter
         HmiHtmlConvertContext context,
         CancellationToken cancellationToken)
     {
-        double? selectedValue = symbolicIoField.Value is null ? null : ResolveStaticValue(symbolicIoField.Value, context);
+        var selectedValue = GetSymbolicStateValue(symbolicIoField, context);
         var selectedState = (selectedValue is double valueSnapshot
                 ? symbolicIoField.States.FirstOrDefault(candidate => MatchesStateValue(candidate, valueSnapshot))
                 : null)
@@ -4282,6 +4282,22 @@ public partial class HmiScreenToHtmlConverter
             html.Append("</option>");
         }
         html.Append("</select>");
+    }
+
+    private static double? GetSymbolicStateValue(HmiSymbolicIOField field, HmiHtmlConvertContext context)
+    {
+        if (field.Value is null)
+            return null;
+
+        var value = ResolveStaticValue(field.Value, context);
+        if (ResolveStaticValue(field.StateTriggerMode, context) != HmiStateTriggerMode.LeastSignificantBit)
+            return value;
+
+        var bit = ResolveStaticValue(field.StateBitNumber, context);
+        if (bit is < 0 or > 31 || value is not (>= int.MinValue and <= uint.MaxValue) || value != Math.Truncate(value))
+            return null;
+
+        return (unchecked((uint)(long)value) >> bit) & 1u;
     }
 
     private static bool MatchesStateValue(HmiState state, double value)

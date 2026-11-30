@@ -22,6 +22,8 @@ public class HmiSymbolicIOField : HmiTextWidgetBase
     public HmiProperty<int>? ConfiguredStateCount { get; set; }
 
     public HmiProperty<HmiStateTriggerMode>? StateTriggerMode { get; set; }
+    /// <summary>Bit index used by the single-bit state trigger. Bit zero is the default.</summary>
+    public HmiProperty<int>? StateBitNumber { get; set; }
 
     public HmiProperty<double>? Value { get; set; }
 
