@@ -4163,7 +4163,7 @@ public partial class HmiScreenToHtmlConverter
         var textList = symbolicIoField.States.Count == 0
             ? await ResolveSymbolicTextListAsync(symbolicIoField, project, context, cancellationToken).ConfigureAwait(false)
             : null;
-        var graphicListReference = ResolveStaticValue(symbolicIoField.GraphicListReference, context);
+        var graphicListReference = ResolveSymbolicSnapshotValue(symbolicIoField.GraphicListReference, context, allowTypeConversion: false);
         var graphicList = symbolicIoField.States.Count == 0 && textList is null && project is not null
             ? await ResolveProjectListAsync(graphicListReference, project,
                 HmiProjectItemKind.GraphicList, project.GetGraphicListAsync, cancellationToken).ConfigureAwait(false)
@@ -4187,6 +4187,7 @@ public partial class HmiScreenToHtmlConverter
         if (!binaryList || textList is not null || graphicList is not null)
             selectedState ??= rows.FirstOrDefault(candidate => candidate.IsDefault);
         var showMissingPicture = symbolicIoField.ShowMissingPicturePlaceholder && textList is null && graphicList is null &&
+            symbolicIoField.GraphicListReference is not HmiTagProperty<string> &&
             string.IsNullOrWhiteSpace(graphicListReference) && (selectedState is not null || rows.Count == 0);
         var unmatchedCaption = selectedState is null && graphicList is null
             ? binaryList ? "***" : selectedValue.HasValue ? symbolicIoField.UnmatchedValueText : null
@@ -4419,12 +4420,13 @@ public partial class HmiScreenToHtmlConverter
         return bit is >= 0 and <= 31 ? (mask >> bit) & 1u : null;
     }
 
-    private static T? ResolveSymbolicSnapshotValue<T>(HmiProperty<T>? property, HmiHtmlConvertContext context)
+    private static T? ResolveSymbolicSnapshotValue<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, bool allowTypeConversion = true)
     {
         if (property is HmiTagProperty<T> tag &&
             tag.BindingSettings is null or { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: null } &&
             (tag.BindingSettings?.TagName ?? tag.TagName) is { } tagName &&
             context.Options.TagValues?.TryGetValue(tagName, out var value) == true &&
+            (allowTypeConversion || value is T) &&
             TryConvertPreviewValue(value, out T? converted))
         {
             return converted;
