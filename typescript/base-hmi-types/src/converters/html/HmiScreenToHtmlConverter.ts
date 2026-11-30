@@ -812,9 +812,10 @@ export class HmiScreenToHtmlConverter {
   ): Promise<void> {
     const screenId = getStaticValue(screenWindow.screenId);
     const screenName = getStaticValue(screenWindow.screenName);
+    const fallbackName = screenWindow.allowScreenNameFallback === false ? undefined : screenName;
     const resolved = context.options.screenWindowResolver
       ? await context.options.screenWindowResolver(screenWindow, signal)
-      : await resolveScreenWindowTarget(project, screenStack, screenId, screenName, signal);
+      : await resolveScreenWindowTarget(project, screenStack, screenId, fallbackName, signal);
     html.push("<div");
     appendStaticAttribute(html, "data-fit-screen-to-window", screenWindow.fitScreenToWindow);
     appendStaticAttribute(html, "data-fit-window-to-screen", screenWindow.fitWindowToScreen);

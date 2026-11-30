@@ -208,7 +208,8 @@ async function inspectItem(
   if (item instanceof HmiScreenWindow) {
     const screenId = getStaticValue(item.screenId)?.trim();
     const screenName = getStaticValue(item.screenName)?.trim();
-    const referenced = await resolveScreenWindowTarget(project, screenStack, screenId, screenName, signal);
+    const fallbackName = item.allowScreenNameFallback === false ? undefined : screenName;
+    const referenced = await resolveScreenWindowTarget(project, screenStack, screenId, fallbackName, signal);
     const referenceName = screenName || screenId || "Subscreen";
     if (!referenced) {
       node.children.push(createReferenceNode(`${key}/subscreen-reference`, referenceName, "subscreen", "missing"));
