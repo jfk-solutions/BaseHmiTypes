@@ -41,7 +41,7 @@ public partial class HmiScreenToHtmlConverter
         CancellationToken cancellationToken = default)
     {
         options ??= new HmiHtmlConvertOptions();
-        var context = new HmiHtmlConvertContext(options, new HmiEffectivePropertyResolver(ResolveDefaultProfile(project)));
+        var context = new HmiHtmlConvertContext(options, new HmiEffectivePropertyResolver(ResolveDefaultProfile(project)), new HashSet<string>(StringComparer.Ordinal));
         return await ConvertCoreAsync(screen, project, context, true, new List<HmiScreenBase>(), cancellationToken).ConfigureAwait(false);
     }
 
@@ -1094,27 +1094,29 @@ public partial class HmiScreenToHtmlConverter
     {
         var width = line.Width.GetStaticValueOrDefault();
         var height = line.Height.GetStaticValueOrDefault();
+        var svgKey = context.AllocateSvgDefinitionKey(line);
         AppendSvgOpen(html, line, GetSvgWidth(line), GetSvgHeight(line), context);
         html.Append("<line");
         AppendSvgAttribute(html, "x1", ToSvgLineX(line, line.X1.GetStaticValueOrDefault()));
         AppendSvgAttribute(html, "y1", ToSvgLineY(line, line.Y1.GetStaticValueOrDefault()));
         AppendSvgAttribute(html, "x2", ToSvgLineX(line, line.X2.GetStaticValueOrDefault(width)));
         AppendSvgAttribute(html, "y2", ToSvgLineY(line, line.Y2.GetStaticValueOrDefault(height)));
-        AppendStrokeAttributes(html, line, null, context);
+        AppendStrokeAttributes(html, line, null, svgKey, context);
         html.Append("></line>");
-        AppendSvgMarkerDefinitions(html, line, context);
+        AppendSvgMarkerDefinitions(html, line, svgKey, context);
         html.Append("</svg>");
     }
 
     private static void AppendPointShape(StringBuilder html, HmiPointBasedShapeBase shape, string elementName, bool fill, HmiHtmlConvertContext context)
     {
+        var svgKey = context.AllocateSvgDefinitionKey(shape);
         AppendSvgOpen(html, shape, GetSvgWidth(shape), GetSvgHeight(shape), context);
         html.Append('<').Append(elementName);
         AppendAttribute(html, "points", string.Join(" ", shape.Points.Select(point => ToSvgPoint(shape, point))));
-        AppendStrokeAttributes(html, shape, fill ? GetFillColor(shape, context) : null, context);
+        AppendStrokeAttributes(html, shape, fill ? GetFillColor(shape, context) : null, svgKey, context);
         html.Append("></").Append(elementName).Append('>');
-        AppendSvgFillDefinition(html, shape, fill ? GetFillColor(shape, context) : null, context);
-        AppendSvgMarkerDefinitions(html, shape, context);
+        AppendSvgFillDefinition(html, shape, fill ? GetFillColor(shape, context) : null, svgKey, context);
+        AppendSvgMarkerDefinitions(html, shape, svgKey, context);
         html.Append("</svg>");
     }
 
@@ -1123,17 +1125,18 @@ public partial class HmiScreenToHtmlConverter
         var width = GetSvgWidth(circle);
         var height = GetSvgHeight(circle);
         var radius = circle.Radius.GetStaticValueOrDefault(Math.Min(width, height) / 2d);
+        var svgKey = context.AllocateSvgDefinitionKey(circle);
         AppendSvgOpen(html, circle, width, height, context);
-        var inside = AppendInsideStrokeClip(html, circle,
+        var inside = AppendInsideStrokeClip(html, circle, svgKey,
             $"<circle cx=\"{ToCss(circle.CenterX.GetStaticValueOrDefault(width / 2d))}\" cy=\"{ToCss(circle.CenterY.GetStaticValueOrDefault(height / 2d))}\" r=\"{ToCss(radius)}\"></circle>", context);
         html.Append("<circle");
         AppendSvgAttribute(html, "cx", circle.CenterX.GetStaticValueOrDefault(width / 2d));
         AppendSvgAttribute(html, "cy", circle.CenterY.GetStaticValueOrDefault(height / 2d));
         AppendSvgAttribute(html, "r", radius);
-        AppendStrokeAttributes(html, circle, GetFillColor(circle, context), context, inside);
+        AppendStrokeAttributes(html, circle, GetFillColor(circle, context), svgKey, context, inside);
         html.Append("></circle>");
-        AppendSvgFillDefinition(html, circle, GetFillColor(circle, context), context);
-        AppendSvgMarkerDefinitions(html, circle, context);
+        AppendSvgFillDefinition(html, circle, GetFillColor(circle, context), svgKey, context);
+        AppendSvgMarkerDefinitions(html, circle, svgKey, context);
         html.Append("</svg>");
     }
 
@@ -1141,18 +1144,19 @@ public partial class HmiScreenToHtmlConverter
     {
         var width = GetSvgWidth(ellipse);
         var height = GetSvgHeight(ellipse);
+        var svgKey = context.AllocateSvgDefinitionKey(ellipse);
         AppendSvgOpen(html, ellipse, width, height, context);
-        var inside = AppendInsideStrokeClip(html, ellipse,
+        var inside = AppendInsideStrokeClip(html, ellipse, svgKey,
             $"<ellipse cx=\"{ToCss(ellipse.CenterX.GetStaticValueOrDefault(width / 2d))}\" cy=\"{ToCss(ellipse.CenterY.GetStaticValueOrDefault(height / 2d))}\" rx=\"{ToCss(ellipse.RadiusX.GetStaticValueOrDefault(width / 2d))}\" ry=\"{ToCss(ellipse.RadiusY.GetStaticValueOrDefault(height / 2d))}\"></ellipse>", context);
         html.Append("<ellipse");
         AppendSvgAttribute(html, "cx", ellipse.CenterX.GetStaticValueOrDefault(width / 2d));
         AppendSvgAttribute(html, "cy", ellipse.CenterY.GetStaticValueOrDefault(height / 2d));
         AppendSvgAttribute(html, "rx", ellipse.RadiusX.GetStaticValueOrDefault(width / 2d));
         AppendSvgAttribute(html, "ry", ellipse.RadiusY.GetStaticValueOrDefault(height / 2d));
-        AppendStrokeAttributes(html, ellipse, GetFillColor(ellipse, context), context, inside);
+        AppendStrokeAttributes(html, ellipse, GetFillColor(ellipse, context), svgKey, context, inside);
         html.Append("></ellipse>");
-        AppendSvgFillDefinition(html, ellipse, GetFillColor(ellipse, context), context);
-        AppendSvgMarkerDefinitions(html, ellipse, context);
+        AppendSvgFillDefinition(html, ellipse, GetFillColor(ellipse, context), svgKey, context);
+        AppendSvgMarkerDefinitions(html, ellipse, svgKey, context);
         html.Append("</svg>");
     }
 
@@ -1226,17 +1230,18 @@ public partial class HmiScreenToHtmlConverter
         bool segment,
         HmiHtmlConvertContext context)
     {
+        var svgKey = context.AllocateSvgDefinitionKey(item);
         AppendSvgOpen(html, item, GetSvgWidth(item), GetSvgHeight(item), context);
         var path = CreateArcPath(centerX, centerY, radiusX, radiusY, startAngle, sweepAngle, segment);
-        var inside = AppendInsideStrokeClip(html, item, segment
+        var inside = AppendInsideStrokeClip(html, item, svgKey, segment
             ? $"<path d=\"{path}\"></path>"
             : $"<ellipse cx=\"{ToCss(centerX)}\" cy=\"{ToCss(centerY)}\" rx=\"{ToCss(radiusX)}\" ry=\"{ToCss(radiusY)}\"></ellipse>", context);
         html.Append("<path");
         AppendAttribute(html, "d", path);
-        AppendStrokeAttributes(html, item, segment ? GetFillColor(item, context) : null, context, inside);
+        AppendStrokeAttributes(html, item, segment ? GetFillColor(item, context) : null, svgKey, context, inside);
         html.Append("></path>");
-        AppendSvgFillDefinition(html, item, segment ? GetFillColor(item, context) : null, context);
-        AppendSvgMarkerDefinitions(html, item, context);
+        AppendSvgFillDefinition(html, item, segment ? GetFillColor(item, context) : null, svgKey, context);
+        AppendSvgMarkerDefinitions(html, item, svgKey, context);
         html.Append("</svg>");
     }
 
@@ -1250,18 +1255,18 @@ public partial class HmiScreenToHtmlConverter
         html.Append(">");
     }
 
-    private static bool AppendInsideStrokeClip(StringBuilder html, HmiShapeBase item, string geometry, HmiHtmlConvertContext context)
+    private static bool AppendInsideStrokeClip(StringBuilder html, HmiShapeBase item, string svgKey, string geometry, HmiHtmlConvertContext context)
     {
         if (item is not HmiCentricShapeBase shape || !ResolveStaticValue(shape.DrawStrokeInsideFrame, context) || GetStrokeWidth(item, context) <= 1d)
             return false;
         html.Append("<defs><clipPath");
-        AppendAttribute(html, "id", GetFillGradientId(item) + "-inside-stroke");
+        AppendAttribute(html, "id", GetFillGradientId(svgKey) + "-inside-stroke");
         AppendAttribute(html, "clipPathUnits", "userSpaceOnUse");
         html.Append('>').Append(geometry).Append("</clipPath></defs>");
         return true;
     }
 
-    private static void AppendStrokeAttributes(StringBuilder html, HmiShapeBase item, HmiColor? fillColor, HmiHtmlConvertContext context, bool inside = false)
+    private static void AppendStrokeAttributes(StringBuilder html, HmiShapeBase item, HmiColor? fillColor, string svgKey, HmiHtmlConvertContext context, bool inside = false)
     {
         var lineStyle = GetLineStyle(item, context);
         var fillPattern = GetFillPattern(item, context);
@@ -1272,11 +1277,11 @@ public partial class HmiScreenToHtmlConverter
         var fill = fillColor == null || fillPattern == HmiFillPattern.Transparent
             ? "none"
             : TryGetFillPercentage(item.FillAnimation, out _)
-                ? $"url(#{GetFillGradientId(item)})"
+                ? $"url(#{GetFillGradientId(svgKey)})"
                 : colorGradient is not null
-                    ? $"url(#{GetColorGradientId(item)})"
+                    ? $"url(#{GetColorGradientId(svgKey)})"
                 : fillPattern is not null and not HmiFillPattern.Solid
-                    ? $"url(#{GetFillPatternId(item)})"
+                    ? $"url(#{GetFillPatternId(svgKey)})"
                     : ToCss(fillColor.Value);
         AppendAttribute(html, "fill", fill);
         var svgStyle = new StringBuilder();
@@ -1302,14 +1307,14 @@ public partial class HmiScreenToHtmlConverter
         if (svgStyle.Length > 0)
             AppendAttribute(html, "style", svgStyle.ToString());
         AppendSvgAttribute(html, "stroke-width", GetStrokeWidth(item, context) * (inside ? 2d : 1d));
-        if (inside) AppendAttribute(html, "clip-path", $"url(#{GetFillGradientId(item)}-inside-stroke)");
+        if (inside) AppendAttribute(html, "clip-path", $"url(#{GetFillGradientId(svgKey)}-inside-stroke)");
         var hasLineCap = context.EffectiveProperties.TryGetStaticValue(item, nameof(HmiShapeBase.LineCap), item.LineCap, out var lineCap);
         if (hasLineCap)
             AppendAttribute(html, "stroke-linecap", ToCss(lineCap));
         if (GetLineMarker(item, nameof(HmiShapeBase.StartMarker), item.StartMarker, context) is not HmiLineMarker.None)
-            AppendAttribute(html, "marker-start", $"url(#{GetLineMarkerId(item, true)})");
+            AppendAttribute(html, "marker-start", $"url(#{GetLineMarkerId(svgKey, true)})");
         if (GetLineMarker(item, nameof(HmiShapeBase.EndMarker), item.EndMarker, context) is not HmiLineMarker.None)
-            AppendAttribute(html, "marker-end", $"url(#{GetLineMarkerId(item, false)})");
+            AppendAttribute(html, "marker-end", $"url(#{GetLineMarkerId(svgKey, false)})");
 
         switch (lineStyle)
         {
@@ -1338,6 +1343,7 @@ public partial class HmiScreenToHtmlConverter
         StringBuilder html,
         HmiShapeBase item,
         HmiColor? fillColor,
+        string svgKey,
         HmiHtmlConvertContext context)
     {
         if (fillColor is null || GetFillPattern(item, context) == HmiFillPattern.Transparent)
@@ -1347,16 +1353,16 @@ public partial class HmiScreenToHtmlConverter
         {
             if (GetColorGradient(item) is { } colorGradient)
             {
-                AppendSvgColorGradientDefinition(html, item, colorGradient);
+                AppendSvgColorGradientDefinition(html, svgKey, colorGradient);
                 return;
             }
-            AppendSvgPatternDefinition(html, item, fillColor.Value, context);
+            AppendSvgPatternDefinition(html, item, fillColor.Value, svgKey, context);
             return;
         }
 
         var (x1, y1, x2, y2) = GetSvgFillVector(item.FillAnimation?.Direction);
         html.Append("<defs><linearGradient");
-        AppendAttribute(html, "id", GetFillGradientId(item));
+        AppendAttribute(html, "id", GetFillGradientId(svgKey));
         AppendAttribute(html, "x1", x1);
         AppendAttribute(html, "y1", y1);
         AppendAttribute(html, "x2", x2);
@@ -1374,11 +1380,11 @@ public partial class HmiScreenToHtmlConverter
         html.Append("></stop></linearGradient></defs>");
     }
 
-    private static void AppendSvgColorGradientDefinition(StringBuilder html, HmiShapeBase item, ColorGradient gradient)
+    private static void AppendSvgColorGradientDefinition(StringBuilder html, string svgKey, ColorGradient gradient)
     {
         var (x1, y1, x2, y2) = GetSvgGradientVector(gradient.Direction);
         html.Append("<defs><linearGradient");
-        AppendAttribute(html, "id", GetColorGradientId(item));
+        AppendAttribute(html, "id", GetColorGradientId(svgKey));
         AppendAttribute(html, "x1", x1);
         AppendAttribute(html, "y1", y1);
         AppendAttribute(html, "x2", x2);
@@ -1398,6 +1404,7 @@ public partial class HmiScreenToHtmlConverter
         StringBuilder html,
         HmiShapeBase item,
         HmiColor fillColor,
+        string svgKey,
         HmiHtmlConvertContext context)
     {
         var pattern = GetFillPattern(item, context);
@@ -1412,7 +1419,7 @@ public partial class HmiScreenToHtmlConverter
             _ => 8
         };
         html.Append("<defs><pattern");
-        AppendAttribute(html, "id", GetFillPatternId(item));
+        AppendAttribute(html, "id", GetFillPatternId(svgKey));
         AppendAttribute(html, "patternUnits", "userSpaceOnUse");
         AppendAttribute(html, "width", size.ToString(CultureInfo.InvariantCulture));
         AppendAttribute(html, "height", size.ToString(CultureInfo.InvariantCulture));
@@ -1426,6 +1433,7 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendSvgMarkerDefinitions(
         StringBuilder html,
         HmiShapeBase item,
+        string svgKey,
         HmiHtmlConvertContext context)
     {
         var start = GetLineMarker(item, nameof(HmiShapeBase.StartMarker), item.StartMarker, context);
@@ -1436,9 +1444,9 @@ public partial class HmiScreenToHtmlConverter
         var color = ToCss(GetStrokeColor(item, context));
         html.Append("<defs>");
         if (start != HmiLineMarker.None)
-            AppendSvgMarkerDefinition(html, GetLineMarkerId(item, true), start, color);
+            AppendSvgMarkerDefinition(html, GetLineMarkerId(svgKey, true), start, color);
         if (end != HmiLineMarker.None)
-            AppendSvgMarkerDefinition(html, GetLineMarkerId(item, false), end, color);
+            AppendSvgMarkerDefinition(html, GetLineMarkerId(svgKey, false), end, color);
         html.Append("</defs>");
     }
 
@@ -1606,19 +1614,14 @@ public partial class HmiScreenToHtmlConverter
         _ => ("0%", "0%", "100%", "0%")
     };
 
-    private static string GetFillGradientId(HmiShapeBase item)
-    {
-        var source = item.Name ?? item.Id ?? "shape";
-        var sanitized = new string(source.Select(character => char.IsLetterOrDigit(character) || character is '-' or '_' ? character : '-').ToArray());
-        return "hmi-fill-" + (string.IsNullOrEmpty(sanitized) ? "shape" : sanitized);
-    }
+    private static string GetFillGradientId(string svgKey) => "hmi-fill-" + svgKey;
 
-    private static string GetFillPatternId(HmiShapeBase item) => GetFillGradientId(item).Replace("hmi-fill-", "hmi-pattern-");
+    private static string GetFillPatternId(string svgKey) => "hmi-pattern-" + svgKey;
 
-    private static string GetColorGradientId(HmiShapeBase item) => GetFillGradientId(item).Replace("hmi-fill-", "hmi-color-gradient-");
+    private static string GetColorGradientId(string svgKey) => "hmi-color-gradient-" + svgKey;
 
-    private static string GetLineMarkerId(HmiShapeBase item, bool start) =>
-        GetFillGradientId(item).Replace("hmi-fill-", start ? "hmi-marker-start-" : "hmi-marker-end-");
+    private static string GetLineMarkerId(string svgKey, bool start) =>
+        (start ? "hmi-marker-start-" : "hmi-marker-end-") + svgKey;
 
     private static HmiFillPattern? GetFillPattern(HmiPaintedScreenItemBase item, HmiHtmlConvertContext context)
     {
@@ -6995,12 +6998,14 @@ public partial class HmiScreenToHtmlConverter
         public HmiHtmlConvertContext(
             HmiHtmlConvertOptions options,
             HmiEffectivePropertyResolver effectiveProperties,
+            HashSet<string> svgDefinitionKeys,
             double positionOffsetX = 0,
             double positionOffsetY = 0,
             IReadOnlyDictionary<string, HmiFaceplateInterfaceValue>? faceplateInterfaceValues = null)
         {
             Options = options;
             EffectiveProperties = effectiveProperties;
+            SvgDefinitionKeys = svgDefinitionKeys;
             PositionOffsetX = positionOffsetX;
             PositionOffsetY = positionOffsetY;
             FaceplateInterfaceValues = faceplateInterfaceValues ?? EmptyFaceplateInterfaceValues;
@@ -7009,6 +7014,7 @@ public partial class HmiScreenToHtmlConverter
         public HmiHtmlConvertOptions Options { get; }
 
         public HmiEffectivePropertyResolver EffectiveProperties { get; }
+        private HashSet<string> SvgDefinitionKeys { get; }
 
         public CultureInfo? CultureInfo => GetCultureInfo(Options.CultureLcid);
 
@@ -7017,6 +7023,22 @@ public partial class HmiScreenToHtmlConverter
         public double PositionOffsetY { get; }
 
         public IReadOnlyDictionary<string, HmiFaceplateInterfaceValue> FaceplateInterfaceValues { get; }
+
+        public string AllocateSvgDefinitionKey(HmiShapeBase item)
+        {
+            var source = item.Name ?? item.Id ?? "shape";
+            var key = new string(source.Select(character => char.IsLetterOrDigit(character) || character is '-' or '_' ? character : '-').ToArray());
+            if (key.Length == 0) key = "shape";
+
+            // The clip and level gradient share the hmi-fill- prefix.
+            const string clipSuffix = "-inside-stroke";
+            if (SvgDefinitionKeys.Contains(key) || SvgDefinitionKeys.Contains(key + clipSuffix))
+                key += "." + SvgDefinitionKeys.Count.ToString(CultureInfo.InvariantCulture);
+
+            SvgDefinitionKeys.Add(key);
+            SvgDefinitionKeys.Add(key + clipSuffix);
+            return key;
+        }
 
         public HmiHtmlConvertContext WithSourceFormat(string? sourceFormat)
         {
@@ -7029,7 +7051,7 @@ public partial class HmiScreenToHtmlConverter
             };
             return profile is null || ReferenceEquals(profile, EffectiveProperties.DefaultProfile) ? this
                 : new HmiHtmlConvertContext(Options, new HmiEffectivePropertyResolver(profile),
-                    PositionOffsetX, PositionOffsetY, FaceplateInterfaceValues);
+                    SvgDefinitionKeys, PositionOffsetX, PositionOffsetY, FaceplateInterfaceValues);
         }
 
         public HmiHtmlConvertContext WithPositionOffset(double offsetX, double offsetY)
@@ -7037,6 +7059,7 @@ public partial class HmiScreenToHtmlConverter
             return new HmiHtmlConvertContext(
                 Options,
                 EffectiveProperties,
+                SvgDefinitionKeys,
                 PositionOffsetX + offsetX,
                 PositionOffsetY + offsetY,
                 FaceplateInterfaceValues);
@@ -7065,6 +7088,7 @@ public partial class HmiScreenToHtmlConverter
             return new HmiHtmlConvertContext(
                 Options,
                 EffectiveProperties,
+                SvgDefinitionKeys,
                 PositionOffsetX,
                 PositionOffsetY,
                 dictionary);
