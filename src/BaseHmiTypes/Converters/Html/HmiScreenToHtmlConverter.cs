@@ -4260,7 +4260,14 @@ public partial class HmiScreenToHtmlConverter
         if (!ResolveStaticValue(symbolicIoField.Enabled, context))
             AppendAttribute(html, "disabled", "disabled");
         html.Append('>');
-        foreach (var state in symbolicIoField.States)
+        var states = ResolveStaticValue(symbolicIoField.TextListSort, context) switch
+        {
+            HmiTextListSort.Value => symbolicIoField.States.OrderBy(state => state.Value ?? double.PositiveInfinity),
+            HmiTextListSort.Text => symbolicIoField.States.OrderBy(state => state.Text?.GetDisplayText(context.CultureInfo) ?? string.Empty,
+                StringComparer.Create(context.CultureInfo ?? CultureInfo.InvariantCulture, ignoreCase: false)),
+            _ => (IEnumerable<HmiState>)symbolicIoField.States
+        };
+        foreach (var state in states)
         {
             html.Append("<option");
             if (state.Value is double value)

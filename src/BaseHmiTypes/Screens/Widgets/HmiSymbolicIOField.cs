@@ -39,6 +39,7 @@ public class HmiSymbolicIOField : HmiTextWidgetBase
 
     public HmiProperty<bool>? ShowDropDownList { get; set; }
     public HmiProperty<int>? VisibleRowCount { get; set; }
+    public HmiProperty<HmiTextListSort>? TextListSort { get; set; }
 
     public HmiProperty<HmiColor>? SelectionForegroundColor { get; set; }
     public HmiProperty<HmiColor>? SelectionBackgroundColor { get; set; }
