@@ -4168,10 +4168,12 @@ public partial class HmiScreenToHtmlConverter
                 : MatchesStateValue(candidate, valueSnapshot))
             : null;
         if (!binaryList)
-            selectedState ??= symbolicIoField.States.FirstOrDefault(candidate => candidate.IsDefault)
-                ?? symbolicIoField.States.FirstOrDefault();
-        var missingBinaryState = binaryList && selectedState is null;
-        const string missingBinaryCaption = "***";
+            selectedState ??= symbolicIoField.States.FirstOrDefault(candidate => candidate.IsDefault);
+        var unmatchedCaption = selectedState is null
+            ? binaryList ? "***" : selectedValue.HasValue ? symbolicIoField.UnmatchedValueText : null
+            : null;
+        if (unmatchedCaption is null)
+            selectedState ??= symbolicIoField.States.FirstOrDefault();
         if (selectedState is not null &&
             (selectedState.Image is not null || selectedState.ImageBlink && selectedState.AlternateImage is not null))
         {
@@ -4249,7 +4251,7 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "role", "status");
             AppendAttribute(html, "data-state-value", selectedState?.Value is double readOnlyValue ? ToCss(readOnlyValue) : null);
             html.Append('>');
-            if (missingBinaryState) html.Append(missingBinaryCaption);
+            if (unmatchedCaption is not null) html.Append(WebUtility.HtmlEncode(unmatchedCaption));
             else AppendMultilingualText(html, selectedState?.Text, context);
             html.Append("</div>");
             return;
@@ -4261,7 +4263,7 @@ public partial class HmiScreenToHtmlConverter
             AppendSymbolicPaletteAttributes(html, symbolicIoField, context);
             AppendAttribute(html, "type", "text");
             AppendAttribute(html, "readonly", "readonly");
-            AppendAttribute(html, "value", missingBinaryState ? missingBinaryCaption : selectedState?.Text?.GetDisplayText(context.CultureInfo) ?? string.Empty);
+            AppendAttribute(html, "value", unmatchedCaption ?? selectedState?.Text?.GetDisplayText(context.CultureInfo) ?? string.Empty);
             AppendAttribute(html, "data-state-value", selectedState?.Value is double readOnlyValue ? ToCss(readOnlyValue) : null);
             if (!ResolveStaticValue(symbolicIoField.Enabled, context)) AppendAttribute(html, "disabled", "disabled");
             html.Append('>');
@@ -4279,8 +4281,8 @@ public partial class HmiScreenToHtmlConverter
         if (!ResolveStaticValue(symbolicIoField.Enabled, context))
             AppendAttribute(html, "disabled", "disabled");
         html.Append('>');
-        if (missingBinaryState)
-            html.Append("<option value=\"\" disabled=\"disabled\" selected=\"selected\">").Append(missingBinaryCaption).Append("</option>");
+        if (unmatchedCaption is not null)
+            html.Append("<option value=\"\" disabled=\"disabled\" selected=\"selected\">").Append(WebUtility.HtmlEncode(unmatchedCaption)).Append("</option>");
         var states = ResolveStaticValue(symbolicIoField.TextListSort, context) switch
         {
             HmiTextListSort.Value => symbolicIoField.States.OrderBy(state => state.Value ?? double.PositiveInfinity),

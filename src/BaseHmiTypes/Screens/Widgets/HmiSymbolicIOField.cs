@@ -26,6 +26,8 @@ public class HmiSymbolicIOField : HmiTextWidgetBase
     public HmiProperty<int>? StateBitNumber { get; set; }
 
     public HmiProperty<double>? Value { get; set; }
+    /// <summary>Caption to display when the current value matches neither a state nor a default.</summary>
+    public string? UnmatchedValueText { get; set; }
 
     public HmiProperty<string>? MessageFile { get; set; }
 
