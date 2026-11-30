@@ -6,6 +6,8 @@ public class HmiSymbolicIOField : HmiTextWidgetBase
 {
     public HmiProperty<string>? ResourceList { get; set; }
     public HmiProperty<string>? GraphicListReference { get; set; }
+    /// <summary>Shows an icon when a manually configured picture state has no picture to display.</summary>
+    public bool ShowMissingPicturePlaceholder { get; set; }
     public HmiProperty<int>? SelectedIndex { get; set; }
     public HmiSymbolicIOField()
     {

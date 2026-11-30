@@ -4163,8 +4163,9 @@ public partial class HmiScreenToHtmlConverter
         var textList = symbolicIoField.States.Count == 0
             ? await ResolveSymbolicTextListAsync(symbolicIoField, project, context, cancellationToken).ConfigureAwait(false)
             : null;
+        var graphicListReference = ResolveStaticValue(symbolicIoField.GraphicListReference, context);
         var graphicList = symbolicIoField.States.Count == 0 && textList is null && project is not null
-            ? await ResolveProjectListAsync(ResolveStaticValue(symbolicIoField.GraphicListReference, context), project,
+            ? await ResolveProjectListAsync(graphicListReference, project,
                 HmiProjectItemKind.GraphicList, project.GetGraphicListAsync, cancellationToken).ConfigureAwait(false)
             : null;
         IList<HmiState> rows = textList is not null ? CreateTextListStates(textList)
@@ -4185,6 +4186,8 @@ public partial class HmiScreenToHtmlConverter
             : null;
         if (!binaryList || textList is not null || graphicList is not null)
             selectedState ??= rows.FirstOrDefault(candidate => candidate.IsDefault);
+        var showMissingPicture = symbolicIoField.ShowMissingPicturePlaceholder && textList is null && graphicList is null &&
+            string.IsNullOrWhiteSpace(graphicListReference) && (selectedState is not null || rows.Count == 0);
         var unmatchedCaption = selectedState is null && graphicList is null
             ? binaryList ? "***" : selectedValue.HasValue ? symbolicIoField.UnmatchedValueText : null
             : null;
@@ -4268,6 +4271,14 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "data-state-value", selectedState?.Value is double readOnlyValue ? ToCss(readOnlyValue) : null);
             html.Append('>');
             if (unmatchedCaption is not null) html.Append(WebUtility.HtmlEncode(unmatchedCaption));
+            else if (showMissingPicture)
+            {
+                html.Append("<svg class=\"hmi-symbolic-missing-picture\" role=\"img\" aria-label=\"No picture configured\" " +
+                    "viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" style=\"max-width: 100%; max-height: 100%;\" " +
+                    "fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\">" +
+                    "<rect x=\"2.5\" y=\"4.5\" width=\"19\" height=\"15\" rx=\"1\"/>" +
+                    "<circle cx=\"8\" cy=\"9\" r=\"1.5\"/><path d=\"M3 17l5-4 3 2 4-5 6 6\"/></svg>");
+            }
             else AppendMultilingualText(html, selectedState?.Text, context);
             html.Append("</div>");
             return;
