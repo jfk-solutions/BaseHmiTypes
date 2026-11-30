@@ -6,4 +6,8 @@ export class HmiDotNetControlContainer extends HmiContainerBase {
     super();
     this.hmiObjectType = HmiObjectType.HmiDotNetControlContainer;
   }
+
+  hostTechnology?: string;
+  /** The number of persisted state bytes, when available. */
+  stateLength?: number;
 }

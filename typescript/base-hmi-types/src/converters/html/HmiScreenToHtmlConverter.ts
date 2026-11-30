@@ -781,8 +781,11 @@ export class HmiScreenToHtmlConverter {
       true,
       "display: flex; flex-direction: column; overflow: hidden;",
     );
+    appendAttribute(html, "data-host-technology", dotNetControl.hostTechnology);
+    appendAttribute(html, "data-state-length", dotNetControl.stateLength?.toString());
+    const technology = dotNetControl.hostTechnology?.trim() ? dotNetControl.hostTechnology : ".NET";
     html.push(
-      "><div style=\"flex: 0 0 auto; padding: 2px 4px; border-bottom: 1px solid currentColor;\">.NET control</div>",
+      `><div style="flex: 0 0 auto; padding: 2px 4px; border-bottom: 1px solid currentColor;">${escapeHtml(technology)} control</div>`,
       "<div style=\"flex: 1 1 auto; display: grid; place-items: center; overflow: hidden;\">Metadata preserved</div>",
     );
     for (let childIndex = 0; childIndex < dotNetControl.items.length; childIndex++) {
