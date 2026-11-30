@@ -1029,61 +1029,65 @@ async function resolveTemplateAsync(
 function appendLine(html: string[], line: HmiLine, context: HmiHtmlConvertContext): void {
   const width = getStaticValueOrDefault(line.width, 0);
   const height = getStaticValueOrDefault(line.height, 0);
+  const svgKey = context.allocateSvgDefinitionKey(line);
   appendSvgOpen(html, line, getSvgWidth(line), getSvgHeight(line), context);
   html.push("<line");
   appendSvgAttribute(html, "x1", toSvgLineX(line, getStaticValueOrDefault(line.x1, 0)));
   appendSvgAttribute(html, "y1", toSvgLineY(line, getStaticValueOrDefault(line.y1, 0)));
   appendSvgAttribute(html, "x2", toSvgLineX(line, getStaticValueOrDefault(line.x2, width)));
   appendSvgAttribute(html, "y2", toSvgLineY(line, getStaticValueOrDefault(line.y2, height)));
-  appendStrokeAttributes(html, line, undefined, context);
+  appendStrokeAttributes(html, line, undefined, svgKey, context);
   html.push("></line>");
-  appendSvgMarkerDefinitions(html, line, context);
+  appendSvgMarkerDefinitions(html, line, svgKey, context);
   html.push("</svg>");
 }
 
 function appendPointShape(html: string[], shape: HmiPointBasedShapeBase, elementName: string, fill: boolean, context: HmiHtmlConvertContext): void {
+  const svgKey = context.allocateSvgDefinitionKey(shape);
   appendSvgOpen(html, shape, getSvgWidth(shape), getSvgHeight(shape), context);
   html.push(`<${elementName}`);
   appendAttribute(html, "points", shape.points.map((point) => toSvgPoint(shape, point)).join(" "));
-  appendStrokeAttributes(html, shape, fill ? getFillColor(shape, context) : undefined, context);
+  appendStrokeAttributes(html, shape, fill ? getFillColor(shape, context) : undefined, svgKey, context);
   html.push(`></${elementName}>`);
-  appendSvgFillDefinition(html, shape, fill ? getFillColor(shape, context) : undefined, context);
-  appendSvgMarkerDefinitions(html, shape, context);
+  appendSvgFillDefinition(html, shape, fill ? getFillColor(shape, context) : undefined, svgKey, context);
+  appendSvgMarkerDefinitions(html, shape, svgKey, context);
   html.push("</svg>");
 }
 
 function appendCircle(html: string[], circle: HmiCircle, context: HmiHtmlConvertContext): void {
   const width = getSvgWidth(circle);
   const height = getSvgHeight(circle);
+  const svgKey = context.allocateSvgDefinitionKey(circle);
   appendSvgOpen(html, circle, width, height, context);
-  const inside = appendInsideStrokeClip(html, circle,
+  const inside = appendInsideStrokeClip(html, circle, svgKey,
     `<circle cx="${toCss(getStaticValueOrDefault(circle.centerX, width / 2))}" cy="${toCss(getStaticValueOrDefault(circle.centerY, height / 2))}" r="${toCss(getStaticValueOrDefault(circle.radius, Math.min(width, height) / 2))}"></circle>`, context);
   html.push("<circle");
   appendSvgAttribute(html, "cx", getStaticValueOrDefault(circle.centerX, width / 2));
   appendSvgAttribute(html, "cy", getStaticValueOrDefault(circle.centerY, height / 2));
   appendSvgAttribute(html, "r", getStaticValueOrDefault(circle.radius, Math.min(width, height) / 2));
-  appendStrokeAttributes(html, circle, getFillColor(circle, context), context, inside);
+  appendStrokeAttributes(html, circle, getFillColor(circle, context), svgKey, context, inside);
   html.push("></circle>");
-  appendSvgFillDefinition(html, circle, getFillColor(circle, context), context);
-  appendSvgMarkerDefinitions(html, circle, context);
+  appendSvgFillDefinition(html, circle, getFillColor(circle, context), svgKey, context);
+  appendSvgMarkerDefinitions(html, circle, svgKey, context);
   html.push("</svg>");
 }
 
 function appendEllipse(html: string[], ellipse: HmiEllipse, context: HmiHtmlConvertContext): void {
   const width = getSvgWidth(ellipse);
   const height = getSvgHeight(ellipse);
+  const svgKey = context.allocateSvgDefinitionKey(ellipse);
   appendSvgOpen(html, ellipse, width, height, context);
-  const inside = appendInsideStrokeClip(html, ellipse,
+  const inside = appendInsideStrokeClip(html, ellipse, svgKey,
     `<ellipse cx="${toCss(getStaticValueOrDefault(ellipse.centerX, width / 2))}" cy="${toCss(getStaticValueOrDefault(ellipse.centerY, height / 2))}" rx="${toCss(getStaticValueOrDefault(ellipse.radiusX, width / 2))}" ry="${toCss(getStaticValueOrDefault(ellipse.radiusY, height / 2))}"></ellipse>`, context);
   html.push("<ellipse");
   appendSvgAttribute(html, "cx", getStaticValueOrDefault(ellipse.centerX, width / 2));
   appendSvgAttribute(html, "cy", getStaticValueOrDefault(ellipse.centerY, height / 2));
   appendSvgAttribute(html, "rx", getStaticValueOrDefault(ellipse.radiusX, width / 2));
   appendSvgAttribute(html, "ry", getStaticValueOrDefault(ellipse.radiusY, height / 2));
-  appendStrokeAttributes(html, ellipse, getFillColor(ellipse, context), context, inside);
+  appendStrokeAttributes(html, ellipse, getFillColor(ellipse, context), svgKey, context, inside);
   html.push("></ellipse>");
-  appendSvgFillDefinition(html, ellipse, getFillColor(ellipse, context), context);
-  appendSvgMarkerDefinitions(html, ellipse, context);
+  appendSvgFillDefinition(html, ellipse, getFillColor(ellipse, context), svgKey, context);
+  appendSvgMarkerDefinitions(html, ellipse, svgKey, context);
   html.push("</svg>");
 }
 
@@ -1167,17 +1171,18 @@ function appendArcPath(
   segment: boolean,
   context: HmiHtmlConvertContext,
 ): void {
+  const svgKey = context.allocateSvgDefinitionKey(item);
   appendSvgOpen(html, item, getSvgWidth(item), getSvgHeight(item), context);
   const path = createArcPath(centerX, centerY, radiusX, radiusY, startAngle, sweepAngle, segment);
-  const inside = appendInsideStrokeClip(html, item, segment
+  const inside = appendInsideStrokeClip(html, item, svgKey, segment
     ? `<path d="${path}"></path>`
     : `<ellipse cx="${toCss(centerX)}" cy="${toCss(centerY)}" rx="${toCss(radiusX)}" ry="${toCss(radiusY)}"></ellipse>`, context);
   html.push("<path");
   appendAttribute(html, "d", path);
-  appendStrokeAttributes(html, item, segment ? getFillColor(item, context) : undefined, context, inside);
+  appendStrokeAttributes(html, item, segment ? getFillColor(item, context) : undefined, svgKey, context, inside);
   html.push("></path>");
-  appendSvgFillDefinition(html, item, segment ? getFillColor(item, context) : undefined, context);
-  appendSvgMarkerDefinitions(html, item, context);
+  appendSvgFillDefinition(html, item, segment ? getFillColor(item, context) : undefined, svgKey, context);
+  appendSvgMarkerDefinitions(html, item, svgKey, context);
   html.push("</svg>");
 }
 
@@ -1221,17 +1226,17 @@ function appendSvgOpen(html: string[], item: HmiScreenItemBase, width: number, h
   html.push(">");
 }
 
-function appendInsideStrokeClip(html: string[], item: HmiShapeBase, geometry: string, context: HmiHtmlConvertContext): boolean {
+function appendInsideStrokeClip(html: string[], item: HmiShapeBase, svgKey: string, geometry: string, context: HmiHtmlConvertContext): boolean {
   if (!(item instanceof HmiCentricShapeBase) || !getStaticValueOrDefault(item.drawStrokeInsideFrame, false) || getStrokeWidth(item, context) <= 1)
     return false;
   html.push("<defs><clipPath");
-  appendAttribute(html, "id", getFillGradientId(item) + "-inside-stroke");
+  appendAttribute(html, "id", getFillGradientId(svgKey) + "-inside-stroke");
   appendAttribute(html, "clipPathUnits", "userSpaceOnUse");
   html.push(">", geometry, "</clipPath></defs>");
   return true;
 }
 
-function appendStrokeAttributes(html: string[], item: HmiShapeBase, fillColor: HmiColor | undefined, context: HmiHtmlConvertContext, inside = false): void {
+function appendStrokeAttributes(html: string[], item: HmiShapeBase, fillColor: HmiColor | undefined, svgKey: string, context: HmiHtmlConvertContext, inside = false): void {
   const lineStyle = getLineStyle(item, context);
   const fillPattern = getFillPattern(item, context);
   const colorGradient = getColorGradient(item);
@@ -1241,11 +1246,11 @@ function appendStrokeAttributes(html: string[], item: HmiShapeBase, fillColor: H
   const fill = fillColor === undefined || fillPattern === HmiFillPattern.Transparent
     ? "none"
     : tryGetFillPercentage(item.fillAnimation) !== undefined
-      ? `url(#${getFillGradientId(item)})`
+      ? `url(#${getFillGradientId(svgKey)})`
       : colorGradient !== undefined
-        ? `url(#${getColorGradientId(item)})`
+        ? `url(#${getColorGradientId(svgKey)})`
       : fillPattern !== undefined && fillPattern !== HmiFillPattern.Solid
-        ? `url(#${getFillPatternId(item)})`
+        ? `url(#${getFillPatternId(svgKey)})`
         : colorToCss(fillColor);
   appendAttribute(html, "fill", fill);
   const svgStyle: string[] = [];
@@ -1272,13 +1277,13 @@ function appendStrokeAttributes(html: string[], item: HmiShapeBase, fillColor: H
   if (svgStyle.length > 0)
     appendAttribute(html, "style", svgStyle.join(""));
   appendSvgAttribute(html, "stroke-width", getStrokeWidth(item, context) * (inside ? 2 : 1));
-  if (inside) appendAttribute(html, "clip-path", `url(#${getFillGradientId(item)}-inside-stroke)`);
+  if (inside) appendAttribute(html, "clip-path", `url(#${getFillGradientId(svgKey)}-inside-stroke)`);
   const lineCap = context.effectiveProperties.tryGetStaticValue<HmiLineCap>(item, "LineCap", item.lineCap).value;
   if (lineCap !== undefined) appendAttribute(html, "stroke-linecap", lineCapToCss(lineCap));
   if (getLineMarker(item, "StartMarker", item.startMarker, context) !== HmiLineMarker.None)
-    appendAttribute(html, "marker-start", `url(#${getLineMarkerId(item, true)})`);
+    appendAttribute(html, "marker-start", `url(#${getLineMarkerId(svgKey, true)})`);
   if (getLineMarker(item, "EndMarker", item.endMarker, context) !== HmiLineMarker.None)
-    appendAttribute(html, "marker-end", `url(#${getLineMarkerId(item, false)})`);
+    appendAttribute(html, "marker-end", `url(#${getLineMarkerId(svgKey, false)})`);
 
   switch (lineStyle) {
     case HmiLineStyle.Dash:
@@ -1310,22 +1315,22 @@ function lineCapToCss(lineCap: HmiLineCap): string {
   }
 }
 
-function appendSvgFillDefinition(html: string[], item: HmiShapeBase, fillColor: HmiColor | undefined, context: HmiHtmlConvertContext): void {
+function appendSvgFillDefinition(html: string[], item: HmiShapeBase, fillColor: HmiColor | undefined, svgKey: string, context: HmiHtmlConvertContext): void {
   if (fillColor === undefined || getFillPattern(item, context) === HmiFillPattern.Transparent) return;
   const percentage = tryGetFillPercentage(item.fillAnimation);
   if (percentage === undefined) {
     const colorGradient = getColorGradient(item);
     if (colorGradient !== undefined) {
-      appendSvgColorGradientDefinition(html, item, colorGradient);
+      appendSvgColorGradientDefinition(html, svgKey, colorGradient);
       return;
     }
-    appendSvgPatternDefinition(html, item, fillColor, context);
+    appendSvgPatternDefinition(html, item, fillColor, svgKey, context);
     return;
   }
 
   const [x1, y1, x2, y2] = getSvgFillVector(item.fillAnimation?.direction);
   html.push("<defs><linearGradient");
-  appendAttribute(html, "id", getFillGradientId(item));
+  appendAttribute(html, "id", getFillGradientId(svgKey));
   appendAttribute(html, "x1", x1);
   appendAttribute(html, "y1", y1);
   appendAttribute(html, "x2", x2);
@@ -1345,10 +1350,10 @@ function appendSvgFillDefinition(html: string[], item: HmiShapeBase, fillColor: 
   html.push("></stop></linearGradient></defs>");
 }
 
-function appendSvgColorGradientDefinition(html: string[], item: HmiShapeBase, gradient: ColorGradient): void {
+function appendSvgColorGradientDefinition(html: string[], svgKey: string, gradient: ColorGradient): void {
   const [x1, y1, x2, y2] = getSvgGradientVector(gradient.direction);
   html.push("<defs><linearGradient");
-  appendAttribute(html, "id", getColorGradientId(item));
+  appendAttribute(html, "id", getColorGradientId(svgKey));
   appendAttribute(html, "x1", x1);
   appendAttribute(html, "y1", y1);
   appendAttribute(html, "x2", x2);
@@ -1363,15 +1368,15 @@ function appendSvgColorGradientDefinition(html: string[], item: HmiShapeBase, gr
   html.push("</linearGradient></defs>");
 }
 
-function appendSvgMarkerDefinitions(html: string[], item: HmiShapeBase, context: HmiHtmlConvertContext): void {
+function appendSvgMarkerDefinitions(html: string[], item: HmiShapeBase, svgKey: string, context: HmiHtmlConvertContext): void {
   const start = getLineMarker(item, "StartMarker", item.startMarker, context);
   const end = getLineMarker(item, "EndMarker", item.endMarker, context);
   if (start === HmiLineMarker.None && end === HmiLineMarker.None) return;
 
   const color = colorToCss(getStrokeColor(item, context));
   html.push("<defs>");
-  if (start !== HmiLineMarker.None) appendSvgMarkerDefinition(html, getLineMarkerId(item, true), start, color);
-  if (end !== HmiLineMarker.None) appendSvgMarkerDefinition(html, getLineMarkerId(item, false), end, color);
+  if (start !== HmiLineMarker.None) appendSvgMarkerDefinition(html, getLineMarkerId(svgKey, true), start, color);
+  if (end !== HmiLineMarker.None) appendSvgMarkerDefinition(html, getLineMarkerId(svgKey, false), end, color);
   html.push("</defs>");
 }
 
@@ -1427,7 +1432,7 @@ function getLineMarker(
     ?? HmiLineMarker.None;
 }
 
-function appendSvgPatternDefinition(html: string[], item: HmiShapeBase, fillColor: HmiColor, context: HmiHtmlConvertContext): void {
+function appendSvgPatternDefinition(html: string[], item: HmiShapeBase, fillColor: HmiColor, svgKey: string, context: HmiHtmlConvertContext): void {
   const pattern = getFillPattern(item, context);
   if (pattern === undefined || pattern === HmiFillPattern.Transparent || pattern === HmiFillPattern.Solid) return;
 
@@ -1438,7 +1443,7 @@ function appendSvgPatternDefinition(html: string[], item: HmiShapeBase, fillColo
       ? 12
       : 8;
   html.push("<defs><pattern");
-  appendAttribute(html, "id", getFillPatternId(item));
+  appendAttribute(html, "id", getFillPatternId(svgKey));
   appendAttribute(html, "patternUnits", "userSpaceOnUse");
   appendAttribute(html, "width", size.toString());
   appendAttribute(html, "height", size.toString());
@@ -1568,21 +1573,20 @@ function getSvgGradientVector(direction: HmiGradientDirection): [string, string,
   }
 }
 
-function getFillGradientId(item: HmiShapeBase): string {
-  const sanitized = (item.name ?? item.id ?? "shape").replace(/[^A-Za-z0-9_-]/g, "-");
-  return `hmi-fill-${sanitized || "shape"}`;
+function getFillGradientId(svgKey: string): string {
+  return "hmi-fill-" + svgKey;
 }
 
-function getFillPatternId(item: HmiShapeBase): string {
-  return getFillGradientId(item).replace("hmi-fill-", "hmi-pattern-");
+function getFillPatternId(svgKey: string): string {
+  return "hmi-pattern-" + svgKey;
 }
 
-function getColorGradientId(item: HmiShapeBase): string {
-  return getFillGradientId(item).replace("hmi-fill-", "hmi-color-gradient-");
+function getColorGradientId(svgKey: string): string {
+  return "hmi-color-gradient-" + svgKey;
 }
 
-function getLineMarkerId(item: HmiShapeBase, start: boolean): string {
-  return getFillGradientId(item).replace("hmi-fill-", start ? "hmi-marker-start-" : "hmi-marker-end-");
+function getLineMarkerId(svgKey: string, start: boolean): string {
+  return (start ? "hmi-marker-start-" : "hmi-marker-end-") + svgKey;
 }
 
 function getFillPattern(item: HmiPaintedScreenItemBase, context: HmiHtmlConvertContext): HmiFillPattern | undefined {
@@ -7541,7 +7545,21 @@ class HmiHtmlConvertContext {
     readonly nodeKey?: string,
     readonly faceplateInterfaceValues: ReadonlyMap<string, HmiFaceplateInterfaceValue> = new Map(),
     readonly references = new HmiHtmlReferenceResolver(),
+    private readonly svgDefinitionKeys = new Set<string>(),
   ) {}
+
+  allocateSvgDefinitionKey(item: HmiShapeBase): string {
+    let key = (item.name ?? item.id ?? "shape").replace(/[^A-Za-z0-9_-]/g, "-") || "shape";
+
+    // The clip and level gradient share the hmi-fill- prefix.
+    const clipSuffix = "-inside-stroke";
+    if (this.svgDefinitionKeys.has(key) || this.svgDefinitionKeys.has(key + clipSuffix))
+      key += "." + this.svgDefinitionKeys.size;
+
+    this.svgDefinitionKeys.add(key);
+    this.svgDefinitionKeys.add(key + clipSuffix);
+    return key;
+  }
 
   withSourceFormat(sourceFormat: string | undefined): HmiHtmlConvertContext {
     // Mixed projects can contain Advanced and Unified objects with different omitted defaults.
@@ -7549,7 +7567,7 @@ class HmiHtmlConvertContext {
       : sourceFormat === "TIA WinCC Advanced/Professional" ? HmiDefaultProfiles.winCcAdvancedV21 : undefined;
     if (profile === undefined || profile === this.effectiveProperties.defaultProfile) return this;
     return new HmiHtmlConvertContext(this.options, new HmiEffectivePropertyResolver(profile),
-      this.positionOffsetX, this.positionOffsetY, this.nodeKey, this.faceplateInterfaceValues, this.references);
+      this.positionOffsetX, this.positionOffsetY, this.nodeKey, this.faceplateInterfaceValues, this.references, this.svgDefinitionKeys);
   }
 
   withPositionOffset(offsetX: number, offsetY: number): HmiHtmlConvertContext {
@@ -7561,6 +7579,7 @@ class HmiHtmlConvertContext {
       this.nodeKey,
       this.faceplateInterfaceValues,
       this.references,
+      this.svgDefinitionKeys,
     );
   }
 
@@ -7573,6 +7592,7 @@ class HmiHtmlConvertContext {
       nodeKey,
       this.faceplateInterfaceValues,
       this.references,
+      this.svgDefinitionKeys,
     );
   }
 
@@ -7591,7 +7611,7 @@ class HmiHtmlConvertContext {
       dictionary.set(key, { name: member.name, value: member.defaultValue });
     }
     return new HmiHtmlConvertContext(this.options, this.effectiveProperties,
-      this.positionOffsetX, this.positionOffsetY, this.nodeKey, dictionary, this.references);
+      this.positionOffsetX, this.positionOffsetY, this.nodeKey, dictionary, this.references, this.svgDefinitionKeys);
   }
 
   tryGetFaceplateInterfaceValue(name: string | undefined): unknown {
