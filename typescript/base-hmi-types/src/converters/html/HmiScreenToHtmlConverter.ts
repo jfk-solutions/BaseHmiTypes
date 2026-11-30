@@ -118,6 +118,8 @@ import { HmiThresholdValueMode } from "../../screens/widgets/HmiThreshold.js";
 import { HmiSelectionGroupBase, HmiSelectionGroupItem } from "../../screens/widgets/HmiSelectionGroupBase.js";
 import { HmiSwitchType } from "../../screens/widgets/HmiSwitchType.js";
 import { HmiSymbolicIOField } from "../../screens/widgets/HmiSymbolicIOField.js";
+import { HmiTextListSort } from "../../screens/widgets/HmiTextListSort.js";
+import { tryWindowsCultureName } from "../wincc-ml/WinCcMlLocales.js";
 import { HmiSlider } from "../../screens/widgets/HmiSlider.js";
 import { HmiTextBox } from "../../screens/widgets/HmiTextBox.js";
 import { HmiToggleSwitch } from "../../screens/widgets/HmiToggleSwitch.js";
@@ -4806,7 +4808,7 @@ async function appendSymbolicInput(
   }
   if (getStaticValue(symbolicIoField.enabled) === false) appendAttribute(html, "disabled", "disabled");
   html.push(">");
-  for (const state of symbolicIoField.states) {
+  for (const state of getSortedTextListStates(symbolicIoField, context)) {
     html.push("<option");
     if (state.value !== undefined)
       appendAttribute(html, "value", toCss(state.value));
@@ -4818,6 +4820,20 @@ async function appendSymbolicInput(
     html.push("</option>");
   }
   html.push("</select>");
+}
+
+function getSortedTextListStates(field: HmiSymbolicIOField, context: HmiHtmlConvertContext): readonly HmiState[] {
+  const sort = getStaticValue(field.textListSort);
+  if (sort === HmiTextListSort.Value) {
+    return [...field.states].sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity));
+  }
+  if (sort === HmiTextListSort.Text) {
+    const culture = context.options.cultureLcid;
+    const collator = new Intl.Collator(tryWindowsCultureName(culture) ?? "en");
+    return [...field.states].sort((a, b) => collator.compare(
+      a.text?.getDisplayText(culture) ?? "", b.text?.getDisplayText(culture) ?? ""));
+  }
+  return field.states;
 }
 
 function createFontWritingModeStyle(font: HmiFont | undefined): string | undefined {

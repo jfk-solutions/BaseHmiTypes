@@ -81,8 +81,12 @@ const localeNames: Readonly<Record<number, string>> = {
   31824: "mn-Mong", 31833: "sd-Arab", 31837: "iu-Latn", 31847: "ff-Latn",
 };
 
+export function tryWindowsCultureName(id: number | undefined): string | undefined {
+  return id === undefined ? undefined : localeNames[id];
+}
+
 export function windowsCultureName(id: number): string {
-  const locale = localeNames[id];
+  const locale = tryWindowsCultureName(id);
   if (!locale) throw new Error(`Unsupported culture LCID ${id}.`);
   return locale;
 }

@@ -3,6 +3,7 @@ import { HmiTextWidgetBase } from "./HmiTextWidgetBase.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
 import { HmiState } from "./HmiState.js";
 import { HmiStateTriggerMode } from "./HmiStateTriggerMode.js";
+import { HmiTextListSort } from "./HmiTextListSort.js";
 
 export class HmiSymbolicIOField extends HmiTextWidgetBase {
   resourceList?: HmiProperty<string>;
@@ -27,6 +28,7 @@ export class HmiSymbolicIOField extends HmiTextWidgetBase {
   showDropDownButton?: HmiProperty<boolean>;
   showDropDownList?: HmiProperty<boolean>;
   visibleRowCount?: HmiProperty<number>;
+  textListSort?: HmiProperty<HmiTextListSort>;
   selectionForegroundColor?: HmiProperty<HmiColor>;
   selectionBackgroundColor?: HmiProperty<HmiColor>;
   listForegroundColor?: HmiProperty<HmiColor>;
