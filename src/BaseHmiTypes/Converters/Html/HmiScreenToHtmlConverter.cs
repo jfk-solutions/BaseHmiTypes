@@ -6489,6 +6489,7 @@ public partial class HmiScreenToHtmlConverter
             AddTrendJsonBoolean(properties, "minorGridVisible", window.MinorGridVisible?.StaticValue);
             AddTrendJsonString(properties, "minorGridColor", window.MinorGridColor?.StaticValue is HmiColor minor ? ToCss(minor) : null);
             AddTrendJsonBoolean(properties, "gridInTrendColor", window.GridInTrendColor?.StaticValue);
+            AddTrendJsonNumber(properties, "rulerLayer", window.RulerLayer?.StaticValue);
             AddTrendJsonBoolean(properties, "useGraphicValueBar", window.UseGraphicValueBar?.StaticValue);
             AddTrendJsonString(properties, "valueBarColor", window.ValueBarColor?.StaticValue is HmiColor ruler ? ToCss(ruler) : null);
             AddTrendJsonNumber(properties, "valueBarWidth", window.ValueBarWidth?.StaticValue);

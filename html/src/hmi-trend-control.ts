@@ -50,6 +50,7 @@ const trendControlProperties = {
   majorGridVisible: String,
   minorGridVisible: String,
   gridInTrendColor: String,
+  rulerLayer: String,
   yAxisScaleVisible: String,
   yAxisInTrendColor: String,
   yAxisAlignment: String,
@@ -295,6 +296,7 @@ export class HmiTrendControl extends HTMLElement {
     const majorGridVisible = readBooleanAttribute(this, "major-grid-visible", true);
     const minorGridVisible = readBooleanAttribute(this, "minor-grid-visible", true);
     const gridInTrendColor = readBooleanAttribute(this, "grid-in-trend-color", false);
+    const rulerLayer = readNumberAttribute(this, "ruler-layer", 2);
     const yAxisVisible = readBooleanAttribute(this, "y-axis-scale-visible", true);
     const yAxisAlignment = this.getAttribute("y-axis-alignment")?.toLowerCase() === "right" ? "right" : "left";
     const yAxisLabel = this.getAttribute("y-axis-label") ?? "";
@@ -313,6 +315,20 @@ export class HmiTrendControl extends HTMLElement {
     if (xAxisFlipped) labels.reverse();
     const plotTop = displayChartTitle ? (showToolbar && !toolbarAtBottom ? 29 : 15) : (showToolbar && !toolbarAtBottom ? 23 : 7);
     const plotBottom = (displayScrollMechanism ? 22 : 16) + (showStatusBar ? 10 : 0) + (showToolbar && toolbarAtBottom ? 12 : 0);
+    const rulerBehindGrid = rulerLayer === 0 || rulerLayer === 1;
+    const curvesBeforeGrid = rulerLayer === 1;
+    const curves = trendWindows.length || xyPlot ? "" : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime);
+    const rulerPosition = (data: RuntimeTrendData, time: number) => ` style="left:${runtimePosition(data, time, xAxisFlipped)}%"`;
+    const valueBar = (runtime ? runtime.rulerEnabled : displayValueBar)
+      ? `<div class="value-bar"${runtime ? rulerPosition(runtime, runtime.ruler ?? runtime.to) : ""} aria-hidden="true"></div>`
+      : "";
+    let statisticRulers = "";
+    if (runtime?.statisticsArea) {
+      statisticRulers = `<div class="statistic-ruler"${rulerPosition(runtime, runtime.statisticsArea[0]!)} title="Statistics range start"></div>
+        <div class="statistic-ruler"${rulerPosition(runtime, runtime.statisticsArea[1]!)} title="Statistics range end"></div>`;
+    } else if (!runtime && displayStatisticRulers) {
+      statisticRulers = '<div class="statistic-ruler start" title="Statistics range start"></div><div class="statistic-ruler end" title="Statistics range end"></div>';
+    }
 
     this.root.innerHTML = `
       <style>
@@ -436,7 +452,9 @@ export class HmiTrendControl extends HTMLElement {
         }
         .window-layout > hmi-trend-control { min-height: 0; min-width: 0; width: 100%; height: 100%; }
 
-        .grid {
+        .grid, .trend-curves {
+          position: absolute;
+          inset: 0;
           width: 100%;
           height: 100%;
           display: block;
@@ -602,6 +620,8 @@ export class HmiTrendControl extends HTMLElement {
         ${showToolbar ? `<div class="toolbar">${renderToolbarButtons(this)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
         ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, trendWindows, pens, configuredValueAxes, backgroundColor, foregroundColor)}</div>` : `<div class="plot">
+          ${curvesBeforeGrid && curves ? `<svg class="trend-curves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${curves}</svg>` : ""}
+          ${rulerBehindGrid ? valueBar + statisticRulers : ""}
           <svg class="grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             ${renderGrid(
               xAxisGridVisible,
@@ -612,12 +632,11 @@ export class HmiTrendControl extends HTMLElement {
             )}
             ${xAxisVisible && !timeAxes.length && !xValueAxes.length ? `<line x1="0" y1="${xAxisAlignment === "top" ? 0 : 100}" x2="100" y2="${xAxisAlignment === "top" ? 0 : 100}" stroke="var(--hmi-trend-x-axis-color, #444850)" stroke-width="0.55"></line>` : ""}
             ${yAxisVisible && !namedValueAxes.length ? `<line x1="${yAxisAlignment === "right" ? 100 : 0}" y1="0" x2="${yAxisAlignment === "right" ? 100 : 0}" y2="100" stroke="var(--hmi-trend-y-axis-color, #444850)" stroke-width="0.55"></line>` : ""}
-            ${xyPlot ? "" : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime)}
+            ${curvesBeforeGrid ? "" : curves}
           </svg>
           ${namedValueAxes.length ? renderValueAxes(namedValueAxes, pens, minimumValue, maximumValue, configuredDecimalPlaces, foregroundColor) : yAxisVisible ? renderYLabels(minimumValue, maximumValue, decimalPlaces, axisScaleType, exponentialFormat) : ""}
           ${showPercentageAxis ? `<div class="percentage-axis-line" aria-hidden="true"></div>${renderPercentageLabels()}` : ""}
-          ${runtime ? runtime.rulerEnabled ? `<div class="value-bar" style="left:${runtimePosition(runtime,runtime.ruler ?? runtime.to,xAxisFlipped)}%" aria-hidden="true"></div>` : '' : displayValueBar ? `<div class="value-bar" aria-hidden="true"></div>` : ""}
-          ${runtime ? runtime.statisticsArea ? `<div class="statistic-ruler" style="left:${runtimePosition(runtime,runtime.statisticsArea[0]!,xAxisFlipped)}%" title="Statistics range start"></div><div class="statistic-ruler" style="left:${runtimePosition(runtime,runtime.statisticsArea[1]!,xAxisFlipped)}%" title="Statistics range end"></div>` : '' : displayStatisticRulers ? `<div class="statistic-ruler start" title="Statistics range start"></div><div class="statistic-ruler end" title="Statistics range end"></div>` : ""}
+          ${rulerBehindGrid ? "" : valueBar + statisticRulers}
           ${xyPlot ? xValueAxes.length ? renderXValueAxes(xValueAxes, xAxisFlipped, foregroundColor) : `<span class="axis-label x-label" style="left:50%">X-axis range unavailable</span>` : timeAxes.length ? renderTimeAxes(timeAxes, pens, xAxisFlipped, locale, timeZone, unavailableTimeZoneText(this), runtime) : xAxisVisible ? timeZone === null ? `<span class="axis-label x-label" style="left:50%">${escapeHtml(unavailableTimeZoneText(this))}</span>` : renderXLabels(labels) : ""}
           ${xyPlot ? `<span class="axis-label" style="left:50%;top:50%">Function trend data not loaded</span>` : ""}
           ${runtime && !runtime.series.some(series => series.points.some(point => point.quality !== 'bad' && point.value !== null)) ? '<span class="axis-label" style="left:50%;top:50%">No trend data</span>' : ''}
@@ -694,7 +713,7 @@ function parseTrendWindows(value: string | null): TrendWindow[] {
       for (const key of ["xAxisGridVisible", "yAxisGridVisible", "majorGridVisible", "minorGridVisible", "gridInTrendColor", "useGraphicValueBar", "useGraphicStatisticRulers"]) {
         if (typeof source[key] === "boolean") attributes[toKebabCase(key)] = String(source[key]);
       }
-      for (const key of ["valueBarWidth", "statisticRulerWidth"]) {
+      for (const key of ["valueBarWidth", "statisticRulerWidth", "rulerLayer"]) {
         if (typeof source[key] === "number" && Number.isFinite(source[key])) attributes[toKebabCase(key)] = String(source[key]);
       }
       const colors: Record<string, string> = {};
