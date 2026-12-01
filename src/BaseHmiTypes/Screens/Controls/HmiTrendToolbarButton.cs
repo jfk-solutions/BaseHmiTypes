@@ -11,6 +11,7 @@ public sealed class HmiTrendToolbarButton
     public bool TogglesValueRuler { get; set; }
     public bool TogglesStatisticsRulers { get; set; }
     public bool CalculatesStatistics { get; set; }
+    public bool ExportsData { get; set; }
     public bool TogglesDisplayUpdate { get; set; }
     public bool TogglesRelativeAxis { get; set; }
     public bool SelectsTimeRange { get; set; }

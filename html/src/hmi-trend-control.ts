@@ -1,8 +1,14 @@
 import { summarizeTrendSamples } from "./trend-statistics.js";
+import { formatTrendCsv, trendCsvFileName } from "./trend-csv.js";
 
 const trendControlProperties = {
   runtimeData: String,
   archiveData: String,
+  exportFileName: String,
+  exportFormatName: String,
+  exportSelection: String,
+  exportShowDialog: String,
+  exportFileNameChangeable: String,
   controlName: String,
   typeName: String,
   chartTitle: String,
@@ -207,6 +213,8 @@ export class HmiTrendControl extends HTMLElement {
   private statisticsBounds?: [number, number];
   private statisticsInput?: { bounds: [number, number]; data: RuntimeTrendData; pens: TrendPen[] };
   private statisticsDialog?: HTMLDialogElement;
+  private exportInput?: { data: RuntimeTrendData; pens: TrendPen[] };
+  private exportDialog?: HTMLDialogElement;
   private statisticsDrag?: { pointerId: number; target: TrendRulerTarget; handle: 0 | 1; area: [number, number] };
   private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode" | "zoomSelecting">;
   private pausedSnapshot?: RuntimeTrendData;
@@ -237,6 +245,12 @@ export class HmiTrendControl extends HTMLElement {
         ? event.target.closest<HTMLButtonElement>("[data-trend-calculate-statistics]") : null;
       if (calculateButton && !calculateButton.disabled) {
         this.openStatisticsDialog();
+        return;
+      }
+      const exportButton = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-trend-export]") : null;
+      if (exportButton && !exportButton.disabled) {
+        this.exportTrendData();
         return;
       }
       const rulerButton = event.target instanceof Element
@@ -401,6 +415,75 @@ export class HmiTrendControl extends HTMLElement {
     this.trendSelectionEditor = undefined;
     this.statisticsDialog?.remove();
     this.statisticsDialog = undefined;
+    this.exportDialog?.remove();
+    this.exportDialog = undefined;
+  }
+
+  private exportTrendData(): void {
+    if (this.exportDialog) return;
+    const selection = this.getAttribute("export-selection") === "1";
+    const children = [...this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]")];
+    const rows = (selection && children.length ? children : [this]).flatMap(control => {
+      const input = control.exportInput;
+      if (!input) return [];
+      const [from, to] = control.statisticsBounds ?? [input.data.from, input.data.to];
+      const pens = new Map(input.pens.map(pen => [pen.number, pen]));
+      return input.data.series.flatMap(series => {
+        const pen = pens.get(series.number);
+        if (!pen || selection && pen.visible === false) return [];
+        return series.points.filter(point => !selection || point.time >= from && point.time <= to).map(point => ({
+          ...point, trend: pen.name || `Trend ${pen.number}`, windowName: control.dataset.trendWindow ?? pen.trendWindowName,
+        }));
+      });
+    });
+    rows.sort((a, b) => a.time - b.time);
+    const csv = formatTrendCsv(rows);
+    const savedName = this.getAttribute("export-file-name") || "@OBJECTNAME";
+    const initialName = trendCsvFileName(savedName.replace(/@OBJECTNAME/giu, () => this._controlName || this.id || "trend"));
+    const download = (name: string) => {
+      const filename = trendCsvFileName(name);
+      if (!this.dispatchEvent(new CustomEvent("hmi-trend-export", {
+        bubbles: true, composed: true, cancelable: true, detail: { filename, csv },
+      }))) return;
+      const link = this.ownerDocument.createElement("a");
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      link.href = url;
+      link.download = filename;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    if (!readBooleanAttribute(this, "export-show-dialog", true)) {
+      if (csv) download(initialName);
+      return;
+    }
+
+    const dialog = this.ownerDocument.createElement("dialog");
+    dialog.className = "trend-editor";
+    dialog.setAttribute("aria-label", "Export trend data");
+    dialog.innerHTML = `<form><h2>Export trend data</h2>
+      <label>File name<input required></label>
+      <p>${csv ? selection ? "Selected samples" : "All supplied samples" : "No samples to export."}</p>
+      <footer><button type="button">Cancel</button><button type="submit"${csv ? "" : " disabled"}>Download CSV</button></footer></form>`;
+    const filename = dialog.querySelector("input")!;
+    filename.value = initialName;
+    filename.readOnly = !readBooleanAttribute(this, "export-file-name-changeable", true);
+    dialog.querySelector('button[type="button"]')!.addEventListener("click", () => dialog.close());
+    dialog.querySelector("form")!.addEventListener("submit", event => {
+      event.preventDefault();
+      if (!csv) return;
+      download(filename.value);
+      dialog.close();
+    });
+    dialog.addEventListener("close", () => {
+      if (this.exportDialog !== dialog) return;
+      this.exportDialog = undefined;
+      dialog.remove();
+      this.renderPreservingWindowScroll();
+      this.root.querySelector<HTMLButtonElement>("[data-trend-export]:not(:disabled)")?.focus({ preventScroll: true });
+    });
+    this.exportDialog = dialog;
+    this.root.append(dialog);
+    dialog.showModal();
   }
 
   private openStatisticsDialog(): void {
@@ -1062,7 +1145,7 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private render(): void {
-    if (this.timeRangeEditor || this.trendSelectionEditor || this.statisticsDialog) return;
+    if (this.timeRangeEditor || this.trendSelectionEditor || this.statisticsDialog || this.exportDialog) return;
     const availableData = this.pausedSnapshot ?? parseRuntimeData(this, false);
     const data = availableData ?? parseRuntimeData(this);
     const computed = getComputedStyle(this);
@@ -1101,6 +1184,7 @@ export class HmiTrendControl extends HTMLElement {
       ? { ...snapshot, from, to: from + scrollRange.duration }
       : undefined;
     const runtime = scrolled ?? snapshot;
+    this.exportInput = availableData && runtime ? { data: runtime, pens: savedPens } : undefined;
     this.displayedInterval = runtime && {
       from: runtime.from, to: runtime.to, selectionMode: runtime.selectionMode, zoomSelecting: runtime.zoomSelecting,
     };
@@ -1300,7 +1384,11 @@ export class HmiTrendControl extends HTMLElement {
     const focused = this.root.activeElement;
     const focusedIndex = previousToolbar && focused ? Array.from(previousToolbar.children).indexOf(focused) : -1;
     const canCalculate = this.statisticsInput !== undefined && windowPens.some(pen => pen.visible !== false);
-    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable, this.foregroundWindow !== undefined, this.trendGroups.size > 0, canCalculate)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
+    const exportFormat = this.getAttribute("export-format-name")?.trim().toUpperCase() || "CSV";
+    const exportSelection = this.getAttribute("export-selection") ?? "0";
+    const canExport = this.exportInput !== undefined && !xyPlot && exportFormat === "CSV" &&
+      (exportSelection === "0" || exportSelection === "1") && runtime?.series.some(series => series.points.length > 0) === true;
+    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable, this.foregroundWindow !== undefined, this.trendGroups.size > 0, canCalculate, canExport)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
     this.root.innerHTML = `
       <style>
         :host {
@@ -1886,7 +1974,7 @@ function isEnabledTrendButton(button: Record<string, unknown>): boolean {
   return button.visible !== false && button.enabled !== false && button.active !== false;
 }
 
-function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined, timeRangeAvailable: boolean, foregroundAvailable: boolean, trendSelectionAvailable: boolean, statisticsAvailable: boolean): string {
+function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined, timeRangeAvailable: boolean, foregroundAvailable: boolean, trendSelectionAvailable: boolean, statisticsAvailable: boolean, exportAvailable: boolean): string {
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
   const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
@@ -1937,6 +2025,10 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-statistics="" aria-pressed="${statisticsEnabled}"${button.enabled === false || button.active === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>Statistics area</button>`;
     if (button.calculatesStatistics === true)
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-calculate-statistics="" aria-haspopup="dialog"${!statisticsAvailable || !isEnabledTrendButton(button) ? " disabled" : ""}${name}${nativeEnabled}${title}>Calculate statistics</button>`;
+    if (button.exportsData === true) {
+      const dialog = readBooleanAttribute(source, "export-show-dialog", true) ? ' aria-haspopup="dialog"' : "";
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-export=""${dialog}${!exportAvailable || !isEnabledTrendButton(button) ? " disabled" : ""}${name}${nativeEnabled}${title}>Export data</button>`;
+    }
     if (source.hasAttribute('runtime-data') && id !== undefined && Object.values(toolbarIds).includes(id))
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-action="${id}"${button.enabled === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>${escapeHtml(Object.keys(toolbarIds).find(key => toolbarIds[key] === id) ?? identity ?? String(id))}</button>`;
     return `${separator}<button class="configured-toolbar-button" type="button" disabled data-preview="configuration"${name}${nativeEnabled}${title}>${escapeHtml(identity ?? "Configured toolbar button")}</button>`;

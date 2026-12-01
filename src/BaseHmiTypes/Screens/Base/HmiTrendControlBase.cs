@@ -5,6 +5,12 @@ namespace BaseHmiTypes.Screens.Base;
 
 public abstract class HmiTrendControlBase : HmiControlWindowBase
 {
+    public string? ExportFileName { get; set; }
+    public string? ExportFormatName { get; set; }
+    public HmiProperty<int>? ExportSelection { get; set; }
+    public HmiProperty<bool>? ExportShowDialog { get; set; }
+    public HmiProperty<bool>? ExportFileNameChangeable { get; set; }
+
     public int? DefinitionVersion { get; set; }
 
     public HmiProperty<bool>? ShowTableGridLines { get; set; }

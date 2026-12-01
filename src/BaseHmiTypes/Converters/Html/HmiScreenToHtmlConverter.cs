@@ -5912,6 +5912,11 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticAttribute(html, "toolbar-background-color", trendControl.ToolbarBackgroundColor);
         AppendStaticAttribute(html, "toolbar-button-size", trendControl.ToolbarButtonSize);
         AppendAttribute(html, "toolbar-buttons", FormatTrendToolbarButtons(trendControl.ToolbarButtons, context.CultureInfo));
+        AppendAttribute(html, "export-file-name", trendControl.ExportFileName);
+        AppendAttribute(html, "export-format-name", trendControl.ExportFormatName);
+        AppendStaticAttribute(html, "export-selection", trendControl.ExportSelection);
+        AppendStaticBooleanValueAttribute(html, "export-show-dialog", trendControl.ExportShowDialog);
+        AppendStaticBooleanValueAttribute(html, "export-file-name-changeable", trendControl.ExportFileNameChangeable);
         AppendStaticBooleanValueAttribute(html, "show-status-bar", trendControl.ShowStatusBar);
         AppendAttribute(html, "status-bar-text", trendControl.StatusBarText?.GetText(context.CultureInfo), preserveEmpty: true);
         AppendStaticBooleanValueAttribute(html, "show-status-bar-tooltips", trendControl.ShowStatusBarTooltips);
@@ -6586,6 +6591,8 @@ public partial class HmiScreenToHtmlConverter
                 AddTrendJsonBoolean(properties, "togglesStatisticsRulers", true);
             if (button.CalculatesStatistics)
                 AddTrendJsonBoolean(properties, "calculatesStatistics", true);
+            if (button.ExportsData)
+                AddTrendJsonBoolean(properties, "exportsData", true);
             if (button.TogglesDisplayUpdate)
                 AddTrendJsonBoolean(properties, "togglesDisplayUpdate", true);
             if (button.TogglesRelativeAxis)
