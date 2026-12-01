@@ -5,9 +5,11 @@ import { HmiProperty } from "../base.js";
 export class HmiTrendToolbarButton {
   /** Native toolbar command ID, distinct from an opaque source type. */
   controlId?: number;
+  togglesValueRuler = false;
   sourceType?: string;
   visible?: HmiProperty<boolean>;
   enabled?: HmiProperty<boolean>;
+  active?: HmiProperty<boolean>;
   beginGroup?: HmiProperty<boolean>;
   order?: HmiProperty<number>;
   tooltip?: HmiMultilingualText;
