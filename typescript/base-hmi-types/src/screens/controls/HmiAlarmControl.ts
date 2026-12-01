@@ -126,6 +126,10 @@ export class HmiAlarmControl extends HmiControlWindowBase {
   showVerticalGridLines?: HmiProperty<boolean>;
   showHorizontalScrollbar?: HmiProperty<boolean>;
   showVerticalScrollbar?: HmiProperty<boolean>;
+  /** Horizontal scroll bar visibility: 0 automatic, 1 always visible, 2 hidden. */
+  horizontalScrollBarVisibility?: HmiProperty<number>;
+  /** Vertical scroll bar visibility: 0 automatic, 1 always visible, 2 hidden. */
+  verticalScrollBarVisibility?: HmiProperty<number>;
   showOutOfServiceAlarms?: HmiProperty<boolean>;
   showOutOfScopeAlarms?: HmiProperty<boolean>;
   sortOrder?: HmiProperty<string>;

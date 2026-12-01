@@ -3791,6 +3791,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   appendAttribute(html, "data-show-vertical-grid-lines", resolvePropertyPreview(alarmControl.showVerticalGridLines));
   appendAttribute(html, "data-show-horizontal-scrollbar", resolvePropertyPreview(alarmControl.showHorizontalScrollbar));
   appendAttribute(html, "data-show-vertical-scrollbar", resolvePropertyPreview(alarmControl.showVerticalScrollbar));
+  appendAttribute(html, "data-horizontal-scrollbar-visibility", resolvePropertyPreview(alarmControl.horizontalScrollBarVisibility));
+  appendAttribute(html, "data-vertical-scrollbar-visibility", resolvePropertyPreview(alarmControl.verticalScrollBarVisibility));
   appendAttribute(html, "data-table-background-color", resolvePropertyPreview(alarmControl.tableBackgroundColor));
   appendAttribute(html, "data-table-foreground-color", resolvePropertyPreview(alarmControl.tableForegroundColor));
   appendAttribute(html, "data-use-alternating-row-colors", resolvePropertyPreview(alarmControl.useAlternatingRowColors));
@@ -6377,8 +6379,10 @@ function createControlWindowStyle(window: HmiWindowBase, baseStyle: string): str
 }
 
 function createAlarmControlStyle(alarmControl: HmiAlarmControl, context: HmiHtmlConvertContext, set: HmiAlarmColumnSet | undefined): string {
-  const horizontalOverflow = scrollBarOverflow(set?.horizontalScrollBarVisibility, getStaticValue(alarmControl.showHorizontalScrollbar) === true ? "auto" : "hidden");
-  const verticalOverflow = scrollBarOverflow(set?.verticalScrollBarVisibility, getStaticValue(alarmControl.showVerticalScrollbar) === true ? "auto" : "hidden");
+  const horizontalOverflow = scrollBarOverflow(set?.horizontalScrollBarVisibility, scrollBarOverflow(
+    alarmControl.horizontalScrollBarVisibility, getStaticValue(alarmControl.showHorizontalScrollbar) === true ? "auto" : "hidden"));
+  const verticalOverflow = scrollBarOverflow(set?.verticalScrollBarVisibility, scrollBarOverflow(
+    alarmControl.verticalScrollBarVisibility, getStaticValue(alarmControl.showVerticalScrollbar) === true ? "auto" : "hidden"));
   let style = createControlWindowStyle(
     alarmControl,
     `display: flex; flex-direction: column;overflow-x: ${horizontalOverflow};overflow-y: ${verticalOverflow};`,
