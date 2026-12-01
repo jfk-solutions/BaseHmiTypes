@@ -8,6 +8,7 @@ export class HmiTrendToolbarButton {
   togglesValueRuler = false;
   togglesStatisticsRulers = false;
   togglesDisplayUpdate = false;
+  togglesRelativeAxis = false;
   archiveNavigation?: "First" | "Previous" | "Next" | "Last";
   sourceType?: string;
   visible?: HmiProperty<boolean>;
