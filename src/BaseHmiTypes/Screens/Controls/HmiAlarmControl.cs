@@ -77,6 +77,8 @@ public class HmiAlarmControl : HmiControlWindowBase
 
     public HmiProperty<bool>? ShowToolbar { get; set; }
 
+    public HmiProperty<bool>? ShowToolbarTooltips { get; set; }
+
     public HmiProperty<bool>? UseToolbarBackgroundColor { get; set; }
 
     public IList<HmiAlarmToolbarButton> ToolbarButtons { get; } = new List<HmiAlarmToolbarButton>();

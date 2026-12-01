@@ -3435,6 +3435,7 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "data-header-foreground-color", ResolvePropertyPreview(alarmControl.HeaderForegroundColor, context));
         AppendAttribute(html, "data-header-border-color", ResolvePropertyPreview(alarmControl.HeaderBorderColor, context));
         AppendAttribute(html, "data-show-toolbar", ResolvePropertyPreview(alarmControl.ShowToolbar, context));
+        AppendAttribute(html, "data-show-toolbar-tooltips", ResolvePropertyPreview(alarmControl.ShowToolbarTooltips, context));
         AppendAttribute(html, "data-toolbar-background-color", ResolvePropertyPreview(alarmControl.ToolbarBackgroundColor, context));
         AppendAttribute(html, "data-use-toolbar-background-color", ResolvePropertyPreview(alarmControl.UseToolbarBackgroundColor, context));
         AppendAttribute(html, "data-toolbar-foreground-color", ResolvePropertyPreview(alarmControl.ToolbarForegroundColor, context));
@@ -3685,7 +3686,8 @@ public partial class HmiScreenToHtmlConverter
                     AppendAttribute(html, "data-button-type", button.Type.ToString());
                     if (button.Type == HmiAlarmToolbarButtonType.AcknowledgeSelected) AppendAttribute(html, "data-alarm-action", "acknowledge");
                     AppendAttribute(html, "data-enabled", ResolvePropertyPreview(button.Enabled, context));
-                    AppendAttribute(html, "title", button.Tooltip?.GetDisplayText(context.CultureInfo));
+                    if (alarmControl.ShowToolbarTooltips is null || ResolveStaticValue(alarmControl.ShowToolbarTooltips, context))
+                        AppendAttribute(html, "title", button.Tooltip?.GetDisplayText(context.CultureInfo));
                     html.Append('>').Append(WebUtility.HtmlEncode(button.Caption?.GetDisplayText(context.CultureInfo) ?? button.SourceType ?? button.Type.ToString())).Append("</button>");
                 }
             }
@@ -5824,6 +5826,7 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticAttribute(html, "window-background-color", trendControl.WindowBackgroundColor);
         AppendStaticBooleanValueAttribute(html, "display-chart-title", trendControl.DisplayChartTitle);
         AppendStaticBooleanValueAttribute(html, "show-toolbar", trendControl.ShowToolbar);
+        AppendStaticBooleanValueAttribute(html, "show-toolbar-tooltips", trendControl.ShowToolbarTooltips);
         AppendStaticAttribute(html, "toolbar-alignment", trendControl.ToolbarAlignment);
         AppendStaticBooleanValueAttribute(html, "use-toolbar-background-color", trendControl.UseToolbarBackgroundColor);
         AppendStaticAttribute(html, "toolbar-background-color", trendControl.ToolbarBackgroundColor);

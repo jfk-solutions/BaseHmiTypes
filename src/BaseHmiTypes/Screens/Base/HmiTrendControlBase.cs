@@ -303,6 +303,7 @@ public abstract class HmiTrendControlBase : HmiControlWindowBase
     public HmiProperty<bool>? AllowExportDataLogModelData { get; set; }
 
     public HmiProperty<bool>? ShowToolbar { get; set; }
+    public HmiProperty<bool>? ShowToolbarTooltips { get; set; }
 
     /// <summary>Gets or sets whether the toolbar is aligned to the top or bottom edge.</summary>
     public HmiProperty<HmiVerticalAlignment>? ToolbarAlignment { get; set; }

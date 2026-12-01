@@ -12,6 +12,7 @@ const trendControlProperties = {
   timeAxes: String,
   displayChartTitle: String,
   showToolbar: String,
+  showToolbarTooltips: String,
   toolbarAlignment: String,
   toolbarButtonSize: String,
   toolbarButtons: String,
@@ -754,10 +755,11 @@ function renderToolbarButtons(source: HTMLElement): string {
   } catch { return ""; }
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
+  const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
   const order = (button: Record<string, unknown>) => typeof button.order === "number" && Number.isFinite(button.order) ? button.order : 0;
   return buttons.filter(button=>button.visible!==false).sort((a,b)=>order(a)-order(b)).map(button=>{
     const identity = typeof button.sourceType === "string" ? button.sourceType : undefined;
-    const title = typeof button.tooltip === "string" ? ` title="${escapeHtml(button.tooltip)}"` : "";
+    const title = tooltips && typeof button.tooltip === "string" ? ` title="${escapeHtml(button.tooltip)}"` : "";
     const nativeEnabled = typeof button.enabled === "boolean" ? ` data-configured-enabled="${button.enabled}"` : "";
     const name = identity !== undefined ? ` data-button-source-type="${escapeHtml(identity)}"` : "";
     const id = typeof button.controlId === 'number' && Number.isInteger(button.controlId) ? button.controlId : undefined;
