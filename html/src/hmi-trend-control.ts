@@ -902,7 +902,8 @@ export class HmiTrendControl extends HTMLElement {
     const curvesBeforeGrid = rulerLayer === 1;
     const penCurves = trendWindows.length || xyPlot ? "" : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime);
     const curves = zoomY && penCurves ? `<svg width="100" height="100" style="overflow:hidden">${penCurves}</svg>` : penCurves;
-    const zoomAvailable = runtime !== undefined && !xyPlot && visibleTrendWindows.length <= 1 &&
+    const zoomAvailable = runtime !== undefined && !xyPlot &&
+      (!trendWindows.length || visibleTrendWindows.length > 0 && (!separateScrollbars || visibleTrendWindows.length === 1)) &&
       (!runtime.selectionMode || runtime.selectionMode === "zoom");
     const rulerPosition = (data: RuntimeTrendData, time: number) => ` style="left:${runtimePosition(data, time, xAxisFlipped)}%"`;
     const valueBar = rulerEnabled

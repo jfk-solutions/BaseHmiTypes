@@ -29,3 +29,19 @@ test("configured trend toolbar retains identities and flags without executing co
 for(const value of ["invalid","{}","[]","[null,3,\"text\"]"])test(`invalid or empty toolbar ${value} renders no configured buttons`,()=>{
  const control=new HmiTrendControl();control.setAttribute("toolbar-buttons",value);control.connectedCallback();assert.ok(!control.shadowRoot.innerHTML.includes('configured-toolbar-button"'));assert.equal(control.getAttribute("toolbar-buttons"),value);
 });
+
+test("native zoom commands are available across connected visible trend windows", () => {
+  const control = new HmiTrendControl();
+  control.setAttribute("toolbar-buttons", JSON.stringify(["Area", "Time", "Value", "Original"].map(zoomCommand => ({ zoomCommand }))));
+  control.setAttribute("runtime-data", JSON.stringify({ from: 1000, to: 2000, series: [] }));
+  const buttons = () => [...control.shadowRoot.innerHTML.matchAll(/<button[^>]*data-trend-zoom-command="[^"]+"[^>]*>/gu)].map(match => match[0]);
+  const windows = secondVisible => JSON.stringify([{ name: "First" }, { name: "Second", visible: secondVisible }]);
+  control.setAttribute("trend-windows", windows(true));
+  control.setAttribute("connect-trend-windows", "true");
+  assert.equal(buttons().length, 4);
+  assert.ok(buttons().every(button => !button.includes(" disabled")));
+  control.setAttribute("connect-trend-windows", "false");
+  assert.ok(buttons().every(button => button.includes(" disabled")));
+  control.setAttribute("trend-windows", windows(false));
+  assert.ok(buttons().every(button => !button.includes(" disabled")));
+});
