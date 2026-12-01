@@ -5874,6 +5874,7 @@ public partial class HmiScreenToHtmlConverter
     {
         html.Append("<hmi-trend-companion");
         AppendCommonAttributes(html, companion, context);
+        AppendAttribute(html, "control-name", companion.Name);
         AppendAttribute(html, "source-control-id", companion.SourceControlId);
         AppendAttribute(html, "source-control-name", companion.SourceControlName.GetStaticValue());
         AppendAttribute(html, "mode", companion.Mode.GetStaticValue().ToString(CultureInfo.InvariantCulture));
@@ -5881,6 +5882,11 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticBooleanValueAttribute(html, "show-toolbar", companion.ShowToolbar);
         AppendStaticBooleanValueAttribute(html, "show-toolbar-tooltips", companion.ShowToolbarTooltips);
         AppendStaticAttribute(html, "toolbar-alignment", companion.ToolbarAlignment);
+        AppendAttribute(html, "export-file-name", companion.ExportFileName);
+        AppendAttribute(html, "export-format-name", companion.ExportFormatName);
+        AppendStaticAttribute(html, "export-selection", companion.ExportSelection);
+        AppendStaticBooleanValueAttribute(html, "export-show-dialog", companion.ExportShowDialog);
+        AppendStaticBooleanValueAttribute(html, "export-file-name-changeable", companion.ExportFileNameChangeable);
         var columns = companion.Columns.Select(column => {
             var properties = new List<string>();
             AddTrendJsonNumber(properties, "mode", column.Mode);

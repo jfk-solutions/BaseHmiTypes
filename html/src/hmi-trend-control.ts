@@ -1,5 +1,5 @@
 import { summarizeTrendSamples } from "./trend-statistics.js";
-import { formatTrendCsv, trendCsvFileName } from "./trend-csv.js";
+import { downloadTrendCsv, formatTrendCsv, trendCsvFileName } from "./trend-csv.js";
 
 const trendControlProperties = {
   runtimeData: String,
@@ -452,18 +452,7 @@ export class HmiTrendControl extends HTMLElement {
     const csv = formatTrendCsv(rows);
     const savedName = this.getAttribute("export-file-name") || "@OBJECTNAME";
     const initialName = trendCsvFileName(savedName.replace(/@OBJECTNAME/giu, () => this._controlName || this.id || "trend"));
-    const download = (name: string) => {
-      const filename = trendCsvFileName(name);
-      if (!this.dispatchEvent(new CustomEvent("hmi-trend-export", {
-        bubbles: true, composed: true, cancelable: true, detail: { filename, csv },
-      }))) return;
-      const link = this.ownerDocument.createElement("a");
-      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      link.href = url;
-      link.download = filename;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    };
+    const download = (name: string) => downloadTrendCsv(this, "hmi-trend-export", name, csv);
     if (!readBooleanAttribute(this, "export-show-dialog", true)) {
       if (csv) download(initialName);
       return;

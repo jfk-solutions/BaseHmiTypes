@@ -13,6 +13,11 @@ public class HmiTrendCompanion : HmiCompanionBase
     public HmiProperty<bool>? ShowToolbar { get; set; }
     public HmiProperty<bool>? ShowToolbarTooltips { get; set; }
     public HmiProperty<HmiVerticalAlignment>? ToolbarAlignment { get; set; }
+    public string? ExportFileName { get; set; }
+    public string? ExportFormatName { get; set; }
+    public HmiProperty<int>? ExportSelection { get; set; }
+    public HmiProperty<bool>? ExportShowDialog { get; set; }
+    public HmiProperty<bool>? ExportFileNameChangeable { get; set; }
     public HmiTrendCompanion()
     {
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiTrendCompanion;

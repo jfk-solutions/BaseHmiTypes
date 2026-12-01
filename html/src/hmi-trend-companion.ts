@@ -1,4 +1,5 @@
 import { formatTimeLabel, HmiTrendControl, type TrendCompanionFormat } from "./hmi-trend-control.js";
+import { downloadTrendCsv, formatTableCsv, trendCsvFileName } from "./trend-csv.js";
 
 interface CompanionColumn {
   mode?: number; infoBlock?: number; name?: string; header?: string; visible?: boolean; width?: number;
@@ -20,10 +21,11 @@ const buttonLabels: Record<number, string> = {
 export class HmiTrendCompanion extends HTMLElement {
   static get observedAttributes(): string[] {
     return ["columns", "mode", "values", "source-control-name", "source-control-id", "toolbar-buttons",
-      "show-toolbar", "show-toolbar-tooltips", "toolbar-alignment"];
+      "show-toolbar", "show-toolbar-tooltips", "toolbar-alignment", "export-format-name", "export-selection", "export-show-dialog"];
   }
   private readonly root = this.attachShadow({mode: 'open'});
   private modeDialog?: HTMLDialogElement;
+  private exportDialog?: HTMLDialogElement;
   private readonly refreshLinked = (event: Event): void => {
     if (!this.hasAttribute("values") && event.target === this.sourceTrend()) this.render();
   };
@@ -36,6 +38,13 @@ export class HmiTrendCompanion extends HTMLElement {
       const command = Number(button.dataset.companionCommand);
       if (command === 2) this.openModeDialog();
       else if (command >= 3 && command <= 5) this.setMode(command - 3, command);
+      else if (command === 7) this.exportTable();
+    });
+    this.root.addEventListener?.("change", event => {
+      if (!(event.target instanceof HTMLInputElement) || !event.target.matches("[data-companion-row]")) return;
+      const selected = this.root.querySelector("[data-companion-row]:checked");
+      for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-selection-export]"))
+        button.disabled = !selected;
     });
   }
   connectedCallback(): void {
@@ -47,6 +56,8 @@ export class HmiTrendCompanion extends HTMLElement {
     this.ownerDocument.removeEventListener("hmi-trend-evaluation-change", this.refreshLinked);
     this.modeDialog?.remove();
     this.modeDialog = undefined;
+    this.exportDialog?.remove();
+    this.exportDialog = undefined;
   }
   attributeChangedCallback(): void { this.render(); }
 
@@ -105,26 +116,76 @@ export class HmiTrendCompanion extends HTMLElement {
     dialog.showModal();
   }
 
-  private renderToolbar(mode: number): string {
-    if (this.getAttribute("show-toolbar") === "false") return "";
-    const buttons = array<CompanionButton>(this.getAttribute("toolbar-buttons")).filter(button => button.visible !== false);
+  private exportTable(): void {
+    if (this.exportDialog || this.modeDialog) return;
+    const headings = [...this.root.querySelectorAll("th[scope=col].heading")].map(cell => cell.textContent ?? "");
+    const selection = this.getAttribute("export-selection") === "1";
+    const rows = [...this.root.querySelectorAll("tbody > tr[data-evaluation-row]")]
+      .filter(row => !selection || row.querySelector("[data-companion-row]:checked"))
+      .map(row => [...row.querySelectorAll("td:not(.selection)")].map(cell => cell.textContent ?? ""));
+    const csv = formatTableCsv(headings, rows);
+    if (!csv) return;
+    const savedName = this.getAttribute("export-file-name") || "@OBJECTNAME";
+    const now = new Date();
+    const part = (value: number) => String(value).padStart(2, "0");
+    const tokens: Record<string, string> = {
+      "@OBJECTNAME": this.getAttribute("control-name") || this.id || "ruler",
+      "@CURRENTDATE": [now.getFullYear(), part(now.getMonth() + 1), part(now.getDate())].join("-"),
+      "@CURRENTTIME": [part(now.getHours()), part(now.getMinutes()), part(now.getSeconds())].join("-"),
+    };
+    const initialName = trendCsvFileName(savedName.replace(/@(?:OBJECTNAME|CURRENTDATE|CURRENTTIME)/giu, key => tokens[key.toUpperCase()]!));
+    const download = (name: string) => downloadTrendCsv(this, "hmi-trend-companion-export", name, csv);
+    if (this.getAttribute("export-show-dialog") === "false") {
+      download(initialName);
+      return;
+    }
+
+    const dialog = this.ownerDocument.createElement("dialog");
+    dialog.setAttribute("aria-label", "Export RulerControl data");
+    dialog.innerHTML = '<form><label>File name<input required></label><footer><button type="button">Cancel</button><button type="submit">Download CSV</button></footer></form>';
+    const filename = dialog.querySelector("input")!;
+    filename.value = initialName;
+    filename.readOnly = this.getAttribute("export-file-name-changeable") === "false";
+    dialog.querySelector('button[type="button"]')!.addEventListener("click", () => dialog.close());
+    dialog.querySelector("form")!.addEventListener("submit", event => {
+      event.preventDefault();
+      download(filename.value);
+      dialog.close();
+    });
+    dialog.addEventListener("close", () => {
+      if (this.exportDialog !== dialog) return;
+      this.exportDialog = undefined;
+      dialog.remove();
+      this.render();
+      this.root.querySelector<HTMLButtonElement>('[data-companion-command="7"]:not(:disabled)')?.focus({ preventScroll: true });
+    });
+    this.exportDialog = dialog;
+    this.root.append(dialog);
+    dialog.showModal();
+  }
+
+  private renderToolbar(mode: number, buttons: CompanionButton[], exportAvailable: boolean, selectionExport: boolean): string {
     if (!buttons.length) return "";
     const showTooltips = this.getAttribute("show-toolbar-tooltips") !== "false";
     return `<div class="toolbar" role="group" aria-label="RulerControl toolbar">${buttons.sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map(button => {
       const command = button.controlId;
-      const supported = command === 2 || command === 3 || command === 4 || command === 5;
+      const viewButton = command === 3 || command === 4 || command === 5;
+      const supported = command === 2 || viewButton || command === 7;
       const label = (command === undefined ? undefined : buttonLabels[command]) ?? button.sourceType ?? "Configured command";
       const separator = button.beginGroup === true ? '<span aria-hidden="true" class="separator"></span>' : "";
       const tooltip = showTooltips && button.tooltip ? ` title="${escape(button.tooltip)}"` : "";
-      const state = command === 2 ? ' aria-haspopup="dialog"' : supported ? ` aria-pressed="${mode === command - 3}"` : "";
+      const opensDialog = command === 2 || command === 7 && this.getAttribute("export-show-dialog") !== "false";
+      const state = opensDialog ? ' aria-haspopup="dialog"' : viewButton ? ` aria-pressed="${mode === command - 3}"` : "";
       const identity = supported ? ` data-companion-command="${command}"` : "";
-      const disabled = !supported || button.enabled === false || button.active === false;
-      return `${separator}<button type="button"${identity}${state}${tooltip}${disabled ? " disabled" : ""}>${escape(label)}</button>`;
+      const disabled = !supported || button.enabled === false || button.active === false || command === 7 && !exportAvailable;
+      const selectsRows = command === 7 && selectionExport && button.enabled !== false && button.active !== false
+        ? ' data-selection-export=""' : "";
+      return `${separator}<button type="button"${identity}${state}${selectsRows}${tooltip}${disabled ? " disabled" : ""}>${escape(label)}</button>`;
     }).join("")}</div>`;
   }
 
   private render(): void {
-    if (this.modeDialog) return;
+    if (this.modeDialog || this.exportDialog) return;
     const mode = Number(this.getAttribute('mode') ?? 0);
     const columns = array<CompanionColumn>(this.getAttribute('columns'))
       .filter(column => (column.mode ?? 0) === mode && column.visible !== false);
@@ -133,12 +194,33 @@ export class HmiTrendCompanion extends HTMLElement {
       : this.sourceTrend()?.readCompanionRows(mode) ?? [];
     const locale = this.closest("[lang]")?.getAttribute("lang") || undefined;
     const title = viewTitles[mode] ?? "Trend evaluation";
+    const buttons = this.getAttribute("show-toolbar") === "false" ? []
+      : array<CompanionButton>(this.getAttribute("toolbar-buttons")).filter(button => button.visible !== false);
+    const scope = this.getAttribute("export-selection") ?? "0";
+    const format = this.getAttribute("export-format-name")?.trim().toUpperCase() || "CSV";
+    const canExport = columns.length > 0 && rows.length > 0 && format === "CSV" && (scope === "0" || scope === "1");
+    const selectionExport = canExport && scope === "1" &&
+      buttons.some(button => button.controlId === 7 && button.enabled !== false && button.active !== false);
+    const checked = new Set([...(this.root.querySelectorAll?.<HTMLInputElement>("[data-companion-row]:checked") ?? [])].map(input => input.value));
+    let hasSelection = false;
     const headings = columns.map(column => `<th class="heading" scope="col"${typeof column.width === 'number' && Number.isFinite(column.width) && column.width >= 0 ? ` style="width:${column.width}px"` : ''}>${escape(column.header?.trim() || column.name || String(column.infoBlock ?? ''))}</th>`).join('');
-    const body = rows.map(row => `<tr>${columns.map(column => {
-      const value = row.values?.[String(column.infoBlock)];
-      return `<td>${escape(supplied ? scalar(value) : formatCell(value, column, row.sourceFormat, locale))}</td>`;
-    }).join('')}</tr>`).join('');
-    const toolbar = this.renderToolbar(mode);
+    const body = rows.map((row, index) => {
+      let select = "";
+      if (selectionExport) {
+        const key = JSON.stringify([mode, this.getAttribute("source-control-id"), this.getAttribute("source-control-name"),
+          index, supplied ? row.values : row.values?.[2]]);
+        const selected = checked.has(key);
+        hasSelection ||= selected;
+        select = `<td class="selection"><input type="checkbox" data-companion-row value="${escape(key)}" aria-label="Select row ${index + 1}"${selected ? " checked" : ""}></td>`;
+      }
+      const cells = columns.map(column => {
+        const value = row.values?.[String(column.infoBlock)];
+        return `<td>${escape(supplied ? scalar(value) : formatCell(value, column, row.sourceFormat, locale))}</td>`;
+      }).join('');
+      return `<tr data-evaluation-row>${select}${cells}</tr>`;
+    }).join('');
+    const toolbar = this.renderToolbar(mode, buttons, canExport && (scope === "0" || hasSelection), selectionExport);
+    const selectHeading = selectionExport ? '<th scope="col">Select</th>' : "";
     const bottom = this.getAttribute("toolbar-alignment")?.toLowerCase() === "bottom";
     this.root.innerHTML = `<style>:host{display:block;overflow:auto;box-sizing:border-box}table{width:100%;border-collapse:collapse;font:inherit;color:inherit}th,td{padding:4px 6px;border:1px solid #888;text-align:left;white-space:nowrap}caption{text-align:left;padding:4px 6px}th{background:#8882}.empty{text-align:center;opacity:.7}
       .toolbar{display:flex;align-items:center;gap:.35rem;overflow:auto;padding:.3rem}
@@ -146,7 +228,7 @@ export class HmiTrendCompanion extends HTMLElement {
       .separator{border-inline-start:1px solid currentColor;height:1.2em;margin-inline:.2em}
       dialog{color:CanvasText;background:Canvas;font:14px/1.4 system-ui,sans-serif}
       dialog label{display:grid;gap:.4rem}dialog footer{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem}
-      </style>${bottom ? "" : toolbar}<table aria-label="${title}"><caption>${title}${this.getAttribute('source-control-name') ? ` · ${escape(this.getAttribute('source-control-name'))}` : ''}</caption><thead class="head"><tr>${headings}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${Math.max(1, columns.length)}">No trend evaluation data</td></tr>`}</tbody></table>${bottom ? toolbar : ""}`;
+      </style>${bottom ? "" : toolbar}<table aria-label="${title}"><caption>${title}${this.getAttribute('source-control-name') ? ` · ${escape(this.getAttribute('source-control-name'))}` : ''}</caption><thead class="head"><tr>${selectHeading}${headings}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${Math.max(1, columns.length)}">No trend evaluation data</td></tr>`}</tbody></table>${bottom ? toolbar : ""}`;
   }
 }
 const timestampBlocks = new Set([8, 10, 12, 14, 16, 29]);

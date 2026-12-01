@@ -12,6 +12,27 @@ globalThis.HTMLElement = class {
 globalThis.customElements={define(){}};
 const {HmiTrendCompanion}=await import('../dist/hmi-trend-companion.js');
 const {HmiTrendControl}=await import('../dist/hmi-trend-control.js');
+const {formatTableCsv}=await import('../dist/trend-csv.js');
+
+test("the companion enables CSV for data and requires a selection in selection mode", () => {
+  const companion = new HmiTrendCompanion();
+  companion.setAttribute("toolbar-buttons", '[{"controlId":7}]');
+  companion.setAttribute("columns", '[{"infoBlock":7,"header":"Reading"}]');
+  assert.match(companion.shadowRoot.innerHTML, /disabled>Export data/u);
+  companion.setAttribute("values", '[{"values":{"7":-2}}]');
+  assert.doesNotMatch(companion.shadowRoot.innerHTML, /disabled>Export data/u);
+  companion.setAttribute("export-selection", "1");
+  assert.match(companion.shadowRoot.innerHTML, /disabled>Export data/u);
+  assert.match(companion.shadowRoot.innerHTML, /data-companion-row/u);
+  companion.setAttribute("export-format-name", "unsupported");
+  assert.doesNotMatch(companion.shadowRoot.innerHTML, /data-companion-row/u);
+});
+
+test("table CSV preserves negative numbers and protects spreadsheet text", () => {
+  assert.equal(formatTableCsv(["Reading", "Label"], [["-2.50", '=SUM("A",1)'], ["1.00e+2", "line\nbreak"]]),
+    '"Reading","Label"\r\n-2.50,"\'=SUM(""A"",1)"\r\n1.00e+2,"line\nbreak"\r\n');
+  assert.equal(formatTableCsv(["Reading"], []), "");
+});
 test('companion shows only configured mode columns, escapes data and remains instance-local',()=>{
  const a=new HmiTrendCompanion(),b=new HmiTrendCompanion();
  const columns=[{mode:0,infoBlock:1,header:'Name <A>',width:100},{mode:0,infoBlock:7,name:'Value'},{mode:0,infoBlock:8,name:'Hidden',visible:false},{mode:2,infoBlock:10,name:'Minimum'}];
