@@ -157,6 +157,8 @@ public class HmiAlarmControl : HmiControlWindowBase
 
     public HmiProperty<bool>? AutoCompleteRows { get; set; }
 
+    public HmiProperty<bool>? AutoCompleteColumns { get; set; }
+
     public HmiProperty<bool>? AllowSortByColumn { get; set; }
 
     public HmiProperty<HmiAlarmRowDoubleClickAction>? RowDoubleClickAction { get; set; }

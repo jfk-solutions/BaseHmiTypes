@@ -4,7 +4,7 @@ import type { HmiAlarmDisplayData } from "../../typescript/base-hmi-types/dist/s
 export class HmiAlarmControlElement extends HTMLElement {
   private snapshot?: HmiAlarmDisplayData;
   private unloadedRow?: HTMLTableRowElement;
-  private rowResizeObserver?: ResizeObserver;
+  private layoutResizeObserver?: ResizeObserver;
   constructor() {
     super();
     this.addEventListener("pointerdown", event => {
@@ -53,15 +53,15 @@ export class HmiAlarmControlElement extends HTMLElement {
     queueMicrotask(() => {
       if (!this.isConnected) return;
       this.refresh();
-      if (this.dataset.autoCompleteRows === "true") {
-        this.rowResizeObserver ??= new ResizeObserver(() => this.refresh());
-        this.rowResizeObserver.observe(this);
+      if (this.dataset.autoCompleteRows === "true" || this.dataset.autoCompleteColumns === "true") {
+        this.layoutResizeObserver ??= new ResizeObserver(() => this.refresh());
+        this.layoutResizeObserver.observe(this);
       }
       for (const handle of this.querySelectorAll<HTMLElement>("[data-alarm-column-resize]"))
         handle.setAttribute("aria-valuenow", String(handle.closest("th")?.offsetWidth ?? 0));
     });
   }
-  disconnectedCallback(): void { this.rowResizeObserver?.disconnect(); }
+  disconnectedCallback(): void { this.layoutResizeObserver?.disconnect(); }
   /** Reapply the process image after a host updates static layout or binding properties. */
   refresh(): void {
     const table = this.querySelector<HTMLTableElement>("table.hmi-alarm-table");
@@ -70,7 +70,10 @@ export class HmiAlarmControlElement extends HTMLElement {
     const height = Number(table.dataset.viewRowHeight);
     const completeRows = this.dataset.autoCompleteRows;
     if (completeRows !== undefined) this.unloadedRow ??= body.rows[0];
-    if (!this.snapshot && !(height > 0) && completeRows === undefined) return;
+    if (!this.snapshot && !(height > 0) && completeRows === undefined) {
+      updateAlarmColumnFill(table);
+      return;
+    }
     const nodes: Node[] = (this.snapshot?.rows ?? []).map(alarm => {
       const fragment = template.content.cloneNode(true) as DocumentFragment;
       const row = fragment.querySelector<HTMLTableRowElement>("tr")!;
@@ -97,6 +100,7 @@ export class HmiAlarmControlElement extends HTMLElement {
     body.replaceChildren(...nodes);
     if (completeRows === "true")
       this.completeEmptyRows(table, body, template, height);
+    updateAlarmColumnFill(table);
     for (const button of this.querySelectorAll<HTMLButtonElement>('button[data-alarm-action="acknowledge"]'))
       button.disabled = button.dataset.enabled === "false" || this.dataset.readOnlyMode === "true" || !(this.snapshot?.rows ?? []).some(row => this.snapshot!.selectedKeys?.includes(row.key) && row.canAcknowledge);
   }
@@ -136,11 +140,45 @@ function getColumnResizeHandle(event: Event): HTMLElement | null {
   return event.target instanceof Element ? event.target.closest<HTMLElement>("[data-alarm-column-resize]") : null;
 }
 
+function updateAlarmColumnFill(table: HTMLTableElement): void {
+  const control = table.closest<HTMLElement>("hmi-alarm-control");
+  if (control?.dataset.autoCompleteColumns !== "true") return;
+  const group = table.querySelector(":scope > colgroup");
+  if (!group) return;
+  const columns = [...group.querySelectorAll<HTMLTableColElement>("col:not([data-alarm-empty-column])")];
+  const widths = columns.map(column => column.style.width.endsWith("px") ? parseFloat(column.style.width) : NaN);
+  const available = control.clientWidth;
+  const configured = widths.reduce((total, width) => total + width, 0);
+  const fill = widths.length > 0 && widths.every(width => width > 0) && configured < available;
+  table.style.width = "100%";
+  const existing = group.querySelector("col[data-alarm-empty-column]");
+  if (fill && !existing) {
+    const column = document.createElement("col");
+    column.dataset.alarmEmptyColumn = "";
+    group.append(column);
+  } else if (!fill) {
+    existing?.remove();
+  }
+  for (const row of table.rows) {
+    const last = row.cells[row.cells.length - 1];
+    if (last?.hasAttribute("data-alarm-empty-column")) {
+      if (!fill) last.remove();
+    } else if (fill && last) {
+      const cell = document.createElement(last.localName === "th" ? "th" : "td");
+      cell.dataset.alarmEmptyColumn = "";
+      cell.setAttribute("aria-hidden", "true");
+      cell.style.borderBottom = last.style.borderBottom;
+      cell.style.borderRight = last.style.borderRight;
+      row.append(cell);
+    }
+  }
+}
+
 function getColumnResize(handle: HTMLElement) {
   const header = handle.closest("th");
   const table = header?.closest("table");
-  const headers = table?.tHead?.rows[0]?.cells;
-  const columns = table?.querySelectorAll<HTMLTableColElement>(":scope > colgroup > col");
+  const headers = table?.tHead?.rows[0]?.querySelectorAll<HTMLTableCellElement>(":scope > th:not([data-alarm-empty-column])");
+  const columns = table?.querySelectorAll<HTMLTableColElement>(":scope > colgroup > col:not([data-alarm-empty-column])");
   if (!header || !table || !headers || !columns || columns.length !== headers.length) return undefined;
   const index = header.cellIndex;
   const widths = Array.from(headers, cell => cell.offsetWidth);
@@ -161,6 +199,7 @@ function getColumnResize(handle: HTMLElement) {
       for (const [columnIndex, column] of columns.entries())
         column.style.width = `${columnIndex === index ? nextWidth : widths[columnIndex]}px`;
       table.style.width = `${tableWidth + nextWidth - width}px`;
+      updateAlarmColumnFill(table);
       handle.setAttribute("aria-valuenow", String(nextWidth));
     },
   };
