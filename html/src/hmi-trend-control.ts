@@ -1,5 +1,6 @@
 const trendControlProperties = {
   runtimeData: String,
+  archiveData: String,
   controlName: String,
   typeName: String,
   chartTitle: String,
@@ -206,6 +207,8 @@ export class HmiTrendControl extends HTMLElement {
   private zoomArea?: TrendZoomArea;
   private zoomDrag?: TrendZoomDrag;
   private pausedForZoom = false;
+  private selectedTimeRange?: { from: number; to: number };
+  private timeRangeEditor?: { dialog: HTMLDialogElement; snapshot: RuntimeTrendData };
   constructor() {
     super();
     this.root.addEventListener?.('click', event => {
@@ -244,6 +247,12 @@ export class HmiTrendControl extends HTMLElement {
         this.dispatchEvent(new CustomEvent("hmi-trend-relative-axis-change", {
           bubbles: true, composed: true, detail: { enabled: this.relativeAxis },
         }));
+        return;
+      }
+      const timeRangeButton = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-trend-select-time-range]") : null;
+      if (timeRangeButton && !timeRangeButton.disabled) {
+        this.openTimeRangeEditor();
         return;
       }
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-trend-action]') : null;
@@ -348,6 +357,88 @@ export class HmiTrendControl extends HTMLElement {
 
   disconnectedCallback(): void {
     this.cancelZoomDrag();
+    this.timeRangeEditor?.dialog.remove();
+    this.timeRangeEditor = undefined;
+  }
+
+  private openTimeRangeEditor(): void {
+    const interval = this.displayedInterval;
+    const snapshot = this.pausedSnapshot ?? parseRuntimeData(this, false);
+    if (!interval || !snapshot || this.timeRangeEditor) return;
+    const from = new Date(interval.from), to = new Date(interval.to);
+    if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime())) return;
+    const dialog = this.ownerDocument.createElement("dialog");
+    dialog.className = "trend-time-range-editor";
+    dialog.setAttribute("aria-label", "Select time range");
+    dialog.innerHTML = `<form>
+      <h2>Select time range</h2>
+      <label>Start time (UTC)<input name="from" type="datetime-local" step="0.001" required autofocus></label>
+      <label>Set range by<select name="mode"><option value="end">End time</option><option value="duration">Duration</option></select></label>
+      <label>End time (UTC)<input name="to" type="datetime-local" step="0.001" required></label>
+      <label hidden>Duration (seconds)<input name="duration" type="number" step="0.001" min="0.001" required disabled></label>
+      <p role="alert" hidden></p>
+      <footer><button type="button">Cancel</button><button type="submit">Apply</button></footer>
+    </form>`;
+    const start = dialog.querySelector<HTMLInputElement>("[name=from]")!;
+    const end = dialog.querySelector<HTMLInputElement>("[name=to]")!;
+    const duration = dialog.querySelector<HTMLInputElement>("[name=duration]")!;
+    const mode = dialog.querySelector<HTMLSelectElement>("[name=mode]")!;
+    const error = dialog.querySelector("[role=alert]") as HTMLElement;
+    start.value = from.toISOString().slice(0, -1);
+    end.value = to.toISOString().slice(0, -1);
+    duration.value = String((interval.to - interval.from) / 1000);
+    mode.addEventListener("change", () => {
+      end.disabled = mode.value === "duration";
+      duration.disabled = !end.disabled;
+      end.parentElement!.hidden = end.disabled;
+      duration.parentElement!.hidden = duration.disabled;
+      error.hidden = true;
+    });
+    dialog.querySelector('button[type="button"]')!.addEventListener("click", () => this.closeTimeRangeEditor());
+    dialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      this.closeTimeRangeEditor();
+    });
+    dialog.querySelector("form")!.addEventListener("submit", event => {
+      event.preventDefault();
+      const startTime = start.valueAsNumber;
+      const endTime = mode.value === "duration" ? startTime + Math.round(duration.valueAsNumber * 1000) : end.valueAsNumber;
+      if (!Number.isFinite(startTime) || !Number.isFinite(new Date(endTime).getTime()) || endTime <= startTime) {
+        error.textContent = "Enter an end time after the start time.";
+        error.hidden = false;
+        return;
+      }
+      this.applyTimeRange(startTime, endTime);
+    });
+    this.timeRangeEditor = { dialog, snapshot };
+    this.root.append(dialog);
+    dialog.showModal();
+  }
+
+  private closeTimeRangeEditor(): void {
+    const dialog = this.timeRangeEditor?.dialog;
+    if (!dialog) return;
+    this.timeRangeEditor = undefined;
+    dialog.close();
+    dialog.remove();
+    this.renderPreservingWindowScroll();
+    this.root.querySelector<HTMLButtonElement>("[data-trend-select-time-range]:not(:disabled)")?.focus({ preventScroll: true });
+  }
+
+  private applyTimeRange(from: number, to: number): void {
+    const snapshot = this.pausedSnapshot ?? parseRuntimeData(this, false) ?? this.timeRangeEditor?.snapshot;
+    if (!snapshot) return;
+    const wasPaused = this.pausedSnapshot !== undefined;
+    this.resumeDisplayUpdate();
+    this.pausedSnapshot = snapshot;
+    this.selectedTimeRange = { from, to };
+    if (this.statistics?.enabled) this.statistics = { enabled: true };
+    this.closeTimeRangeEditor();
+    if (!wasPaused) this.notifyDisplayUpdate();
+    this.dispatchEvent(new CustomEvent("hmi-trend-time-range-change", {
+      bubbles: true, composed: true, detail: { from, to },
+    }));
+    if (this.statistics?.enabled) this.notifyStatistics();
   }
 
   private getRulerTarget(event: PointerEvent, mode = "ruler"): TrendRulerTarget | undefined {
@@ -685,6 +776,7 @@ export class HmiTrendControl extends HTMLElement {
     this.pausedForZoom = false;
     this.zoomMode = undefined;
     this.zoomArea = undefined;
+    this.selectedTimeRange = undefined;
     this.cancelZoomDrag();
     this.resetRuntimeViewport();
   }
@@ -749,8 +841,9 @@ export class HmiTrendControl extends HTMLElement {
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue)
       return;
+    if (name === "archive-data" && !this.selectedTimeRange) return;
     if (name === "runtime-data") {
-      if (this.pausedSnapshot) return;
+      if (this.pausedSnapshot || this.timeRangeEditor) return;
       this.resetRuntimeViewport();
       if (this.statistics?.enabled && this.pauseForStatistics()) {
         this.render();
@@ -779,7 +872,13 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private render(): void {
-    const sourceSnapshot = this.pausedSnapshot ?? parseRuntimeData(this);
+    if (this.timeRangeEditor) return;
+    const availableData = this.pausedSnapshot ?? parseRuntimeData(this, false);
+    const data = availableData ?? parseRuntimeData(this);
+    const range = this.selectedTimeRange;
+    const archive = range && parseRuntimeData(this, false, "archive-data");
+    const matchingArchive = range && archive && archive.from === range.from && archive.to === range.to ? archive : undefined;
+    const sourceSnapshot = range && data ? { ...(matchingArchive ?? data), ...range } : data;
     const snapshot = sourceSnapshot && (this.zoomArea || this.zoomMode)
       ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.zoomMode } : sourceSnapshot;
     const computed = getComputedStyle(this);
@@ -952,9 +1051,10 @@ export class HmiTrendControl extends HTMLElement {
     const curvesBeforeGrid = rulerLayer === 1;
     const penCurves = trendWindows.length || xyPlot ? "" : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime);
     const curves = zoomY && penCurves ? `<svg width="100" height="100" style="overflow:hidden">${penCurves}</svg>` : penCurves;
-    const zoomAvailable = runtime !== undefined && !xyPlot &&
-      (!trendWindows.length || visibleTrendWindows.length > 0 && (!separateScrollbars || visibleTrendWindows.length === 1)) &&
-      (!runtime.selectionMode || runtime.selectionMode === "zoom");
+    const sharedTimeViewport = !xyPlot &&
+      (!trendWindows.length || visibleTrendWindows.length > 0 && (!separateScrollbars || visibleTrendWindows.length === 1));
+    const zoomAvailable = runtime !== undefined && sharedTimeViewport && (!runtime.selectionMode || runtime.selectionMode === "zoom");
+    const timeRangeAvailable = sharedTimeViewport && availableData !== undefined;
     const rulerPosition = (data: RuntimeTrendData, time: number) => ` style="left:${runtimePosition(data, time, xAxisFlipped)}%"`;
     const valueBar = rulerEnabled
       ? `<div class="value-bar"${runtime ? rulerPosition(runtime, this.ruler?.time ?? runtime.ruler ?? runtime.to) : ""} aria-hidden="true"></div>`
@@ -977,7 +1077,7 @@ export class HmiTrendControl extends HTMLElement {
     const toolbarScrollLeft = previousToolbar?.scrollLeft ?? 0;
     const focused = this.root.activeElement;
     const focusedIndex = previousToolbar && focused ? Array.from(previousToolbar.children).indexOf(focused) : -1;
-    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
+    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
     this.root.innerHTML = `
       <style>
         :host {
@@ -1055,6 +1155,28 @@ export class HmiTrendControl extends HTMLElement {
           min-height: var(--hmi-trend-toolbar-button-size, ${toCss(toolbarButtonSize)}px);
         }
         .configured-toolbar-button[aria-pressed="true"] { border-style: inset; }
+
+        .trend-time-range-editor {
+          width: min(24rem, calc(100vw - 2rem));
+          border: 1px solid currentColor;
+          border-radius: 6px;
+          padding: 1rem;
+          color: CanvasText;
+          background: Canvas;
+          font: 14px/1.4 system-ui, sans-serif;
+        }
+        .trend-time-range-editor::backdrop { background: rgb(0 0 0 / 35%); }
+        .trend-time-range-editor form, .trend-time-range-editor label { display: grid; gap: .4rem; }
+        .trend-time-range-editor form { gap: .8rem; }
+        .trend-time-range-editor [hidden] { display: none; }
+        .trend-time-range-editor h2, .trend-time-range-editor p { margin: 0; }
+        .trend-time-range-editor h2 { font-size: 1.15rem; }
+        .trend-time-range-editor input, .trend-time-range-editor select, .trend-time-range-editor button {
+          min-width: 0;
+          padding: .3rem .5rem;
+          font: inherit;
+        }
+        .trend-time-range-editor footer { display: flex; justify-content: flex-end; gap: .5rem; }
 
         .pen-chip {
           flex: none;
@@ -1486,7 +1608,7 @@ function renderTrendWindows(
     const attributes: Record<string, string> = {};
     for (const name of [...HmiTrendControl.observedAttributes, "lang"]) {
       const value = parent.getAttribute(name);
-      if (value !== null && name !== "trend-windows" && name !== "reverse-trend-window-order" && name !== "connect-trend-windows" &&
+      if (value !== null && name !== "archive-data" && name !== "trend-windows" && name !== "reverse-trend-window-order" && name !== "connect-trend-windows" &&
         name !== "trend-window-divider-width" && name !== "trend-window-divider-color")
         attributes[name] = value;
     }
@@ -1537,7 +1659,7 @@ function isEnabledTrendButton(button: Record<string, unknown>): boolean {
   return button.visible !== false && button.enabled !== false && button.active !== false;
 }
 
-function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined): string {
+function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined, timeRangeAvailable: boolean): string {
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
   const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
@@ -1559,6 +1681,10 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
     if (button.togglesRelativeAxis === true) {
       const disabled = relativeAxis === undefined || button.enabled === false || button.active === false;
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-relative-axis="" aria-pressed="${relativeAxis === true}"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>Relative axis</button>`;
+    }
+    if (button.selectsTimeRange === true) {
+      const disabled = !timeRangeAvailable || !isEnabledTrendButton(button);
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-select-time-range="" aria-haspopup="dialog"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>Select time range</button>`;
     }
     const navigation = button.archiveNavigation;
     if (isArchiveNavigation(navigation)) {
@@ -2088,10 +2214,10 @@ function renderPens(
   }).join("");
 }
 
-function parseRuntimeData(source: HTMLElement, useEmptyFallback = true): RuntimeTrendData | undefined {
-  if (!source.hasAttribute('runtime-data')) return undefined;
+function parseRuntimeData(source: HTMLElement, useEmptyFallback = true, attribute = "runtime-data"): RuntimeTrendData | undefined {
+  if (!source.hasAttribute(attribute)) return undefined;
   try {
-    const value = JSON.parse(source.getAttribute('runtime-data') ?? 'null') as RuntimeTrendData;
+    const value = JSON.parse(source.getAttribute(attribute) ?? 'null') as RuntimeTrendData;
     if (value && Number.isFinite(value.from) && Number.isFinite(value.to) && value.to > value.from && Array.isArray(value.series))
       return {...value,series:value.series.filter(series => series && typeof series.number === 'number' && Array.isArray(series.points)).map(series => ({
         ...series,
