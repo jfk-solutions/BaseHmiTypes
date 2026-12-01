@@ -181,6 +181,7 @@ export class HmiTrendControl extends HTMLElement {
   private statisticsBounds?: [number, number];
   private statisticsDrag?: { pointerId: number; target: TrendRulerTarget; handle: 0 | 1; area: [number, number] };
   private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode">;
+  private pausedSnapshot?: RuntimeTrendData;
   constructor() {
     super();
     this.root.addEventListener?.('click', event => {
@@ -202,6 +203,12 @@ export class HmiTrendControl extends HTMLElement {
         this.ruler = { ...this.ruler, enabled: rulerButton.getAttribute("aria-pressed") !== "true" };
         this.updateRuler();
         this.root.querySelector<HTMLButtonElement>("[data-trend-toggle-ruler]:not(:disabled)")?.focus({ preventScroll: true });
+        return;
+      }
+      const updateButton = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-trend-toggle-update]") : null;
+      if (updateButton && !updateButton.disabled) {
+        this.toggleDisplayUpdate();
         return;
       }
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-trend-action]') : null;
@@ -391,6 +398,32 @@ export class HmiTrendControl extends HTMLElement {
     }));
   }
 
+  private toggleDisplayUpdate(): void {
+    if (this.pausedSnapshot) {
+      this.pausedSnapshot = undefined;
+      this.resetRuntimeViewport();
+      this.render();
+    } else {
+      this.pausedSnapshot = parseRuntimeData(this);
+      this.renderPreservingWindowScroll();
+    }
+    this.root.querySelector<HTMLButtonElement>("[data-trend-toggle-update]")?.focus({ preventScroll: true });
+    this.dispatchEvent(new CustomEvent("hmi-trend-display-update-change", {
+      bubbles: true, composed: true, detail: { running: this.pausedSnapshot === undefined },
+    }));
+  }
+
+  private resetRuntimeViewport(): void {
+    this.scrollFrom = undefined;
+    this.cancelStatisticsDrag();
+    if (this.rulerDrag) {
+      const { pointerId, previous } = this.rulerDrag;
+      this.ruler = previous;
+      this.rulerDrag = undefined;
+      if (this.hasPointerCapture(pointerId)) this.releasePointerCapture(pointerId);
+    }
+  }
+
   get controlName(): string {
     return this._controlName;
   }
@@ -413,14 +446,8 @@ export class HmiTrendControl extends HTMLElement {
     if (oldValue === newValue)
       return;
     if (name === "runtime-data") {
-      this.scrollFrom = undefined;
-      this.cancelStatisticsDrag();
-      if (this.rulerDrag) {
-        const { pointerId, previous } = this.rulerDrag;
-        this.ruler = previous;
-        this.rulerDrag = undefined;
-        if (this.hasPointerCapture(pointerId)) this.releasePointerCapture(pointerId);
-      }
+      if (this.pausedSnapshot) return;
+      this.resetRuntimeViewport();
     }
 
     const propertyName = fromKebabCase(name) as TrendControlPropertyName;
@@ -442,7 +469,7 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private render(): void {
-    const snapshot = parseRuntimeData(this);
+    const snapshot = this.pausedSnapshot ?? parseRuntimeData(this);
     const computed = getComputedStyle(this);
     const backgroundColor = normalizeTransparent(computed.backgroundColor, "#ffffff");
     const windowBackgroundColor = normalizeCssColor(this.getAttribute("window-background-color"), backgroundColor, true);
@@ -688,7 +715,7 @@ export class HmiTrendControl extends HTMLElement {
           font: inherit;
           min-height: var(--hmi-trend-toolbar-button-size, ${toCss(toolbarButtonSize)}px);
         }
-        .configured-toolbar-button[data-trend-toggle-ruler][aria-pressed="true"] { border-style: inset; }
+        .configured-toolbar-button[aria-pressed="true"] { border-style: inset; }
 
         .pen-chip {
           min-width: 0;
@@ -951,11 +978,11 @@ export class HmiTrendControl extends HTMLElement {
       </style>
       <div class="frame"${selectedTimeAxis ? ` data-time-axis="${escapeHtml(selectedTimeAxis.name)}"` : ""}>
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}
-        ${showToolbar ? `<div class="toolbar">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
+        ${showToolbar ? `<div class="toolbar">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
         ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name,
           separateScrollbars ? savedPens : pens, separateScrollbars ? savedValueAxes : configuredValueAxes,
-          backgroundColor, foregroundColor, scrolled ?? (this.ruler || this.statistics ? runtime : undefined), windowDivider,
+          backgroundColor, foregroundColor, scrolled ?? (this.ruler || this.statistics || this.pausedSnapshot ? runtime : undefined), windowDivider,
           separateScrollbars, this.ruler, this.statistics)}</div>` : `<div class="plot">
           ${curvesBeforeGrid && curves ? `<svg class="trend-curves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${curves}</svg>` : ""}
           ${rulerBehindGrid ? valueBar + statisticRulers : ""}
@@ -1138,7 +1165,7 @@ function parseToolbarButtons(source: HTMLElement): Record<string, unknown>[] {
   return [];
 }
 
-function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean): string {
+function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean): string {
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
   const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
@@ -1152,6 +1179,10 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
     const nativeEnabled = typeof button.enabled === "boolean" ? ` data-configured-enabled="${button.enabled}"` : "";
     const name = identity !== undefined ? ` data-button-source-type="${escapeHtml(identity)}"` : "";
     const id = typeof button.controlId === 'number' && Number.isInteger(button.controlId) ? button.controlId : undefined;
+    if (button.togglesDisplayUpdate === true) {
+      const disabled = button.enabled === false || button.active === false || (!paused && !source.hasAttribute("runtime-data"));
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-update="" aria-label="Pause updates" aria-pressed="${paused}"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${paused ? "Resume" : "Pause"}</button>`;
+    }
     if (button.togglesValueRuler === true)
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-ruler="" aria-pressed="${rulerEnabled}"${button.enabled === false || button.active === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>Ruler</button>`;
     if (button.togglesStatisticsRulers === true)

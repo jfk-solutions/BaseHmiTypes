@@ -6582,6 +6582,8 @@ public partial class HmiScreenToHtmlConverter
                 AddTrendJsonBoolean(properties, "togglesValueRuler", true);
             if (button.TogglesStatisticsRulers)
                 AddTrendJsonBoolean(properties, "togglesStatisticsRulers", true);
+            if (button.TogglesDisplayUpdate)
+                AddTrendJsonBoolean(properties, "togglesDisplayUpdate", true);
             AddTrendJsonBoolean(properties, "active", button.Active?.StaticValue);
             AddTrendJsonString(properties, "sourceType", button.SourceType);
             AddTrendJsonBoolean(properties, "visible", button.Visible?.StaticValue);
