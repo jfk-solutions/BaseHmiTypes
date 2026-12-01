@@ -8,6 +8,7 @@ export class HmiTrendToolbarButton {
   sourceType?: string;
   visible?: HmiProperty<boolean>;
   enabled?: HmiProperty<boolean>;
+  beginGroup?: HmiProperty<boolean>;
   order?: HmiProperty<number>;
   tooltip?: HmiMultilingualText;
 }

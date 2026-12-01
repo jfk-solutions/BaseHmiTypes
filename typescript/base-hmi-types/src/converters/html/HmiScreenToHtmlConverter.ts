@@ -4000,6 +4000,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
     if (alarmControl.toolbarButtons.length) {
       for (const button of alarmControl.toolbarButtons.filter(button => getStaticValue(button.visible) !== false)
         .sort((left, right) => (getStaticValue(left.order) ?? 2147483647) - (getStaticValue(right.order) ?? 2147483647))) {
+        if (resolveStaticValue(button.beginGroup, context, tryConvertFaceplateBooleanValue) === true)
+          html.push('<span class="hmi-toolbar-separator" aria-hidden="true" style="display: inline-block; height: 1.2em; border-inline-start: 1px solid currentColor; margin-inline: .35em; vertical-align: middle;"></span>');
         html.push('<button type="button" disabled');
         appendAttribute(html, "data-button-type", button.type);
         if (button.type === HmiAlarmToolbarButtonType.AcknowledgeSelected) appendAttribute(html, "data-alarm-action", "acknowledge");
@@ -6299,7 +6301,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   if (trendControl.toolbarButtons.length > 0) appendAttribute(html, "toolbar-buttons", JSON.stringify(trendControl.toolbarButtons.map(button=>({
     controlId: button.controlId,
     sourceType:button.sourceType, visible:getStaticValue(button.visible), enabled:getStaticValue(button.enabled),
-    order:getStaticValue(button.order), tooltip:button.tooltip?.getText(context.options.cultureLcid),
+    order:getStaticValue(button.order), beginGroup:getStaticValue(button.beginGroup), tooltip:button.tooltip?.getText(context.options.cultureLcid),
   }))));
   appendStaticBooleanValueAttribute(html, "show-status-bar", trendControl.showStatusBar);
   appendAttribute(html, "status-bar-text", trendControl.statusBarText?.getText(context.options.cultureLcid), true);

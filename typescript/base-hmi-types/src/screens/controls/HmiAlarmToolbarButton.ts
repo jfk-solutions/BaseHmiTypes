@@ -7,6 +7,7 @@ export class HmiAlarmToolbarButton {
   sourceType?: string;
   visible?: HmiProperty<boolean>;
   enabled?: HmiProperty<boolean>;
+  beginGroup?: HmiProperty<boolean>;
   order?: HmiProperty<number>;
   caption?: HmiMultilingualText;
   tooltip?: HmiMultilingualText;
