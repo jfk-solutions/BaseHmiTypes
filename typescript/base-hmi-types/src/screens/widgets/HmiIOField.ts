@@ -8,8 +8,6 @@ import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiConfirmationMode } from "./HmiConfirmationMode.js";
 
 export class HmiIOField extends HmiTextWidgetBase {
-  /** Keeps the input field opaque until its configured opacity reaches zero. */
-  keepFieldOpaqueUnderPartialTransparency?: boolean;
   /** Engineering unit caption, independent of displayed value and format. */
   engineeringUnitText?: HmiProperty<HmiMultilingualText>;
   hotKey?: HmiProperty<string>;

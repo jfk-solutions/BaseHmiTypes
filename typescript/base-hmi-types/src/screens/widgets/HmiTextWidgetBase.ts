@@ -4,6 +4,9 @@ import { HmiColor, HmiProperty } from "../base.js";
 import { HmiWidgetBase } from "./HmiWidgetBase.js";
 
 export abstract class HmiTextWidgetBase extends HmiWidgetBase {
+  /** Keeps the field opaque until its configured opacity reaches zero. */
+  keepFieldOpaqueUnderPartialTransparency?: boolean;
+
   processValue?: HmiProperty<string>;
   ioFieldType?: HmiProperty<string>;
   inputBehavior?: HmiInputBehavior;
