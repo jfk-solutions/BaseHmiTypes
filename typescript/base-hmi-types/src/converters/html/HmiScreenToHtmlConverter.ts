@@ -4731,9 +4731,7 @@ async function appendSymbolicInput(
     ? resolveStaticValue(context.effectiveProperties.resolve(symbolicIoField, "DisabledForegroundColor", symbolicIoField.disabledForegroundColor),
       context, tryConvertFaceplateColorValue)
     : undefined;
-  const textList = symbolicIoField.states.length === 0
-    ? await resolveSymbolicTextList(symbolicIoField, project, context, signal)
-    : undefined;
+  const textList = await resolveSymbolicTextList(symbolicIoField, project, context, signal);
   const graphicListReference = resolveTagSnapshotValue(symbolicIoField.graphicListReference, context,
     value => typeof value === "string" ? value : undefined);
   const graphicList = symbolicIoField.states.length === 0 && textList === undefined && project !== undefined
@@ -4938,9 +4936,16 @@ function getSortedTextListStates(rows: readonly HmiState[], sort: HmiTextListSor
 async function resolveSymbolicTextList(
   field: HmiSymbolicIOField, project: IHmiProject | undefined, context: HmiHtmlConvertContext, signal?: AbortSignal,
 ): Promise<HmiTextList | undefined> {
+  const convertReference = (value: unknown) => typeof value === "string" ? value : undefined;
+  const savedReference = resolveStaticValue(field.resourceList, context, convertReference);
+  const reference = tryResolveTagSnapshotValue(field.resourceList, context, convertReference);
+  if (project !== undefined && reference?.trim() && reference !== savedReference) {
+    const previewList = await resolveProjectList(reference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
+    if (previewList !== undefined) return previewList;
+  }
+  if (field.states.length !== 0) return undefined;
   if (field.textList !== undefined) return field.textList;
-  const reference = resolveStaticValue(field.resourceList, context, value => typeof value === "string" ? value : undefined);
-  return project === undefined ? undefined : resolveProjectList(reference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
+  return project === undefined ? undefined : resolveProjectList(savedReference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
 }
 
 async function resolveProjectList<T>(reference: string | undefined, project: IHmiProject, kind: HmiProjectItemKind,
