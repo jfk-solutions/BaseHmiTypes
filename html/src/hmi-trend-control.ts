@@ -1,3 +1,5 @@
+import { summarizeTrendSamples } from "./trend-statistics.js";
+
 const trendControlProperties = {
   runtimeData: String,
   archiveData: String,
@@ -411,7 +413,7 @@ export class HmiTrendControl extends HTMLElement {
       const series = new Map(input.data.series.map(trace => [trace.number, trace.points]));
       return input.pens.map(pen => ({
         number: pen.number, name: pen.name || `Trend ${pen.number}`, windowName: control.dataset.trendWindow,
-        from, to, ...summarizeTrendSamples(series.get(pen.number) ?? [], from, to),
+        from, to, ...summarizeTrendSamples(series.get(pen.number) ?? [], from, to, pen.lineType),
       }));
     });
     if (!results.length) return;
@@ -423,11 +425,13 @@ export class HmiTrendControl extends HTMLElement {
     const rows = results.map(row => `<tr><th scope="row">${escapeHtml(row.name)}</th>
       <td>${escapeHtml(row.windowName ?? "—")}</td><td>${format((row.to - row.from) / 1000)}</td>
       <td>${format(row.count)}</td><td>${format(row.minimum)}</td><td>${format(row.maximum)}</td>
-      <td>${format(row.mean)}</td><td>${format(row.standardDeviation)}</td></tr>`).join("");
+      <td>${format(row.mean)}</td><td>${format(row.standardDeviation)}</td>
+      <td>${format(row.weightedMean)}</td><td>${format(row.integral)}</td></tr>`).join("");
     dialog.innerHTML = `<h2>Trend statistics</h2><table>
       <thead><tr><th scope="col">Trend</th><th scope="col">Window</th><th scope="col">Duration (s)</th>
       <th scope="col">Count</th><th scope="col">Minimum</th><th scope="col">Maximum</th>
-      <th scope="col">Average</th><th scope="col">Standard deviation</th></tr></thead>
+      <th scope="col">Average</th><th scope="col">Standard deviation</th>
+      <th scope="col">Weighted average</th><th scope="col">Integral (value × s)</th></tr></thead>
       <tbody>${rows}</tbody></table><form method="dialog"><footer><button autofocus>Close</button></footer></form>`;
     dialog.addEventListener("close", () => {
       if (this.statisticsDialog !== dialog) return;
@@ -2492,7 +2496,7 @@ function parseRuntimeData(source: HTMLElement, useEmptyFallback = true, attribut
     if (value && Number.isFinite(value.from) && Number.isFinite(value.to) && value.to > value.from && Array.isArray(value.series))
       return {...value,series:value.series.filter(series => series && typeof series.number === 'number' && Array.isArray(series.points)).map(series => ({
         ...series,
-        points:series.points.filter(point => point && Number.isFinite(point.time) && (typeof point.value === 'number' && Number.isFinite(point.value) || point.value === null && point.quality === 'bad')),
+        points:series.points.filter(point => point && Number.isFinite(point.time) && (Number.isFinite(point.value) || point.value === null)),
       }))};
   } catch {}
   return useEmptyFallback ? {series:[],from:0,to:1} : undefined;
@@ -2510,37 +2514,6 @@ function rulerTimeAtPointer(target: TrendRulerTarget, clientX: number): number {
 function readStatisticsArea(value: number[] | undefined): [number, number] | undefined {
   if (!Array.isArray(value) || value.length !== 2 || !Number.isFinite(value[0]) || !Number.isFinite(value[1])) return undefined;
   return [Math.min(value[0]!, value[1]!), Math.max(value[0]!, value[1]!)];
-}
-
-function summarizeTrendSamples(points: RuntimeTrendData["series"][number]["points"], from: number, to: number):
-  { count: number; minimum?: number; maximum?: number; mean?: number; standardDeviation?: number } {
-  const values: number[] = [];
-  let minimum = Infinity;
-  let maximum = -Infinity;
-  for (const point of points) {
-    if (point.time < from || point.time > to || point.value === null || point.quality === "bad") continue;
-    values.push(point.value);
-    minimum = Math.min(minimum, point.value);
-    maximum = Math.max(maximum, point.value);
-  }
-  if (!values.length) return { count: 0 };
-  // Normalize before accumulating variance to keep very large finite samples representable.
-  const scale = Math.max(Math.abs(minimum), Math.abs(maximum)) || 1;
-  let mean = 0;
-  let squaredDeviations = 0;
-  for (const [index, value] of values.entries()) {
-    const normalized = value / scale;
-    const difference = normalized - mean;
-    mean += difference / (index + 1);
-    squaredDeviations += difference * (normalized - mean);
-  }
-  return {
-    count: values.length,
-    minimum,
-    maximum,
-    mean: mean * scale,
-    standardDeviation: Math.sqrt(clamp(squaredDeviations / values.length, 0, 1)) * scale,
-  };
 }
 
 function renderAlarmSymbols(
