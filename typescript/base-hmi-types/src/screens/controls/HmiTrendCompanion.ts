@@ -31,6 +31,11 @@ export class HmiTrendCompanion extends HmiCompanionBase {
   showToolbar?: HmiProperty<boolean>;
   showToolbarTooltips?: HmiProperty<boolean>;
   toolbarAlignment?: HmiProperty<HmiVerticalAlignment>;
+  exportFileName?: string;
+  exportFormatName?: string;
+  exportSelection?: HmiProperty<number>;
+  exportShowDialog?: HmiProperty<boolean>;
+  exportFileNameChangeable?: HmiProperty<boolean>;
   readonly toolbarButtons: HmiTrendToolbarButton[] = [];
   readonly columns: HmiTrendCompanionColumn[] = [];
   constructor() {

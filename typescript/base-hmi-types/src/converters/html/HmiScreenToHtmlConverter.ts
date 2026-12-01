@@ -6333,12 +6333,18 @@ function formatTrendToolbarButtons(buttons: readonly HmiTrendControlBase["toolba
 function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, context: HmiHtmlConvertContext): void {
   html.push("<hmi-trend-companion");
   appendCommonAttributes(html, companion, context);
+  appendAttribute(html, "control-name", companion.name);
   appendAttribute(html, "source-control-id", companion.sourceControlId);
   appendAttribute(html, "source-control-name", getStaticValue(companion.sourceControlName));
   appendAttribute(html, "mode", String(getStaticValue(companion.mode) ?? 0));
   appendStaticBooleanValueAttribute(html, "show-toolbar", companion.showToolbar);
   appendStaticBooleanValueAttribute(html, "show-toolbar-tooltips", companion.showToolbarTooltips);
   appendStaticAttribute(html, "toolbar-alignment", companion.toolbarAlignment);
+  appendAttribute(html, "export-file-name", companion.exportFileName);
+  appendAttribute(html, "export-format-name", companion.exportFormatName);
+  appendStaticAttribute(html, "export-selection", companion.exportSelection);
+  appendStaticBooleanValueAttribute(html, "export-show-dialog", companion.exportShowDialog);
+  appendStaticBooleanValueAttribute(html, "export-file-name-changeable", companion.exportFileNameChangeable);
   appendAttribute(html, "toolbar-buttons", formatTrendToolbarButtons(companion.toolbarButtons, context));
   appendAttribute(html, "columns", JSON.stringify(companion.columns.map(column => ({
     mode: column.mode, infoBlock: column.infoBlock, name: column.name,
