@@ -4684,7 +4684,7 @@ public partial class HmiScreenToHtmlConverter
         }
         else if (selectionGroup.Items.Count == 0)
         {
-            foreach (var state in selectionGroup.States)
+            foreach (var state in GetInlineSelectionRows(selectionGroup, context, maxCount: 64))
                 AppendSelectionGroupCaption(html, state.Text, context);
         }
         else
@@ -4765,7 +4765,7 @@ public partial class HmiScreenToHtmlConverter
         }
         else
         {
-            rows = GetInlineSelectionRows(selectionGroup, context);
+            rows = GetInlineSelectionRows(selectionGroup, context, maxCount: 32000);
             if (selectedFields is null && selectionGroup.SelectedRowNumber is { } rowNumber)
             {
                 var row = ResolveFiniteTagSnapshotNumber(rowNumber, context);
@@ -4805,12 +4805,12 @@ public partial class HmiScreenToHtmlConverter
         html.Append("</select>");
     }
 
-    private static IList<HmiState> GetInlineSelectionRows(HmiSelectionGroupBase selectionGroup, HmiHtmlConvertContext context)
+    private static IList<HmiState> GetInlineSelectionRows(HmiSelectionGroupBase selectionGroup, HmiHtmlConvertContext context, int maxCount)
     {
         var states = selectionGroup.States;
         if (!TryGetDirectTagSnapshot(selectionGroup.ConfiguredStateCount, context, out var snapshot) ||
             snapshot is bool || !TryConvertPreviewValue<double>(snapshot, out var count) ||
-            count is not (>= 1 and <= 32000) || count != Math.Truncate(count) || count == states.Count)
+            !(count >= 1 && count <= maxCount) || count != Math.Truncate(count) || count == states.Count)
             return states;
 
         return Enumerable.Range(0, (int)count)
