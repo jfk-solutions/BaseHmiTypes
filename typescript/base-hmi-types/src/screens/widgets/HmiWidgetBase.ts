@@ -4,6 +4,9 @@ import { HmiGradientDirection } from "../base/HmiGradientDirection.js";
 import { HmiSimpleScreenItemBase } from "../base/HmiSimpleScreenItemBase.js";
 
 export abstract class HmiWidgetBase extends HmiSimpleScreenItemBase {
+  /** Keeps the field opaque until its configured opacity reaches zero. */
+  keepFieldOpaqueUnderPartialTransparency?: boolean;
+
   font?: HmiFont;
   horizontalAlignment?: HmiProperty<HmiHorizontalAlignment>;
   verticalAlignment?: HmiProperty<HmiVerticalAlignment>;

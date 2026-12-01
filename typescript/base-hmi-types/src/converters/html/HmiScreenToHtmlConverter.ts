@@ -7074,7 +7074,7 @@ function appendPosition(html: string[], item: HmiScreenItemBase, context: HmiHtm
 function appendOpacity(html: string[], item: HmiScreenItemBase, context: HmiHtmlConvertContext): void {
   const configuredOpacity = resolveItemOpacity(item, context);
   const keepOpaque = item instanceof HmiText && item.keepTextOpaqueUnderPartialTransparency ||
-    item instanceof HmiTextWidgetBase && item.keepFieldOpaqueUnderPartialTransparency;
+    item instanceof HmiWidgetBase && item.keepFieldOpaqueUnderPartialTransparency;
   const opacity = keepOpaque && configuredOpacity !== undefined && configuredOpacity > 0 && configuredOpacity < 1
     ? undefined : configuredOpacity;
   const engineeringOpacity = context.options.includeInvisibleItems &&
