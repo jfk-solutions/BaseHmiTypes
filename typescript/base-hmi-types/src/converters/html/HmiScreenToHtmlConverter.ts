@@ -5018,6 +5018,10 @@ function toSelectionMask(value: number | undefined): number | undefined {
     ? value >>> 0 : undefined;
 }
 
+function resolveSelectionMaskSnapshot(property: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number | undefined {
+  return tryResolveTagSnapshotValue(property, context, value => toSelectionMask(tryConvertFaceplateDoubleValue(value)));
+}
+
 function resolveTagSnapshotValue<T>(
   property: HmiProperty<T> | undefined, context: HmiHtmlConvertContext, convert: (value: unknown) => T | undefined,
 ): T | undefined {
@@ -5152,8 +5156,10 @@ async function appendSelectionGroup(
   appendStaticAttribute(html, "selected-index", selectionGroup.selectedIndex);
   if ((selectionGroup instanceof HmiCheckBoxGroup || selectionGroup instanceof HmiRadioButtonGroup) && selectionGroup.indicatorOnRight !== undefined)
     appendAttribute(html, "indicator-on-right", getStaticValue(selectionGroup.indicatorOnRight) ? "true" : "false");
-  if (selectionGroup instanceof HmiCheckBoxGroup || selectionGroup instanceof HmiRadioButtonGroup)
-    appendStaticAttribute(html, "selected-fields", selectionGroup.selectedFields);
+  if (selectionGroup instanceof HmiCheckBoxGroup || selectionGroup instanceof HmiRadioButtonGroup) {
+    const mask = resolveSelectionMaskSnapshot(selectionGroup.selectedFields, context) ?? getStaticValue(selectionGroup.selectedFields);
+    appendAttribute(html, "selected-fields", mask?.toString());
+  }
   if ((selectionGroup instanceof HmiCheckBoxGroup || selectionGroup instanceof HmiRadioButtonGroup) && selectionGroup.drawStrokeInsideFrame !== undefined)
     appendAttribute(html, "draw-stroke-inside-frame", getStaticValue(selectionGroup.drawStrokeInsideFrame) ? "true" : "false");
   appendStaticAttribute(html, "selection-item-height", selectionGroup.selectionItemHeight);
@@ -5182,7 +5188,7 @@ function appendSelectionList(
   context: HmiHtmlConvertContext,
 ): void {
   const selectedFields = selectionGroup instanceof HmiListBox
-    ? tryResolveTagSnapshotValue(selectionGroup.selectedFields, context, value => toSelectionMask(tryConvertFaceplateDoubleValue(value)))
+    ? resolveSelectionMaskSnapshot(selectionGroup.selectedFields, context)
       ?? getStaticValue(selectionGroup.selectedFields)
     : undefined;
   const selectedValue = selectionGroup.indicator !== undefined
