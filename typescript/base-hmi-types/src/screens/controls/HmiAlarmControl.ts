@@ -1,4 +1,4 @@
-import { HmiColor, HmiFont, HmiHorizontalAlignment, HmiLineStyle, HmiProperty, HmiTrendTimeBase } from "../base.js";
+import { HmiColor, HmiFont, HmiHorizontalAlignment, HmiLineStyle, HmiProperty, HmiTrendTimeBase, HmiVerticalAlignment } from "../base.js";
 import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiControlWindowBase } from "../base/HmiControlWindowBase.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
@@ -69,6 +69,7 @@ export class HmiAlarmControl extends HmiControlWindowBase {
   showHelpButton?: HmiProperty<boolean>;
   showToolbar?: HmiProperty<boolean>;
   showToolbarTooltips?: HmiProperty<boolean>;
+  toolbarAlignment?: HmiProperty<HmiVerticalAlignment>;
   useToolbarBackgroundColor?: HmiProperty<boolean>;
   showDetailsButton?: HmiProperty<boolean>;
   showEnableDisableButtons?: HmiProperty<boolean>;

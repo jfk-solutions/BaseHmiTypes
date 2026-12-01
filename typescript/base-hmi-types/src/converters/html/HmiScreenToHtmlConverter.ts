@@ -3755,6 +3755,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   appendAttribute(html, "data-header-border-color", resolvePropertyPreview(alarmControl.headerBorderColor));
   appendAttribute(html, "data-show-toolbar", resolvePropertyPreview(alarmControl.showToolbar));
   appendAttribute(html, "data-show-toolbar-tooltips", resolvePropertyPreview(alarmControl.showToolbarTooltips));
+  appendAttribute(html, "data-toolbar-alignment", resolvePropertyPreview(alarmControl.toolbarAlignment));
   appendAttribute(html, "data-toolbar-background-color", resolvePropertyPreview(alarmControl.toolbarBackgroundColor));
   appendAttribute(html, "data-use-toolbar-background-color", resolvePropertyPreview(alarmControl.useToolbarBackgroundColor));
   appendAttribute(html, "data-toolbar-foreground-color", resolvePropertyPreview(alarmControl.toolbarForegroundColor));
@@ -3852,6 +3853,10 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
       html.push("<button type=\"button\" aria-label=\"Close\" disabled style=\"flex: 0 0 auto;\">×</button>");
     html.push("</div>");
   }
+
+  const toolbarAtTop = getStaticValue(alarmControl.toolbarAlignment) === HmiVerticalAlignment.Top;
+  if (toolbarAtTop)
+    appendAlarmToolbar(html, alarmControl, context, true);
 
   html.push("<table class=\"hmi-alarm-table");
   const coloringMode = getStaticValue(selectedSet?.coloringMode);
@@ -3987,11 +3992,43 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   html.push('</tr></template>');
 
 
+  if (!toolbarAtTop)
+    appendAlarmToolbar(html, alarmControl, context, false);
+  if (getStaticValue(alarmControl.showStatusBar) === true) {
+    const statusStyle = ["flex: 0 0 auto; border-top: 1px solid currentColor; padding: 2px 4px;"];
+    if (alarmControl.useStatusBarBackgroundColor === undefined || getStaticValue(alarmControl.useStatusBarBackgroundColor) === true)
+      appendColorStyle(statusStyle, "background-color", alarmControl.statusBarBackgroundColor);
+    appendColorStyle(statusStyle, "color", alarmControl.statusBarForegroundColor);
+    if (alarmControl.statusBarFont !== undefined)
+      appendFont(statusStyle, alarmControl.statusBarFont.getForCulture(context.options.cultureLcid));
+    html.push("<div class=\"hmi-alarm-status-bar\" role=\"status\" style=\"", ...statusStyle, "\">");
+    if (!alarmControl.statusBarPanels.length)
+      html.push(escapeHtml(alarmControl.statusBarText?.getText(context.options.cultureLcid) ?? "Status"));
+    for (const panel of alarmControl.statusBarPanels.filter(panel => getStaticValue(panel.visible) !== false)
+      .sort((left, right) => (getStaticValue(left.order) ?? 2147483647) - (getStaticValue(right.order) ?? 2147483647))) {
+      html.push('<span class="hmi-alarm-status-panel" style="display:inline-block;');
+      const width = getStaticValue(panel.width);
+      if (getStaticValue(panel.autoSize) !== true && width !== undefined && Number.isFinite(width) && width >= 0)
+        html.push(`width: ${toCss(width)}px;`);
+      html.push('"');
+      appendAttribute(html, "data-panel-type", panel.sourceType ?? panel.type);
+      if (alarmControl.showStatusBarTooltips === undefined || getStaticValue(alarmControl.showStatusBarTooltips) === true)
+        appendAttribute(html, "title", panel.tooltip?.getDisplayText(context.options.cultureLcid));
+      html.push(">", escapeHtml(panel.text?.getDisplayText(context.options.cultureLcid) ?? panel.sourceType ?? panel.type), "</span>");
+    }
+    html.push("</div>");
+  }
+  html.push("</hmi-alarm-control>");
+}
+
+function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, context: HmiHtmlConvertContext, atTop: boolean): void {
   const showAcknowledgeButton = getStaticValue(alarmControl.showAcknowledgeButton) === true;
   const showHelpButton = getStaticValue(alarmControl.showHelpButton) === true;
   const showToolbar = getStaticValue(alarmControl.showToolbar) === true;
   if (showToolbar || showAcknowledgeButton || showHelpButton) {
-    const toolbarStyle = ["flex: 0 0 auto; border-top: 1px solid currentColor; padding: 2px 4px;"];
+    const toolbarStyle = ["flex: 0 0 auto; ",
+      atTop ? "border-bottom: 1px solid currentColor; " : "border-top: 1px solid currentColor; ",
+      "padding: 2px 4px;"];
     if (alarmControl.useToolbarBackgroundColor === undefined || getStaticValue(alarmControl.useToolbarBackgroundColor) === true)
       appendColorStyle(toolbarStyle, "background-color", alarmControl.toolbarBackgroundColor);
     appendToolbarFontStyle(toolbarStyle, alarmControl.toolbarFont?.getForCulture(context.options.cultureLcid));
@@ -4022,31 +4059,6 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
     }
     html.push("</div>");
   }
-  if (getStaticValue(alarmControl.showStatusBar) === true) {
-    const statusStyle = ["flex: 0 0 auto; border-top: 1px solid currentColor; padding: 2px 4px;"];
-    if (alarmControl.useStatusBarBackgroundColor === undefined || getStaticValue(alarmControl.useStatusBarBackgroundColor) === true)
-      appendColorStyle(statusStyle, "background-color", alarmControl.statusBarBackgroundColor);
-    appendColorStyle(statusStyle, "color", alarmControl.statusBarForegroundColor);
-    if (alarmControl.statusBarFont !== undefined)
-      appendFont(statusStyle, alarmControl.statusBarFont.getForCulture(context.options.cultureLcid));
-    html.push("<div class=\"hmi-alarm-status-bar\" role=\"status\" style=\"", ...statusStyle, "\">");
-    if (!alarmControl.statusBarPanels.length)
-      html.push(escapeHtml(alarmControl.statusBarText?.getText(context.options.cultureLcid) ?? "Status"));
-    for (const panel of alarmControl.statusBarPanels.filter(panel => getStaticValue(panel.visible) !== false)
-      .sort((left, right) => (getStaticValue(left.order) ?? 2147483647) - (getStaticValue(right.order) ?? 2147483647))) {
-      html.push('<span class="hmi-alarm-status-panel" style="display:inline-block;');
-      const width = getStaticValue(panel.width);
-      if (getStaticValue(panel.autoSize) !== true && width !== undefined && Number.isFinite(width) && width >= 0)
-        html.push(`width: ${toCss(width)}px;`);
-      html.push('"');
-      appendAttribute(html, "data-panel-type", panel.sourceType ?? panel.type);
-      if (alarmControl.showStatusBarTooltips === undefined || getStaticValue(alarmControl.showStatusBarTooltips) === true)
-        appendAttribute(html, "title", panel.tooltip?.getDisplayText(context.options.cultureLcid));
-      html.push(">", escapeHtml(panel.text?.getDisplayText(context.options.cultureLcid) ?? panel.sourceType ?? panel.type), "</span>");
-    }
-    html.push("</div>");
-  }
-  html.push("</hmi-alarm-control>");
 }
 
 function appendRadarChartControl(html: string[], radarChartControl: HmiRadarChartControl, context: HmiHtmlConvertContext): void {
