@@ -16,6 +16,8 @@ export class HmiTrendWindow {
   minorGridVisible?: HmiProperty<boolean>;
   minorGridColor?: HmiProperty<HmiColor>;
   gridInTrendColor?: HmiProperty<boolean>;
+  /** Ruler paint layer: 0 before the grid and curves, 1 between curves and grid, 2 after both. */
+  rulerLayer?: HmiProperty<number>;
   useGraphicValueBar?: HmiProperty<boolean>;
   valueBarColor?: HmiProperty<HmiColor>;
   valueBarWidth?: HmiProperty<number>;

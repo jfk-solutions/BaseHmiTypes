@@ -6778,7 +6778,7 @@ function formatTrendWindows(windows: readonly HmiTrendWindow[]): string | undefi
       const value = getStaticValue(window[key]);
       if (value !== undefined) result[key] = value;
     }
-    for (const key of ["spacePortion", "sizeFactor", "valueBarWidth", "statisticRulerWidth"] as const) {
+    for (const key of ["spacePortion", "sizeFactor", "valueBarWidth", "statisticRulerWidth", "rulerLayer"] as const) {
       const value = getStaticValue(window[key]);
       if (value !== undefined) result[key] = value;
     }
