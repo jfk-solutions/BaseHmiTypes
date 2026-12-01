@@ -40,6 +40,10 @@ export abstract class HmiScreenItemBase extends HmiScreenModelBase {
   rotationAngle?: HmiProperty<number>;
   rotationCenterX?: HmiProperty<number>;
   rotationCenterY?: HmiProperty<number>;
+  /** Horizontal pivot binding measured from the left edge in percent. */
+  rotationCenterXPercent?: HmiProperty<number>;
+  /** Vertical pivot binding measured from the top edge in percent. */
+  rotationCenterYPercent?: HmiProperty<number>;
   horizontalPositionAnimation?: HmiRangeAnimation;
   verticalPositionAnimation?: HmiRangeAnimation;
   widthAnimation?: HmiRangeAnimation;

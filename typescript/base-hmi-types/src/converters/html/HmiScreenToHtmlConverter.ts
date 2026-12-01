@@ -884,7 +884,7 @@ export class HmiScreenToHtmlConverter {
     appendScreenWindowScrollInitializer(html, screenWindow, context);
 
     function appendNumber(attribute: string, property: HmiProperty<number> | undefined): void {
-      if (property !== undefined) appendAttribute(html, attribute, toCss(resolveScreenWindowNumber(property, context)));
+      if (property !== undefined) appendAttribute(html, attribute, toCss(resolveFiniteTagSnapshotNumber(property, context)));
     }
   }
 }
@@ -982,21 +982,21 @@ function createScreenWindowTransformStyle(screenWindow: HmiScreenWindow, resolve
   const scaleY = fitScreen && screenHeight > 0
     ? getStaticValueOrDefault(screenWindow.height, 0) / screenHeight
     : zoom;
-  const offsetX = clampScreenWindowOffset(resolveScreenWindowNumber(screenWindow.offsetLeft, context), resolvedWidth);
-  const offsetY = clampScreenWindowOffset(resolveScreenWindowNumber(screenWindow.offsetTop, context), resolvedHeight);
+  const offsetX = clampScreenWindowOffset(resolveFiniteTagSnapshotNumber(screenWindow.offsetLeft, context), resolvedWidth);
+  const offsetY = clampScreenWindowOffset(resolveFiniteTagSnapshotNumber(screenWindow.offsetTop, context), resolvedHeight);
   return `position: absolute; left: ${toCss(-offsetX * scaleX)}px; top: ${toCss(-offsetY * scaleY)}px; transform-origin: top left; transform: scale(${toCss(scaleX)}, ${toCss(scaleY)});`;
 }
 
 function getScreenWindowZoom(screenWindow: HmiScreenWindow, context: HmiHtmlConvertContext): number {
-  const zoomPercent = resolveScreenWindowNumber(screenWindow.zoomPercent, context);
+  const zoomPercent = resolveFiniteTagSnapshotNumber(screenWindow.zoomPercent, context);
   return zoomPercent > 0 ? zoomPercent / 100 : 1;
 }
 
 function getScreenWindowContentExtent(screenExtent: number, offset: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number {
-  return Math.max(0, screenExtent - clampScreenWindowOffset(resolveScreenWindowNumber(offset, context), screenExtent));
+  return Math.max(0, screenExtent - clampScreenWindowOffset(resolveFiniteTagSnapshotNumber(offset, context), screenExtent));
 }
 
-function resolveScreenWindowNumber(property: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number {
+function resolveFiniteTagSnapshotNumber(property: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number {
   const value = resolveTagSnapshotValue(property, context, tryConvertFaceplateDoubleValue) ?? 0;
   return Number.isFinite(value) ? value : resolveStaticValue(property, context, tryConvertFaceplateDoubleValue) ?? 0;
 }
@@ -1011,8 +1011,8 @@ function appendScreenWindowScrollInitializer(html: string[], screenWindow: HmiSc
       || getStaticValueOrDefault(screenWindow.fitWindowToScreen, false)) {
     return;
   }
-  const scrollLeft = Math.max(0, resolveScreenWindowNumber(screenWindow.scrollPositionLeft, context));
-  const scrollTop = Math.max(0, resolveScreenWindowNumber(screenWindow.scrollPositionTop, context));
+  const scrollLeft = Math.max(0, resolveFiniteTagSnapshotNumber(screenWindow.scrollPositionLeft, context));
+  const scrollTop = Math.max(0, resolveFiniteTagSnapshotNumber(screenWindow.scrollPositionTop, context));
   if (scrollLeft === 0 && scrollTop === 0) return;
   html.push(`<script>(e=>{e.scrollLeft=${toCss(scrollLeft)};e.scrollTop=${toCss(scrollTop)};})(document.currentScript.previousElementSibling)</script>`);
 }
@@ -5016,16 +5016,21 @@ function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateT
 function resolveTagSnapshotValue<T>(
   property: HmiProperty<T> | undefined, context: HmiHtmlConvertContext, convert: (value: unknown) => T | undefined,
 ): T | undefined {
+  return tryResolveTagSnapshotValue(property, context, convert) ?? resolveStaticValue(property, context, convert);
+}
+
+function tryResolveTagSnapshotValue<T>(
+  property: HmiProperty<T> | undefined, context: HmiHtmlConvertContext, convert: (value: unknown) => T | undefined,
+): T | undefined {
   if (property?.kind === HmiPropertyKind.Tag) {
     const tag = property as HmiTagProperty<T>;
     const settings = tag.bindingSettings;
     const tagName = settings?.tagName ?? tag.tagName;
     if (tagName !== undefined && settings?.useIndirectAddressing !== true && settings?.resourceList == null && settings?.valueConverter == null) {
-      const value = convert(context.options.tagValues?.get(context.scopeTagName(tagName)));
-      if (value !== undefined) return value;
+      return convert(context.options.tagValues?.get(context.scopeTagName(tagName)));
     }
   }
-  return resolveStaticValue(property, context, convert);
+  return undefined;
 }
 
 function matchesStateValue(state: HmiState, value: number): boolean {
@@ -5334,7 +5339,7 @@ function appendRectangle(html: string[], rectangle: HmiRectangle, context: HmiHt
   ) {
     html.push("border: 1px solid #000000;");
   }
-  appendItemTransform(html, rectangle);
+  appendItemTransform(html, rectangle, context);
   html.push("\"></div>");
 }
 
@@ -6982,29 +6987,33 @@ function appendCommonAttributes(
   }
   if (focusColor !== undefined) html.push(`--hmi-focus-color: ${colorToCss(focusColor)};`);
   if (hasFocusWidth) html.push(`--hmi-focus-width: ${toCss(focusWidth)}px;`);
-  appendItemTransform(html, item);
+  appendItemTransform(html, item, context);
   html.push("\"");
 }
 
-function appendItemTransform(html: string[], item: HmiScreenItemBase): void {
-  const rotationAngle = getStaticValue(item.rotationAngle);
-  if (rotationAngle === undefined) return;
+function appendItemTransform(html: string[], item: HmiScreenItemBase, context: HmiHtmlConvertContext): void {
+  if (item.rotationAngle === undefined) return;
 
+  const rotationAngle = resolveFiniteTagSnapshotNumber(item.rotationAngle, context);
   html.push(`transform: rotate(${toCss(rotationAngle)}deg);`);
   const rotationCenterX = getStaticValue(item.rotationCenterX);
   const rotationCenterY = getStaticValue(item.rotationCenterY);
-  if (rotationCenterX !== undefined || rotationCenterY !== undefined) {
+  if (rotationCenterX !== undefined || rotationCenterY !== undefined ||
+      item.rotationCenterXPercent !== undefined || item.rotationCenterYPercent !== undefined) {
     const placement = getStaticValue(item.rotationCenterPlacement);
-    const x = getTransformOriginCoordinate(rotationCenterX, getStaticValueOrDefault(item.x, 0), placement);
-    const y = getTransformOriginCoordinate(rotationCenterY, getStaticValueOrDefault(item.y, 0), placement);
+    const x = getTransformOriginCoordinate(rotationCenterX, item.rotationCenterXPercent, getStaticValueOrDefault(item.x, 0), placement, context);
+    const y = getTransformOriginCoordinate(rotationCenterY, item.rotationCenterYPercent, getStaticValueOrDefault(item.y, 0), placement, context);
     html.push(`transform-origin: ${x} ${y};`);
   } else {
     html.push("transform-origin: center;");
   }
 }
 
-function getTransformOriginCoordinate(value: number | undefined, position: number, placement: string | undefined): string {
-  if (value === undefined) return "50%";
+function getTransformOriginCoordinate(value: number | undefined, percentage: HmiProperty<number> | undefined,
+  position: number, placement: string | undefined, context: HmiHtmlConvertContext): string {
+  const percent = tryResolveTagSnapshotValue(percentage, context, tryConvertFaceplateDoubleValue);
+  if (percent !== undefined && Number.isFinite(percent)) return `${toCss(percent)}%`;
+  if (value === undefined) return percentage === undefined ? "50%" : `${toCss(getStaticValueOrDefault(percentage, 0))}%`;
   switch (placement) {
     case "AbsoluteFromCenter": return `calc(50% + ${toCss(value)}px)`;
     case "NormedFromCenter": return `${toCss((1 + value) * 50)}%`;
