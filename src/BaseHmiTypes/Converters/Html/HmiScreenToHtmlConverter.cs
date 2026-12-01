@@ -3422,7 +3422,8 @@ public partial class HmiScreenToHtmlConverter
         var allowColumnResize = ResolveStaticValue(selectedSet?.AllowColumnResize ?? alarmControl.AllowColumnResize, context) &&
             ResolveStaticValue(alarmControl.Enabled, context);
         var showSortIcon = ResolveStaticValue(alarmControl.ShowSortIcon, context);
-        var showSortIndex = ResolveStaticValue(alarmControl.ShowSortIndex, context);
+        var autoScroll = ResolveStaticValue(alarmControl.AutoScroll, context);
+        var showSortIndex = ResolveStaticValue(alarmControl.ShowSortIndex, context) && !autoScroll;
         var showRowLabels = ResolveStaticValue(alarmControl.ShowRowLabels, context) && (visibleColumns.Length > 0 || columns.Count == 0);
 
         html.Append("<hmi-alarm-control");
@@ -3450,6 +3451,8 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "data-list-mode", listMode.ToString());
         AppendAttribute(html, "data-show-sort-icon", ResolvePropertyPreview(alarmControl.ShowSortIcon, context));
         AppendAttribute(html, "data-show-sort-index", ResolvePropertyPreview(alarmControl.ShowSortIndex, context));
+        if (alarmControl.AutoScroll is not null)
+            AppendAttribute(html, "data-auto-scroll", autoScroll ? "true" : "false");
         AppendAttribute(html, "data-auto-complete-rows", ResolvePropertyPreview(alarmControl.AutoCompleteRows, context));
         AppendAttribute(html, "data-auto-complete-columns", ResolvePropertyPreview(alarmControl.AutoCompleteColumns, context));
         AppendAttribute(html, "data-show-row-labels", ResolvePropertyPreview(alarmControl.ShowRowLabels, context));
@@ -6013,7 +6016,7 @@ public partial class HmiScreenToHtmlConverter
         html.Append("\"><span style=\"flex: 1 1 auto; min-width: 0; overflow: hidden;\">");
         AppendGridHeaderText(html, heading, column.HeaderTextTrimming);
         html.Append("</span><span class=\"hmi-alarm-sort-indicator\" role=\"img\" style=\"flex: none; white-space: nowrap;\"");
-        AppendAttribute(html, "aria-label", $"Configured sort: {direction}, priority {priority}");
+        AppendAttribute(html, "aria-label", showIndex ? $"Configured sort: {direction}, priority {priority}" : $"Configured sort: {direction}");
         html.Append('>');
         if (showIcon) html.Append(mode == 1 ? '▲' : '▼');
         if (showIndex) html.Append(priority);

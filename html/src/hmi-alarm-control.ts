@@ -3,6 +3,7 @@ import type { HmiAlarmDisplayData } from "../../typescript/base-hmi-types/dist/s
 /** Presentation only: the host owns filtering, acquisition, alarm state and acknowledgement. */
 export class HmiAlarmControlElement extends HTMLElement {
   private snapshot?: HmiAlarmDisplayData;
+  private followedAlarmKey?: string;
   private unloadedRow?: HTMLTableRowElement;
   private layoutResizeObserver?: ResizeObserver;
   constructor() {
@@ -37,6 +38,7 @@ export class HmiAlarmControlElement extends HTMLElement {
         this.dispatchEvent(new CustomEvent("hmi-alarm-action", {bubbles:true,composed:true,detail:{action:action.dataset.alarmAction,keys:[...(this.snapshot?.selectedKeys ?? [])]}}));
         return;
       }
+      if (this.dataset.autoScroll === "true") return;
       const row = event.target.closest<HTMLElement>("[data-alarm-key]");
       if (row?.dataset.alarmKey && this.snapshot) {
         this.snapshot.selectedKeys = [row.dataset.alarmKey]; this.refresh();
@@ -46,7 +48,34 @@ export class HmiAlarmControlElement extends HTMLElement {
   }
   get alarmData(): HmiAlarmDisplayData | undefined { return this.snapshot && structuredClone(this.snapshot); }
   set alarmData(data: HmiAlarmDisplayData | undefined) {
-    this.snapshot = data && structuredClone(data); this.refresh();
+    const previous = this.snapshot;
+    this.snapshot = data && structuredClone(data);
+    const follow = this.dataset.autoScroll === "true" && previous && this.snapshot
+      ? findNewActiveAlarm(previous, this.snapshot)
+      : undefined;
+    if (this.dataset.autoScroll === "true" && this.snapshot) {
+      this.followedAlarmKey = follow ?? this.followedAlarmKey;
+      const key = this.followedAlarmKey;
+      if (key !== undefined && this.snapshot.rows.some(row => row.key === key)) this.snapshot.selectedKeys = [key];
+      else this.followedAlarmKey = undefined;
+    } else {
+      this.followedAlarmKey = undefined;
+    }
+    this.refresh();
+    if (follow !== undefined) this.revealAlarm(follow);
+  }
+
+  private revealAlarm(key: string): void {
+    const row = Array.from(this.querySelectorAll<HTMLTableRowElement>("tbody tr[data-alarm-key]"))
+      .find(row => row.dataset.alarmKey === key);
+    const view = this.getBoundingClientRect();
+    if (!row || view.height <= 0) return;
+    const scale = this.offsetHeight / view.height;
+    const rowBounds = row.getBoundingClientRect();
+    const top = (rowBounds.top - view.top) * scale - this.clientTop;
+    const bottom = (rowBounds.bottom - view.top) * scale - this.clientTop;
+    if (top < 0) this.scrollTop += top;
+    else if (bottom > this.clientHeight) this.scrollTop += bottom - this.clientHeight;
   }
   setAlarmData(data: HmiAlarmDisplayData): void { this.alarmData = data; }
   connectedCallback(): void {
@@ -127,6 +156,15 @@ export class HmiAlarmControlElement extends HTMLElement {
     for (let index = 1; index < count; index++) otherRows.append(blank.cloneNode(true));
     body.append(otherRows);
   }
+}
+
+function findNewActiveAlarm(previous: HmiAlarmDisplayData, current: HmiAlarmDisplayData): string | undefined {
+  const active = new Set(previous.rows.filter(row => row.active).map(row => row.key));
+  for (let index = current.rows.length - 1; index >= 0; index--) {
+    const row = current.rows[index];
+    if (row.active && !active.has(row.key)) return row.key;
+  }
+  return undefined;
 }
 
 function emptyAlarmRow(template: HTMLTemplateElement, height: number): HTMLTableRowElement {
