@@ -7072,7 +7072,11 @@ function appendPosition(html: string[], item: HmiScreenItemBase, context: HmiHtm
 }
 
 function appendOpacity(html: string[], item: HmiScreenItemBase, context: HmiHtmlConvertContext): void {
-  const opacity = getStaticValue(context.effectiveProperties.resolve(item, "Opacity", item.opacity));
+  let opacity = getStaticValue(context.effectiveProperties.resolve(item, "Opacity", item.opacity));
+  if (item.transparencyPercent !== undefined) {
+    const percent = resolveFiniteTagSnapshotNumber(item.transparencyPercent, context);
+    if (Number.isFinite(percent)) opacity = 1 - Math.min(Math.max(percent, 0), 100) / 100;
+  }
   const engineeringOpacity = context.options.includeInvisibleItems &&
     resolveStaticValue(item.visible, context, tryConvertFaceplateBooleanValue) === false ? 0.5 : 1;
   if (opacity !== undefined || engineeringOpacity !== 1) {

@@ -36,6 +36,8 @@ export abstract class HmiScreenItemBase extends HmiScreenModelBase {
   /** Source polarity for an optional enabled-state expression. */
   enabledWhenExpressionIsTrue?: boolean;
   opacity?: HmiProperty<number>;
+  /** Transparency binding expressed as a percentage from opaque to invisible. */
+  transparencyPercent?: HmiProperty<number>;
   adaptBorderToContent?: HmiProperty<boolean>;
   rotationAngle?: HmiProperty<number>;
   rotationCenterX?: HmiProperty<number>;
