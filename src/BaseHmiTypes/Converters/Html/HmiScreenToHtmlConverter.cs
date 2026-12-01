@@ -767,6 +767,10 @@ public partial class HmiScreenToHtmlConverter
         if (image == null || image.Data.Length == 0)
             return null;
 
+        if ((PackedDibBitmap.HasDibExtension(image.Name) || PackedDibBitmap.HasDibExtension(image.Id)) &&
+            PackedDibBitmap.Wrap(image.Data) is { } bitmap)
+            return "data:image/bmp;base64," + Convert.ToBase64String(bitmap);
+
         if (IsMetafileImage(image))
         {
             var svg = new MetafileToSvgRenderer().Render(image.Data, GetImageExtension(image));
