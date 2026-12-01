@@ -9,6 +9,7 @@ public sealed class HmiTrendToolbarButton
     /// <summary>Native toolbar command ID, distinct from an opaque source type.</summary>
     public int? ControlId { get; set; }
     public bool TogglesValueRuler { get; set; }
+    public bool TogglesStatisticsRulers { get; set; }
     public string? SourceType { get; set; }
     public HmiProperty<bool>? Visible { get; set; }
     public HmiProperty<bool>? Enabled { get; set; }

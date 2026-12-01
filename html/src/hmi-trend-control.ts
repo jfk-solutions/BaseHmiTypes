@@ -136,7 +136,7 @@ interface NumericXAxis {
 interface RuntimeTrendData {
   series: {number: number; points: {time: number; value: number | null; quality?: string}[]}[];
   from: number; to: number; ruler?: number; rulerEnabled?: boolean;
-  selectionMode?: string; statisticsArea?: number[]; running?: boolean;
+  selectionMode?: string; statisticsArea?: number[]; statisticsEnabled?: boolean; running?: boolean;
 }
 interface TrendScrollRange {
   first: number;
@@ -156,6 +156,11 @@ interface TrendRulerTarget {
   flipped: boolean;
   windowName?: string;
 }
+interface TrendStatisticsState {
+  enabled: boolean;
+  area?: [number, number];
+  windowName?: string;
+}
 const toolbarIds: Record<string, number> = {Ruler:6,ZoomArea:7,OriginalView:13,StartStop:19,DefineStatisticsArea:20,CalculateStatistics:21};
 
 export class HmiTrendControl extends HTMLElement {
@@ -171,10 +176,25 @@ export class HmiTrendControl extends HTMLElement {
   private scrollRange?: TrendScrollRange;
   private ruler?: TrendRulerState;
   private rulerDrag?: { pointerId: number; target: TrendRulerTarget; previous: TrendRulerState };
+  private statistics?: TrendStatisticsState;
+  private statisticsBounds?: [number, number];
+  private statisticsDrag?: { pointerId: number; target: TrendRulerTarget; handle: 0 | 1; area: [number, number] };
   private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode">;
   constructor() {
     super();
     this.root.addEventListener?.('click', event => {
+      const statisticsButton = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-trend-toggle-statistics]") : null;
+      if (statisticsButton && !statisticsButton.disabled) {
+        this.cancelStatisticsDrag();
+        const enabled = statisticsButton.getAttribute("aria-pressed") !== "true";
+        const area = this.statisticsBounds ?? this.statistics?.area;
+        this.statistics = { ...this.statistics, enabled, area };
+        this.renderPreservingWindowScroll();
+        this.root.querySelector<HTMLButtonElement>("[data-trend-toggle-statistics]")?.focus({ preventScroll: true });
+        this.notifyStatistics();
+        return;
+      }
       const rulerButton = event.target instanceof Element
         ? event.target.closest<HTMLButtonElement>("[data-trend-toggle-ruler]") : null;
       if (rulerButton && !rulerButton.disabled) {
@@ -196,7 +216,8 @@ export class HmiTrendControl extends HTMLElement {
     this.root.addEventListener?.('pointerdown', event => { this.selectionStart = fraction(event as PointerEvent); });
     this.root.addEventListener("pointerdown", event => {
       if (!(event instanceof PointerEvent) || !event.isTrusted || !event.isPrimary || event.button !== 0 ||
-        !this.ruler?.enabled || this.rulerDrag) return;
+        this.rulerDrag || this.statisticsDrag) return;
+      if (this.startStatisticsDrag(event) || !this.ruler?.enabled) return;
       const target = this.getRulerTarget(event);
       if (!target) return;
       this.setPointerCapture(event.pointerId);
@@ -208,7 +229,7 @@ export class HmiTrendControl extends HTMLElement {
       this.updateRuler(false);
     }, true);
     this.root.addEventListener("pointerup", event => {
-      if (!(event instanceof PointerEvent) || event.button !== 0 || !this.ruler?.enabled || this.rulerDrag) return;
+      if (!(event instanceof PointerEvent) || event.button !== 0 || !this.ruler?.enabled || this.rulerDrag || this.statisticsDrag) return;
       const target = this.getRulerTarget(event);
       if (!target) return;
       this.placeRuler(target, event.clientX);
@@ -217,17 +238,31 @@ export class HmiTrendControl extends HTMLElement {
       this.updateRuler();
     }, true);
     this.addEventListener("pointermove", event => {
+      if (event.pointerId === this.statisticsDrag?.pointerId) this.moveStatisticsDrag(event.clientX);
       if (event.pointerId !== this.rulerDrag?.pointerId) return;
       this.placeRuler(this.rulerDrag.target, event.clientX);
       this.paintDraggedRuler();
     });
     this.addEventListener("pointerup", event => {
+      if (event.pointerId === this.statisticsDrag?.pointerId) {
+        this.moveStatisticsDrag(event.clientX);
+        const { area, target } = this.statisticsDrag;
+        if (area[0] > area[1]) [area[0], area[1]] = [area[1], area[0]];
+        this.statistics = { enabled: true, area, windowName: target.windowName };
+        this.statisticsDrag = undefined;
+        this.renderPreservingWindowScroll();
+        this.notifyStatistics();
+      }
       if (event.pointerId !== this.rulerDrag?.pointerId) return;
       this.placeRuler(this.rulerDrag.target, event.clientX);
       this.rulerDrag = undefined;
       this.updateRuler();
     });
     const cancelRuler = (event: PointerEvent) => {
+      if (event.pointerId === this.statisticsDrag?.pointerId) {
+        this.cancelStatisticsDrag();
+        this.renderPreservingWindowScroll();
+      }
       if (event.pointerId !== this.rulerDrag?.pointerId) return;
       this.ruler = this.rulerDrag.previous;
       this.rulerDrag = undefined;
@@ -257,14 +292,14 @@ export class HmiTrendControl extends HTMLElement {
     });
   }
 
-  private getRulerTarget(event: PointerEvent): TrendRulerTarget | undefined {
+  private getRulerTarget(event: PointerEvent, mode = "ruler"): TrendRulerTarget | undefined {
     const plot = event.composedPath().find((node): node is HTMLElement =>
       node instanceof HTMLElement && node.matches(".plot:not(.window-layout)"));
     const root = plot?.getRootNode();
     const control = root instanceof ShadowRoot ? root.host : undefined;
     if (!(control instanceof HmiTrendControl) || !plot || !control.displayedInterval) return undefined;
     const { from, to, selectionMode } = control.displayedInterval;
-    if (selectionMode && selectionMode !== "ruler") return undefined;
+    if (selectionMode && selectionMode !== mode) return undefined;
     const { left, width } = plot.getBoundingClientRect();
     if (width <= 0) return undefined;
     return { left, width, from, to, flipped: readBooleanAttribute(control, "x-axis-flipped", false),
@@ -273,8 +308,7 @@ export class HmiTrendControl extends HTMLElement {
 
   private placeRuler(target: TrendRulerTarget, clientX: number): void {
     if (!this.ruler) return;
-    const offset = clamp((clientX - target.left) / target.width, 0, 1);
-    this.ruler.time = target.from + (target.to - target.from) * (target.flipped ? 1 - offset : offset);
+    this.ruler.time = rulerTimeAtPointer(target, clientX);
     this.ruler.windowName = target.windowName;
   }
 
@@ -290,7 +324,53 @@ export class HmiTrendControl extends HTMLElement {
     }
   }
 
-  private updateRuler(notify = true): void {
+  private startStatisticsDrag(event: PointerEvent): boolean {
+    const handle = event.composedPath().find((node): node is HTMLElement =>
+      node instanceof HTMLElement && node.matches(".statistic-handle"));
+    if (!handle) return false;
+    const target = this.getRulerTarget(event, "statistics");
+    const root = handle.getRootNode();
+    const control = root instanceof ShadowRoot ? root.host : undefined;
+    if (!target || !(control instanceof HmiTrendControl) || !control.statisticsBounds) return false;
+    this.setPointerCapture(event.pointerId);
+    this.statisticsDrag = {
+      pointerId: event.pointerId, target, handle: handle.dataset.statisticBound === "0" ? 0 : 1,
+      area: [...control.statisticsBounds],
+    };
+    this.selectionStart = undefined;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
+
+  private moveStatisticsDrag(clientX: number): void {
+    const drag = this.statisticsDrag;
+    if (!drag) return;
+    drag.area[drag.handle] = rulerTimeAtPointer(drag.target, clientX);
+    const independent = !readBooleanAttribute(this, "connect-trend-windows", true);
+    for (const control of [this, ...this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]")]) {
+      if (!control.displayedInterval || (independent && control.dataset.trendWindow !== drag.target.windowName)) continue;
+      const flipped = readBooleanAttribute(control, "x-axis-flipped", false);
+      for (const marker of control.root.querySelectorAll<HTMLElement>(`[data-statistic-bound="${drag.handle}"]`))
+        marker.style.left = `${runtimePosition(control.displayedInterval, drag.area[drag.handle], flipped)}%`;
+    }
+  }
+
+  private cancelStatisticsDrag(): void {
+    const drag = this.statisticsDrag;
+    this.statisticsDrag = undefined;
+    if (drag && this.hasPointerCapture(drag.pointerId)) this.releasePointerCapture(drag.pointerId);
+  }
+
+  private notifyStatistics(): void {
+    this.dispatchEvent(new CustomEvent("hmi-trend-statistics-area-change", {
+      bubbles: true, composed: true,
+      detail: { enabled: this.statistics?.enabled, statisticsArea: (this.statistics?.area ?? this.statisticsBounds)?.slice(),
+        windowName: this.statistics?.windowName },
+    }));
+  }
+
+  private renderPreservingWindowScroll(): void {
     // Rebuilding the parent must preserve each independent child's viewport.
     const scrollOffsets = new Map(Array.from(this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]"),
       window => [window.dataset.trendWindow, window.scrollFrom]));
@@ -301,6 +381,10 @@ export class HmiTrendControl extends HTMLElement {
       window.scrollFrom = from;
       window.render();
     }
+  }
+
+  private updateRuler(notify = true): void {
+    this.renderPreservingWindowScroll();
     if (notify) this.dispatchEvent(new CustomEvent("hmi-trend-ruler-change", {
       bubbles: true, composed: true, detail: { ...this.ruler },
     }));
@@ -329,6 +413,7 @@ export class HmiTrendControl extends HTMLElement {
       return;
     if (name === "runtime-data") {
       this.scrollFrom = undefined;
+      this.cancelStatisticsDrag();
       if (this.rulerDrag) {
         const { pointerId, previous } = this.rulerDrag;
         this.ruler = previous;
@@ -445,6 +530,13 @@ export class HmiTrendControl extends HTMLElement {
       : 1;
     const showValueBarInXAxis = readBooleanAttribute(this, "show-value-bar-in-x-axis", false);
     const displayStatisticRulers = readBooleanAttribute(this, "display-statistic-rulers", false);
+    const suppliedArea = readStatisticsArea(runtime?.statisticsArea);
+    const toolbarButtons = parseToolbarButtons(this);
+    const nativeStatistics = toolbarButtons.some(button => button.togglesStatisticsRulers === true);
+    const statisticsEnabled = this.statistics?.enabled ?? runtime?.statisticsEnabled ?? (suppliedArea !== undefined || displayStatisticRulers);
+    this.statisticsBounds = runtime && statisticsEnabled
+      ? this.statistics?.area ?? suppliedArea ?? (nativeStatistics ? [runtime.from, runtime.to] : undefined)
+      : undefined;
     const useGraphicStatisticRulers = readBooleanAttribute(this, "use-graphic-statistic-rulers", false);
     const statisticRulerColor = useGraphicStatisticRulers
       ? normalizeTransparent(this.getAttribute("statistic-ruler-color") ?? "", "#000000")
@@ -501,10 +593,16 @@ export class HmiTrendControl extends HTMLElement {
       ? `<div class="value-bar"${runtime ? rulerPosition(runtime, this.ruler?.time ?? runtime.ruler ?? runtime.to) : ""} aria-hidden="true"></div>`
       : "";
     let statisticRulers = "";
-    if (runtime?.statisticsArea) {
-      statisticRulers = `<div class="statistic-ruler"${rulerPosition(runtime, runtime.statisticsArea[0]!)} title="Statistics range start"></div>
-        <div class="statistic-ruler"${rulerPosition(runtime, runtime.statisticsArea[1]!)} title="Statistics range end"></div>`;
-    } else if (!runtime && displayStatisticRulers) {
+    let statisticsHandles = "";
+    if (runtime && this.statisticsBounds) {
+      statisticRulers = this.statisticsBounds.map((time, index) =>
+        `<div class="statistic-ruler"${rulerPosition(runtime, time)} data-statistic-bound="${index}" title="Statistics range ${index ? "end" : "start"}"></div>`).join("");
+      if (nativeStatistics && (!runtime.selectionMode || runtime.selectionMode === "statistics")) {
+        const [start, end] = this.statisticsBounds.map(time => runtimePosition(runtime, time, xAxisFlipped));
+        statisticsHandles = this.statisticsBounds.map((time, index) =>
+          `<div class="statistic-handle"${rulerPosition(runtime, time)} data-statistic-bound="${index}"${start === end ? ' data-overlap=""' : ""} title="Statistics range ${index ? "end" : "start"}"></div>`).join("");
+      }
+    } else if (!runtime && statisticsEnabled) {
       statisticRulers = '<div class="statistic-ruler start" title="Statistics range start"></div><div class="statistic-ruler end" title="Statistics range end"></div>';
     }
 
@@ -720,6 +818,18 @@ export class HmiTrendControl extends HTMLElement {
 
         .statistic-ruler.start { left: 35%; }
         .statistic-ruler.end { left: 65%; }
+        ${nativeStatistics ? ".statistic-ruler.start { left: 0; } .statistic-ruler.end { left: 100%; }" : ""}
+        .statistic-handle {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          width: ${Math.max(14, statisticRulerWidth)}px;
+          transform: translateX(-50%);
+          cursor: ew-resize;
+          touch-action: none;
+        }
+        .statistic-handle[data-overlap][data-statistic-bound="0"] { bottom: 50%; }
+        .statistic-handle[data-overlap][data-statistic-bound="1"] { top: 50%; }
 
         .x-label {
           ${xAxisAlignment}: calc(100% + 0.9em);
@@ -823,11 +933,12 @@ export class HmiTrendControl extends HTMLElement {
       </style>
       <div class="frame"${selectedTimeAxis ? ` data-time-axis="${escapeHtml(selectedTimeAxis.name)}"` : ""}>
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}
-        ${showToolbar ? `<div class="toolbar">${renderToolbarButtons(this, rulerEnabled)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
+        ${showToolbar ? `<div class="toolbar">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
         ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name,
           separateScrollbars ? savedPens : pens, separateScrollbars ? savedValueAxes : configuredValueAxes,
-          backgroundColor, foregroundColor, scrolled ?? (this.ruler ? runtime : undefined), windowDivider, separateScrollbars, this.ruler)}</div>` : `<div class="plot">
+          backgroundColor, foregroundColor, scrolled ?? (this.ruler || this.statistics ? runtime : undefined), windowDivider,
+          separateScrollbars, this.ruler, this.statistics)}</div>` : `<div class="plot">
           ${curvesBeforeGrid && curves ? `<svg class="trend-curves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${curves}</svg>` : ""}
           ${rulerBehindGrid ? valueBar + statisticRulers : ""}
           <svg class="grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -845,6 +956,7 @@ export class HmiTrendControl extends HTMLElement {
           ${namedValueAxes.length ? renderValueAxes(namedValueAxes, pens, minimumValue, maximumValue, configuredDecimalPlaces, foregroundColor) : yAxisVisible ? renderYLabels(minimumValue, maximumValue, decimalPlaces, axisScaleType, exponentialFormat) : ""}
           ${showPercentageAxis ? `<div class="percentage-axis-line" aria-hidden="true"></div>${renderPercentageLabels()}` : ""}
           ${rulerBehindGrid ? "" : valueBar + statisticRulers}
+          ${statisticsHandles}
           ${xyPlot ? xValueAxes.length ? renderXValueAxes(xValueAxes, xAxisFlipped, foregroundColor) : `<span class="axis-label x-label" style="left:50%">X-axis range unavailable</span>` : timeAxes.length ? renderTimeAxes(timeAxes, pens, xAxisFlipped, locale, timeZone, unavailableTimeZoneText(this), runtime) : xAxisVisible ? timeZone === null ? `<span class="axis-label x-label" style="left:50%">${escapeHtml(unavailableTimeZoneText(this))}</span>` : renderXLabels(labels) : ""}
           ${xyPlot ? `<span class="axis-label" style="left:50%;top:50%">Function trend data not loaded</span>` : ""}
           ${runtime && !runtime.series.some(series => series.points.some(point => point.quality !== 'bad' && point.value !== null)) ? '<span class="axis-label" style="left:50%;top:50%">No trend data</span>' : ''}
@@ -943,7 +1055,7 @@ function renderTrendWindows(
   parent: HmiTrendControl, windows: readonly TrendWindow[], defaultWindow: string, pens: readonly TrendPen[],
   axes: readonly TrendPen[], backgroundColor: string, foregroundColor: string,
   runtime: RuntimeTrendData | undefined, windowDivider: string, separateScrollbars: boolean,
-  ruler?: TrendRulerState,
+  ruler: TrendRulerState | undefined, statistics: TrendStatisticsState | undefined,
 ): string {
   const penWindow = (pen: TrendPen) => pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow;
   const timeAxes = parseTimeAxes(parent.getAttribute("time-axes"));
@@ -978,13 +1090,18 @@ function renderTrendWindows(
       delete attributes["scroll-bar-visibility"];
       attributes["display-scroll-mechanism"] = "false";
     }
+    let windowRuntime = runtime;
     if (ruler) {
       const enabled = ruler.enabled && (!separateScrollbars || window.name === (ruler.windowName ?? windows[0]?.name));
       attributes["display-value-bar"] = String(enabled);
-      if (runtime) attributes["runtime-data"] = JSON.stringify({ ...runtime, rulerEnabled: enabled, ruler: ruler.time ?? runtime.ruler });
-    } else if (runtime) {
-      attributes["runtime-data"] = JSON.stringify(runtime);
+      if (windowRuntime) windowRuntime = { ...windowRuntime, rulerEnabled: enabled, ruler: ruler.time ?? windowRuntime.ruler };
     }
+    if (statistics) {
+      const area = !separateScrollbars || window.name === (statistics.windowName ?? windows[0]?.name) ? statistics.area : undefined;
+      attributes["display-statistic-rulers"] = String(statistics.enabled);
+      if (windowRuntime) windowRuntime = { ...windowRuntime, statisticsEnabled: statistics.enabled, statisticsArea: area };
+    }
+    if (windowRuntime) attributes["runtime-data"] = JSON.stringify(windowRuntime);
     if (window.backgroundColor) attributes["window-background-color"] = window.backgroundColor;
     if (axes.length && !windowAxes.length) attributes["y-axis-scale-visible"] = "false";
     if (timeAxes.length && !windowTimeAxes.length) attributes["x-axis-scale-visible"] = "false";
@@ -994,13 +1111,16 @@ function renderTrendWindows(
   }).join(windowDivider);
 }
 
-function renderToolbarButtons(source: HTMLElement, rulerEnabled: boolean): string {
-  let buttons: Record<string, unknown>[] = [];
+function parseToolbarButtons(source: HTMLElement): Record<string, unknown>[] {
   try {
     const parsed: unknown = JSON.parse(source.getAttribute("toolbar-buttons") ?? "null");
-    if (Array.isArray(parsed)) buttons = parsed.filter((value): value is Record<string, unknown> =>
+    if (Array.isArray(parsed)) return parsed.filter((value): value is Record<string, unknown> =>
       typeof value === "object" && value !== null && !Array.isArray(value));
-  } catch { return ""; }
+  } catch {}
+  return [];
+}
+
+function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean): string {
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
   const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
@@ -1016,6 +1136,8 @@ function renderToolbarButtons(source: HTMLElement, rulerEnabled: boolean): strin
     const id = typeof button.controlId === 'number' && Number.isInteger(button.controlId) ? button.controlId : undefined;
     if (button.togglesValueRuler === true)
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-ruler="" aria-pressed="${rulerEnabled}"${button.enabled === false || button.active === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>Ruler</button>`;
+    if (button.togglesStatisticsRulers === true)
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-statistics="" aria-pressed="${statisticsEnabled}"${button.enabled === false || button.active === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>Statistics area</button>`;
     if (source.hasAttribute('runtime-data') && id !== undefined && Object.values(toolbarIds).includes(id))
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-action="${id}"${button.enabled === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>${escapeHtml(Object.keys(toolbarIds).find(key => toolbarIds[key] === id) ?? identity ?? String(id))}</button>`;
     return `${separator}<button class="configured-toolbar-button" type="button" disabled data-preview="configuration"${name}${nativeEnabled}${title}>${escapeHtml(identity ?? "Configured toolbar button")}</button>`;
@@ -1516,6 +1638,15 @@ function parseRuntimeData(source: HTMLElement): RuntimeTrendData | undefined {
 }
 function runtimePosition(data: Pick<RuntimeTrendData, "from" | "to">, time: number, flipped: boolean): number {
   const position = clamp((time-data.from)/(data.to-data.from)*100,0,100); return flipped ? 100-position : position;
+}
+function rulerTimeAtPointer(target: TrendRulerTarget, clientX: number): number {
+  const offset = clamp((clientX - target.left) / target.width, 0, 1);
+  return target.from + (target.to - target.from) * (target.flipped ? 1 - offset : offset);
+}
+
+function readStatisticsArea(value: number[] | undefined): [number, number] | undefined {
+  if (!Array.isArray(value) || value.length !== 2 || !Number.isFinite(value[0]) || !Number.isFinite(value[1])) return undefined;
+  return [Math.min(value[0]!, value[1]!), Math.max(value[0]!, value[1]!)];
 }
 
 function renderAlarmSymbols(
