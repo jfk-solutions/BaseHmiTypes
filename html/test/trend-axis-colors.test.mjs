@@ -17,6 +17,31 @@ globalThis.customElements = { define() {} };
 globalThis.getComputedStyle = () => ({ backgroundColor: "#ffffff", color: "#111111", borderTopColor: "#111111", borderTopWidth: "0" });
 const { HmiTrendControl } = await import("../dist/hmi-trend-control.js");
 
+test("saved foreground grid follows the selected visible trace and its value ticks", () => {
+  const control = new HmiTrendControl();
+  control.setAttribute("pens", JSON.stringify([
+    { number: 1, color: "#123456", valueAxisDivisionCount: 2 },
+    { number: 2, color: "#654321", valueAxisDivisionCount: 4 },
+    { number: 3, color: "#010203", valueAxisDivisionCount: 8, visible: false },
+  ]));
+  control.setAttribute("grid-in-trend-color", "true");
+  control.setAttribute("x-axis-grid-visible", "false");
+  control.setAttribute("minor-grid-visible", "false");
+  const grid = () => [...control.shadowRoot.innerHTML.matchAll(/<line x1="0" y1="([^"]+)" x2="100" y2="[^"]+" stroke="(#[0-9a-f]{6})" stroke-width="0\.42"/gu)]
+    .map(match => [Number(match[1]), match[2]]);
+  control.setAttribute("foreground-trend-grid", "true");
+  assert.deepEqual(grid(), [0, 25, 50, 75, 100].map(y => [y, "#654321"]));
+  control.setAttribute("foreground-pen", "1");
+  assert.deepEqual(grid(), [0, 50, 100].map(y => [y, "#123456"]));
+  control.setAttribute("foreground-trend-grid", "false");
+  assert.deepEqual(grid(), [
+    ...[0, 25, 50, 75, 100].map(y => [y, "#654321"]),
+    ...[0, 50, 100].map(y => [y, "#123456"]),
+  ]);
+  control.setAttribute("grid-in-trend-color", "false");
+  assert.equal((control.shadowRoot.innerHTML.match(/stroke-width="0\.42"/gu) ?? []).length, 5);
+});
+
 test("function trends retain configuration without fabricated time curves", () => {
   const control = new HmiTrendControl();
   control.setAttribute("chart-style", "XYPlot");

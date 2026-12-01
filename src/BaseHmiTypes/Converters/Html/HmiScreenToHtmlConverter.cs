@@ -5952,6 +5952,7 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticBooleanValueAttribute(html, "minor-grid-visible", trendControl.MinorGridVisible);
         AppendStaticAttribute(html, "minor-grid-color", trendControl.MinorGridColor);
         AppendStaticBooleanValueAttribute(html, "grid-in-trend-color", trendControl.GridInTrendColor);
+        AppendStaticBooleanValueAttribute(html, "foreground-trend-grid", trendControl.ForegroundTrendGrid);
         AppendStaticBooleanValueAttribute(html, "y-axis-scale-visible", trendControl.YAxisScaleVisible);
         AppendStaticAttribute(html, "y-axis-color", trendControl.YAxisColor);
         AppendStaticBooleanValueAttribute(html, "y-axis-in-trend-color", trendControl.YAxisInTrendColor);
@@ -6494,6 +6495,7 @@ public partial class HmiScreenToHtmlConverter
             AddTrendJsonBoolean(properties, "minorGridVisible", window.MinorGridVisible?.StaticValue);
             AddTrendJsonString(properties, "minorGridColor", window.MinorGridColor?.StaticValue is HmiColor minor ? ToCss(minor) : null);
             AddTrendJsonBoolean(properties, "gridInTrendColor", window.GridInTrendColor?.StaticValue);
+            AddTrendJsonBoolean(properties, "foregroundTrendGrid", window.ForegroundTrendGrid?.StaticValue);
             AddTrendJsonNumber(properties, "rulerLayer", window.RulerLayer?.StaticValue);
             AddTrendJsonBoolean(properties, "useGraphicValueBar", window.UseGraphicValueBar?.StaticValue);
             AddTrendJsonString(properties, "valueBarColor", window.ValueBarColor?.StaticValue is HmiColor ruler ? ToCss(ruler) : null);

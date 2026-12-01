@@ -55,6 +55,7 @@ const trendControlProperties = {
   majorGridVisible: String,
   minorGridVisible: String,
   gridInTrendColor: String,
+  foregroundTrendGrid: String,
   foregroundPen: String,
   rulerLayer: String,
   yAxisScaleVisible: String,
@@ -1167,9 +1168,24 @@ export class HmiTrendControl extends HTMLElement {
       timeSource.getAttribute("x-axis-time-span-unit"),
     );
     const xAxisGridVisible = readBooleanAttribute(this, "x-axis-grid-visible", true);
+    const yAxisGridVisible = readBooleanAttribute(this, "y-axis-grid-visible", true);
     const majorGridVisible = readBooleanAttribute(this, "major-grid-visible", true);
     const minorGridVisible = readBooleanAttribute(this, "minor-grid-visible", true);
     const gridInTrendColor = readBooleanAttribute(this, "grid-in-trend-color", false);
+    const foregroundTrendGrid = this.getAttribute("foreground-trend-grid");
+    const gridMode = !xyPlot && (foregroundTrendGrid === "true" || foregroundTrendGrid === "false")
+      ? foregroundTrendGrid : undefined;
+    const gridForeground = foreground ?? visiblePens.at(-1);
+    const gridPens = gridMode === "true" ? (gridForeground ? [gridForeground] : [])
+      : foreground ? [...visiblePens.filter(pen => pen !== foreground), foreground] : visiblePens;
+    const gridLines = gridMode === undefined
+      ? renderGrid(xAxisGridVisible, yAxisGridVisible,
+        majorGridVisible, minorGridVisible,
+        gridInTrendColor && firstPen ? normalizePenColor(firstPen.color, foreground ? visiblePens.indexOf(foreground) : 0) : undefined)
+      : [...new Set(gridPens.flatMap(pen => renderGrid(xAxisGridVisible, yAxisGridVisible,
+        majorGridVisible, minorGridVisible,
+        gridInTrendColor ? normalizePenColor(pen.color, visiblePens.indexOf(pen)) : undefined,
+        { x: 7, y: clamp(Math.trunc(pen.valueAxisDivisionCount ?? 5), 1, 100) })).reverse())].reverse();
     const rulerLayer = readNumberAttribute(this, "ruler-layer", 2);
     const yAxisVisible = !relativeAxis && readBooleanAttribute(this, "y-axis-scale-visible", true);
     const yAxisAlignment = this.getAttribute("y-axis-alignment")?.toLowerCase() === "right" ? "right" : "left";
@@ -1177,7 +1193,6 @@ export class HmiTrendControl extends HTMLElement {
     const namedValueAxes = relativeAxis ? [] : collectValueAxes(pens, configuredValueAxes);
     const leftAxisCount = namedValueAxes.filter(pen => pen.valueAxisAlignment !== "Right" && pen.valueAxisVisible !== false).length;
     const rightAxisCount = namedValueAxes.filter(pen => pen.valueAxisAlignment === "Right" && pen.valueAxisVisible !== false).length;
-    const yAxisGridVisible = readBooleanAttribute(this, "y-axis-grid-visible", true);
     const showPercentageAxis = relativeAxis || readBooleanAttribute(this, "show-percentage-axis", false);
     const percentageAxisAlignment = this.getAttribute("percentage-axis-alignment")?.toLowerCase() === "left" ? "left" : "right";
     const chartTitle = this.getAttribute("chart-title") ?? (this._controlName || this._typeName);
@@ -1609,13 +1624,7 @@ export class HmiTrendControl extends HTMLElement {
           ${curvesBeforeGrid && curves ? `<svg class="trend-curves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${curves}</svg>` : ""}
           ${rulerBehindGrid ? valueBar + statisticRulers : ""}
           <svg class="grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            ${renderGrid(
-              xAxisGridVisible,
-              yAxisGridVisible,
-              majorGridVisible,
-              minorGridVisible,
-              gridInTrendColor && firstPen !== undefined ? normalizePenColor(firstPen.color, foreground ? visiblePens.indexOf(foreground) : 0) : undefined,
-            )}
+            ${gridLines.join("")}
             ${xAxisVisible && !timeAxes.length && !xValueAxes.length ? `<line x1="0" y1="${xAxisAlignment === "top" ? 0 : 100}" x2="100" y2="${xAxisAlignment === "top" ? 0 : 100}" stroke="var(--hmi-trend-x-axis-color, #444850)" stroke-width="0.55"></line>` : ""}
             ${yAxisVisible && !namedValueAxes.length ? `<line x1="${yAxisAlignment === "right" ? 100 : 0}" y1="0" x2="${yAxisAlignment === "right" ? 100 : 0}" y2="100" stroke="var(--hmi-trend-y-axis-color, #444850)" stroke-width="0.55"></line>` : ""}
             ${curvesBeforeGrid ? "" : curves}
@@ -1716,7 +1725,7 @@ function parseTrendWindows(value: string | null): TrendWindow[] {
       const source = entry as Record<string, unknown>;
       if (typeof source.name !== "string" || !source.name) return [];
       const attributes: Record<string, string> = {};
-      for (const key of ["xAxisGridVisible", "yAxisGridVisible", "majorGridVisible", "minorGridVisible", "gridInTrendColor", "useGraphicValueBar", "useGraphicStatisticRulers"]) {
+      for (const key of ["xAxisGridVisible", "yAxisGridVisible", "majorGridVisible", "minorGridVisible", "gridInTrendColor", "foregroundTrendGrid", "useGraphicValueBar", "useGraphicStatisticRulers"]) {
         if (typeof source[key] === "boolean") attributes[toKebabCase(key)] = String(source[key]);
       }
       for (const key of ["valueBarWidth", "statisticRulerWidth", "rulerLayer"]) {
@@ -1911,13 +1920,15 @@ function renderGrid(
   majorVisible: boolean,
   minorVisible: boolean,
   trendColor: string | undefined,
-): string {
+  divisions?: { x: number; y: number },
+): string[] {
   const lines: string[] = [];
   if (horizontalVisible) {
-    for (let index = 0; index <= 10; index++) {
+    const steps = divisions ? divisions.y * 2 : 10;
+    for (let index = 0; index <= steps; index++) {
       const major = index % 2 === 0;
       if ((major && !majorVisible) || (!major && !minorVisible)) continue;
-      const y = index * 10;
+      const y = toCss(index / steps * 100);
       const color = major && trendColor !== undefined
         ? escapeHtml(trendColor)
         : `var(--hmi-trend-${major ? "major" : "minor"}-grid-color, ${major ? "#c8c8c8" : "#dedede"})`;
@@ -1925,17 +1936,18 @@ function renderGrid(
     }
   }
   if (verticalVisible) {
-    for (let index = 0; index <= 7; index++) {
+    const steps = divisions ? divisions.x * 2 : 7;
+    for (let index = 0; index <= steps; index++) {
       const major = index % 2 === 0;
       if ((major && !majorVisible) || (!major && !minorVisible)) continue;
-      const x = (index / 7) * 100;
+      const x = (index / steps) * 100;
       const color = major && trendColor !== undefined
         ? escapeHtml(trendColor)
         : `var(--hmi-trend-${major ? "major" : "minor"}-grid-color, ${major ? "#c8c8c8" : "#dedede"})`;
       lines.push(`<line x1="${toCss(x)}" y1="0" x2="${toCss(x)}" y2="100" stroke="${color}" stroke-width="${major ? "0.42" : "0.25"}"></line>`);
     }
   }
-  return lines.join("");
+  return lines;
 }
 
 function collectValueAxes(pens: readonly TrendPen[], configuredAxes: readonly TrendPen[]): TrendPen[] {

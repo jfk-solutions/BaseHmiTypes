@@ -16,6 +16,7 @@ public sealed class HmiTrendWindow
     public HmiProperty<bool>? MinorGridVisible { get; set; }
     public HmiProperty<HmiColor>? MinorGridColor { get; set; }
     public HmiProperty<bool>? GridInTrendColor { get; set; }
+    public HmiProperty<bool>? ForegroundTrendGrid { get; set; }
     /// <summary>Ruler paint layer: 0 before the grid and curves, 1 between curves and grid, 2 after both.</summary>
     public HmiProperty<int>? RulerLayer { get; set; }
     public HmiProperty<bool>? UseGraphicValueBar { get; set; }

@@ -171,6 +171,7 @@ public abstract class HmiTrendControlBase : HmiControlWindowBase
 
     /// <summary>Gets or sets whether the main grid uses the foreground pen color.</summary>
     public HmiProperty<bool>? GridInTrendColor { get; set; }
+    public HmiProperty<bool>? ForegroundTrendGrid { get; set; }
 
     public HmiProperty<int>? XAxisMajorGridLineCount { get; set; }
 
