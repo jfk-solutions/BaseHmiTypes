@@ -5877,6 +5877,10 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "source-control-id", companion.SourceControlId);
         AppendAttribute(html, "source-control-name", companion.SourceControlName.GetStaticValue());
         AppendAttribute(html, "mode", companion.Mode.GetStaticValue().ToString(CultureInfo.InvariantCulture));
+        AppendAttribute(html, "toolbar-buttons", FormatTrendToolbarButtons(companion.ToolbarButtons, context.CultureInfo));
+        AppendStaticBooleanValueAttribute(html, "show-toolbar", companion.ShowToolbar);
+        AppendStaticBooleanValueAttribute(html, "show-toolbar-tooltips", companion.ShowToolbarTooltips);
+        AppendStaticAttribute(html, "toolbar-alignment", companion.ToolbarAlignment);
         var columns = companion.Columns.Select(column => {
             var properties = new List<string>();
             AddTrendJsonNumber(properties, "mode", column.Mode);

@@ -6,14 +6,38 @@ interface CompanionColumn {
   timeFormat?: string; dateFormat?: string; showDate?: boolean; durationFormat?: string;
 }
 interface CompanionRow { values?: Record<string, unknown>; sourceFormat?: TrendCompanionFormat }
+interface CompanionButton {
+  controlId?: number; sourceType?: string; visible?: boolean; enabled?: boolean;
+  active?: boolean; beginGroup?: boolean; order?: number; tooltip?: string;
+}
+
+const viewTitles = ["Ruler values", "Statistics area", "Statistics"];
+const buttonLabels: Record<number, string> = {
+  1: "Help", 2: "Configure view", 3: viewTitles[0]!, 4: viewTitles[1]!, 5: viewTitles[2]!, 6: "Print", 7: "Export data",
+};
 
 /** Displays evaluated data from an explicit runtime snapshot or a linked trend. */
 export class HmiTrendCompanion extends HTMLElement {
-  static get observedAttributes(): string[] { return ['columns', 'mode', 'values', 'source-control-name', 'source-control-id']; }
+  static get observedAttributes(): string[] {
+    return ["columns", "mode", "values", "source-control-name", "source-control-id", "toolbar-buttons",
+      "show-toolbar", "show-toolbar-tooltips", "toolbar-alignment"];
+  }
   private readonly root = this.attachShadow({mode: 'open'});
+  private modeDialog?: HTMLDialogElement;
   private readonly refreshLinked = (event: Event): void => {
     if (!this.hasAttribute("values") && event.target === this.sourceTrend()) this.render();
   };
+  constructor() {
+    super();
+    this.root.addEventListener?.("click", event => {
+      const button = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-companion-command]") : null;
+      if (!button || button.disabled) return;
+      const command = Number(button.dataset.companionCommand);
+      if (command === 2) this.openModeDialog();
+      else if (command >= 3 && command <= 5) this.setMode(command - 3, command);
+    });
+  }
   connectedCallback(): void {
     this.ownerDocument.addEventListener("hmi-trend-evaluation-change", this.refreshLinked);
     this.render();
@@ -21,6 +45,8 @@ export class HmiTrendCompanion extends HTMLElement {
   }
   disconnectedCallback(): void {
     this.ownerDocument.removeEventListener("hmi-trend-evaluation-change", this.refreshLinked);
+    this.modeDialog?.remove();
+    this.modeDialog = undefined;
   }
   attributeChangedCallback(): void { this.render(); }
 
@@ -37,7 +63,68 @@ export class HmiTrendCompanion extends HTMLElement {
     return matches.length === 1 ? matches[0] : undefined;
   }
 
+  private setMode(mode: number, command: number): void {
+    if (Number(this.getAttribute("mode") ?? 0) !== mode) {
+      this.setAttribute("mode", String(mode));
+      this.dispatchEvent(new CustomEvent("hmi-trend-companion-mode-change", {
+        bubbles: true, composed: true, detail: { mode },
+      }));
+    } else this.render();
+    this.root.querySelector<HTMLButtonElement>(`[data-companion-command="${command}"]:not(:disabled)`)?.focus({ preventScroll: true });
+  }
+
+  private openModeDialog(): void {
+    if (this.modeDialog) return;
+    const dialog = this.ownerDocument.createElement("dialog");
+    dialog.setAttribute("aria-label", "Configure RulerControl view");
+    dialog.innerHTML = `<form><label>View<select autofocus>${viewTitles.map((label, mode) =>
+      `<option value="${mode}">${label}</option>`).join("")}</select></label>
+      <footer><button type="button">Cancel</button><button type="submit">Apply</button></footer></form>`;
+    const select = dialog.querySelector("select")!;
+    const mode = this.getAttribute("mode") ?? "0";
+    select.value = /^[0-2]$/u.test(mode) ? mode : "0";
+    let selected: number | undefined;
+    dialog.querySelector('button[type="button"]')!.addEventListener("click", () => dialog.close());
+    dialog.querySelector("form")!.addEventListener("submit", event => {
+      event.preventDefault();
+      selected = Number(select.value);
+      dialog.close();
+    });
+    dialog.addEventListener("close", () => {
+      if (this.modeDialog !== dialog) return;
+      this.modeDialog = undefined;
+      dialog.remove();
+      if (selected !== undefined) this.setMode(selected, 2);
+      else {
+        this.render();
+        this.root.querySelector<HTMLButtonElement>('[data-companion-command="2"]:not(:disabled)')?.focus({ preventScroll: true });
+      }
+    });
+    this.modeDialog = dialog;
+    this.root.append(dialog);
+    dialog.showModal();
+  }
+
+  private renderToolbar(mode: number): string {
+    if (this.getAttribute("show-toolbar") === "false") return "";
+    const buttons = array<CompanionButton>(this.getAttribute("toolbar-buttons")).filter(button => button.visible !== false);
+    if (!buttons.length) return "";
+    const showTooltips = this.getAttribute("show-toolbar-tooltips") !== "false";
+    return `<div class="toolbar" role="group" aria-label="RulerControl toolbar">${buttons.sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map(button => {
+      const command = button.controlId;
+      const supported = command === 2 || command === 3 || command === 4 || command === 5;
+      const label = (command === undefined ? undefined : buttonLabels[command]) ?? button.sourceType ?? "Configured command";
+      const separator = button.beginGroup === true ? '<span aria-hidden="true" class="separator"></span>' : "";
+      const tooltip = showTooltips && button.tooltip ? ` title="${escape(button.tooltip)}"` : "";
+      const state = command === 2 ? ' aria-haspopup="dialog"' : supported ? ` aria-pressed="${mode === command - 3}"` : "";
+      const identity = supported ? ` data-companion-command="${command}"` : "";
+      const disabled = !supported || button.enabled === false || button.active === false;
+      return `${separator}<button type="button"${identity}${state}${tooltip}${disabled ? " disabled" : ""}>${escape(label)}</button>`;
+    }).join("")}</div>`;
+  }
+
   private render(): void {
+    if (this.modeDialog) return;
     const mode = Number(this.getAttribute('mode') ?? 0);
     const columns = array<CompanionColumn>(this.getAttribute('columns'))
       .filter(column => (column.mode ?? 0) === mode && column.visible !== false);
@@ -45,13 +132,21 @@ export class HmiTrendCompanion extends HTMLElement {
     const rows = supplied ? array<CompanionRow>(this.getAttribute('values'))
       : this.sourceTrend()?.readCompanionRows(mode) ?? [];
     const locale = this.closest("[lang]")?.getAttribute("lang") || undefined;
-    const title = ['Ruler values', 'Statistics area', 'Statistics'][mode] ?? 'Trend evaluation';
+    const title = viewTitles[mode] ?? "Trend evaluation";
     const headings = columns.map(column => `<th class="heading" scope="col"${typeof column.width === 'number' && Number.isFinite(column.width) && column.width >= 0 ? ` style="width:${column.width}px"` : ''}>${escape(column.header?.trim() || column.name || String(column.infoBlock ?? ''))}</th>`).join('');
     const body = rows.map(row => `<tr>${columns.map(column => {
       const value = row.values?.[String(column.infoBlock)];
       return `<td>${escape(supplied ? scalar(value) : formatCell(value, column, row.sourceFormat, locale))}</td>`;
     }).join('')}</tr>`).join('');
-    this.root.innerHTML = `<style>:host{display:block;overflow:auto;box-sizing:border-box}table{width:100%;border-collapse:collapse;font:inherit;color:inherit}th,td{padding:4px 6px;border:1px solid #888;text-align:left;white-space:nowrap}caption{text-align:left;padding:4px 6px}th{background:#8882}.empty{text-align:center;opacity:.7}</style><table aria-label="${title}"><caption>${title}${this.getAttribute('source-control-name') ? ` · ${escape(this.getAttribute('source-control-name'))}` : ''}</caption><thead class="head"><tr>${headings}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${Math.max(1, columns.length)}">No trend evaluation data</td></tr>`}</tbody></table>`;
+    const toolbar = this.renderToolbar(mode);
+    const bottom = this.getAttribute("toolbar-alignment")?.toLowerCase() === "bottom";
+    this.root.innerHTML = `<style>:host{display:block;overflow:auto;box-sizing:border-box}table{width:100%;border-collapse:collapse;font:inherit;color:inherit}th,td{padding:4px 6px;border:1px solid #888;text-align:left;white-space:nowrap}caption{text-align:left;padding:4px 6px}th{background:#8882}.empty{text-align:center;opacity:.7}
+      .toolbar{display:flex;align-items:center;gap:.35rem;overflow:auto;padding:.3rem}
+      .toolbar button{font:inherit;white-space:nowrap}.toolbar [aria-pressed=true]{background:Highlight;color:HighlightText}
+      .separator{border-inline-start:1px solid currentColor;height:1.2em;margin-inline:.2em}
+      dialog{color:CanvasText;background:Canvas;font:14px/1.4 system-ui,sans-serif}
+      dialog label{display:grid;gap:.4rem}dialog footer{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem}
+      </style>${bottom ? "" : toolbar}<table aria-label="${title}"><caption>${title}${this.getAttribute('source-control-name') ? ` · ${escape(this.getAttribute('source-control-name'))}` : ''}</caption><thead class="head"><tr>${headings}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${Math.max(1, columns.length)}">No trend evaluation data</td></tr>`}</tbody></table>${bottom ? toolbar : ""}`;
   }
 }
 const timestampBlocks = new Set([8, 10, 12, 14, 16, 29]);

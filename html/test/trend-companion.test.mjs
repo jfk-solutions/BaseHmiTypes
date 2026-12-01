@@ -62,3 +62,24 @@ test("linked cells use block formatting or their source formatting as configured
   for (const cell of ["1.25e+0", "01:02:03.125 PM", "1.2500", "1 2:03:55.150", "11"])
     assert.ok(html.includes(`<td>${cell}</td>`));
 });
+
+test("the companion preserves toolbar order, visibility and disabled commands", () => {
+  const companion = new HmiTrendCompanion();
+  companion.setAttribute("mode", "2");
+  companion.setAttribute("toolbar-alignment", "Bottom");
+  companion.setAttribute("show-toolbar-tooltips", "false");
+  companion.setAttribute("toolbar-buttons", JSON.stringify([
+    { controlId: 7, visible: false },
+    { controlId: 5, order: 2, tooltip: "Private caption" },
+    { controlId: 2, order: 0 },
+    { controlId: 4, order: 1, active: false, beginGroup: true },
+  ]));
+  const html = companion.shadowRoot.innerHTML;
+  assert.ok(html.indexOf("</table>") < html.indexOf('<div class="toolbar"'));
+  assert.match(html, /data-companion-command="2" aria-haspopup="dialog"/u);
+  assert.match(html, /class="separator"><\/span><button type="button" data-companion-command="4" aria-pressed="false" disabled/u);
+  assert.match(html, /data-companion-command="5" aria-pressed="true"/u);
+  assert.doesNotMatch(html, /Private caption|Export data/u);
+  companion.setAttribute("show-toolbar", "false");
+  assert.doesNotMatch(companion.shadowRoot.innerHTML, /role="group"/u);
+});
