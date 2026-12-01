@@ -5875,6 +5875,7 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticAttribute(html, "statistic-ruler-color", trendControl.StatisticRulerColor);
         AppendStaticAttribute(html, "statistic-ruler-width", trendControl.StatisticRulerWidth);
         AppendStaticBooleanValueAttribute(html, "display-scroll-mechanism", trendControl.DisplayScrollMechanism);
+        AppendStaticAttribute(html, "scroll-bar-visibility", trendControl.ScrollBarVisibility, context);
         AppendStaticBooleanValueAttribute(html, "chart-live-mode", trendControl.ChartLiveMode);
         AppendStaticBooleanValueAttribute(html, "auto-scale", trendControl.AutoScale);
         AppendStaticBooleanValueAttribute(html, "x-axis-scale-visible", trendControl.XAxisScaleVisible);

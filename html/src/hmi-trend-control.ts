@@ -30,6 +30,7 @@ const trendControlProperties = {
   statisticRulerColor: String,
   statisticRulerWidth: String,
   displayScrollMechanism: String,
+  scrollBarVisibility: String,
   chartLiveMode: String,
   autoScale: String,
   xAxisScaleVisible: String,
@@ -269,7 +270,13 @@ export class HmiTrendControl extends HTMLElement {
     const statisticRulerWidth = useGraphicStatisticRulers
       ? Math.max(1, readNumberAttribute(this, "statistic-ruler-width", 1))
       : 1;
-    const displayScrollMechanism = readBooleanAttribute(this, "display-scroll-mechanism", false);
+    const scrollBarVisibility = readNumberAttribute(this, "scroll-bar-visibility", -1);
+    const displayScrollMechanism = scrollBarVisibility === 0
+      ? !xyPlot && runtime !== undefined && runtime.series.some(series =>
+        visiblePens.some(pen => pen.number === series.number && (!trendWindows.length ||
+          trendWindows.some(window => window.visible && window.name === (pen.renderWindowName ?? pen.trendWindowName ?? trendWindows[0]?.name)))) &&
+        series.points.some(point => point.time < runtime.from || point.time > runtime.to))
+      : scrollBarVisibility === 1 || (scrollBarVisibility !== 2 && readBooleanAttribute(this, "display-scroll-mechanism", false));
     const chartLiveMode = readBooleanAttribute(this, "chart-live-mode", false);
     const autoScale = readBooleanAttribute(this, "auto-scale", false);
     const xAxisVisible = readBooleanAttribute(timeSource, "x-axis-scale-visible", true);
@@ -727,7 +734,7 @@ function renderTrendWindows(
     const attributes: Record<string, string> = {};
     for (const name of [...HmiTrendControl.observedAttributes, "lang"]) {
       const value = parent.getAttribute(name);
-      if (value !== null && name !== "trend-windows") attributes[name] = value;
+      if (value !== null && name !== "trend-windows" && name !== "scroll-bar-visibility") attributes[name] = value;
     }
     Object.assign(attributes, window.attributes, {
       "control-name": window.name, "show-toolbar": "false", "show-status-bar": "false",

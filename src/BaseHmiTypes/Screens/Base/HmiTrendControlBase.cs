@@ -72,6 +72,8 @@ public abstract class HmiTrendControlBase : HmiControlWindowBase
     public HmiProperty<HmiTrendScrollMode>? ScrollMode { get; set; }
 
     public HmiProperty<bool>? DisplayScrollMechanism { get; set; }
+    /// <summary>Scroll bar visibility: 0 automatic, 1 always visible, 2 hidden.</summary>
+    public HmiProperty<int>? ScrollBarVisibility { get; set; }
 
     public HmiProperty<HmiTrendScrollMechanism>? ScrollMechanism { get; set; }
 
