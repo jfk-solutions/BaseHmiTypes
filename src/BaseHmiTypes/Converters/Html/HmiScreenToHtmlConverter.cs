@@ -3708,6 +3708,8 @@ public partial class HmiScreenToHtmlConverter
                 foreach (var button in alarmControl.ToolbarButtons.Where(button => button.Visible is null || ResolveStaticValue(button.Visible, context))
                     .OrderBy(button => button.Order is null ? int.MaxValue : ResolveStaticValue(button.Order, context)))
                 {
+                    if (ResolveStaticValue(button.BeginGroup, context))
+                        html.Append("<span class=\"hmi-toolbar-separator\" aria-hidden=\"true\" style=\"display: inline-block; height: 1.2em; border-inline-start: 1px solid currentColor; margin-inline: .35em; vertical-align: middle;\"></span>");
                     html.Append("<button type=\"button\" disabled");
                     AppendAttribute(html, "data-button-type", button.Type.ToString());
                     if (button.Type == HmiAlarmToolbarButtonType.AcknowledgeSelected) AppendAttribute(html, "data-alarm-action", "acknowledge");
@@ -6494,6 +6496,7 @@ public partial class HmiScreenToHtmlConverter
             AddTrendJsonString(properties, "sourceType", button.SourceType);
             AddTrendJsonBoolean(properties, "visible", button.Visible?.StaticValue);
             AddTrendJsonBoolean(properties, "enabled", button.Enabled?.StaticValue);
+            AddTrendJsonBoolean(properties, "beginGroup", button.BeginGroup?.StaticValue);
             AddTrendJsonNumber(properties, "order", button.Order?.StaticValue);
             AddTrendJsonString(properties, "tooltip", button.Tooltip?.GetText(cultureInfo));
             return "{" + string.Join(",", properties) + "}";

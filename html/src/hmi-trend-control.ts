@@ -766,13 +766,16 @@ function renderToolbarButtons(source: HTMLElement): string {
   const order = (button: Record<string, unknown>) => typeof button.order === "number" && Number.isFinite(button.order) ? button.order : 0;
   return buttons.filter(button=>button.visible!==false).sort((a,b)=>order(a)-order(b)).map(button=>{
     const identity = typeof button.sourceType === "string" ? button.sourceType : undefined;
+    const separator = button.beginGroup === true
+      ? '<span class="hmi-toolbar-separator" aria-hidden="true" style="display: inline-block; height: 1.2em; border-inline-start: 1px solid currentColor; margin-inline: .35em; vertical-align: middle;"></span>'
+      : "";
     const title = tooltips && typeof button.tooltip === "string" ? ` title="${escapeHtml(button.tooltip)}"` : "";
     const nativeEnabled = typeof button.enabled === "boolean" ? ` data-configured-enabled="${button.enabled}"` : "";
     const name = identity !== undefined ? ` data-button-source-type="${escapeHtml(identity)}"` : "";
     const id = typeof button.controlId === 'number' && Number.isInteger(button.controlId) ? button.controlId : undefined;
     if (source.hasAttribute('runtime-data') && id !== undefined && Object.values(toolbarIds).includes(id))
-      return `<button class="configured-toolbar-button" type="button" data-trend-action="${id}"${button.enabled === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>${escapeHtml(Object.keys(toolbarIds).find(key => toolbarIds[key] === id) ?? identity ?? String(id))}</button>`;
-    return `<button class="configured-toolbar-button" type="button" disabled data-preview="configuration"${name}${nativeEnabled}${title}>${escapeHtml(identity ?? "Configured toolbar button")}</button>`;
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-action="${id}"${button.enabled === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>${escapeHtml(Object.keys(toolbarIds).find(key => toolbarIds[key] === id) ?? identity ?? String(id))}</button>`;
+    return `${separator}<button class="configured-toolbar-button" type="button" disabled data-preview="configuration"${name}${nativeEnabled}${title}>${escapeHtml(identity ?? "Configured toolbar button")}</button>`;
   }).join("");
 }
 
