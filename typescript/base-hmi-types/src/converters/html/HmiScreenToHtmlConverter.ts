@@ -11,6 +11,7 @@ import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiImage } from "../../images/HmiImage.js";
 import { HmiImageType } from "../../images/HmiImageType.js";
 import { MetafileToSvgRenderer } from "../../images/converters/metafile-to-svg-renderer.js";
+import { hasDibExtension, wrapPackedDib } from "../../images/converters/packed-dib-bitmap.js";
 import { SymbolLibraryMetafileColorizer } from "../../images/converters/symbol-library-metafile-colorizer.js";
 import { HmiSymbolLibraryFillColorMode } from "../../screens/base/HmiSymbolLibraryEnums.js";
 import { SymbolLibraryMetafileTransformer } from "../../images/converters/symbol-library-metafile-transformer.js";
@@ -7603,6 +7604,11 @@ function resolveMetafileDataUri(uri: string): string | undefined {
 function resolveImageUriFromImage(image: HmiImage | undefined): string | undefined {
   if (image === undefined || image.data.byteLength === 0) {
     return undefined;
+  }
+
+  if (hasDibExtension(image.name) || hasDibExtension(image.id)) {
+    const bitmap = wrapPackedDib(image.data);
+    if (bitmap !== undefined) return `data:image/bmp;base64,${toBase64(bitmap)}`;
   }
 
   if (isMetafileImage(image)) {
