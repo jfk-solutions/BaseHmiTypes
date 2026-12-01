@@ -1666,7 +1666,7 @@ test(`HTML converter renders scale widget border placement (${slider}, ${inside}
   layer.items.push(item);
   screen.layers.push(layer);
   const html = await new HmiScreenToHtmlConverter().convertAsync(screen);
-  const opening = html.match(slider ? /<input[^>]*>/ : /<meter[^>]*>/)?.[0] ?? "";
+  const opening = html.match(slider ? /<input[^>]* data-hmi-slider="true"[^>]*>/ : /<meter[^>]*>/)?.[0] ?? "";
   assert.equal(opening.includes("outline-width:"), !inside && width > 1);
   if (!inside && width > 1) {
     assert.ok(opening.includes("outline-width: 4px;"));
@@ -1688,7 +1688,7 @@ test(`HTML converter renders blinking scale widget border placement (${slider}, 
   layer.items.push(item);
   screen.layers.push(layer);
   const html = await new HmiScreenToHtmlConverter().convertAsync(screen);
-  const opening = html.match(slider ? /<input[^>]*>/ : /<meter[^>]*>/)?.[0] ?? "";
+  const opening = html.match(slider ? /<input[^>]* data-hmi-slider="true"[^>]*>/ : /<meter[^>]*>/)?.[0] ?? "";
   assert.ok(opening.includes("--hmi-border-color-off: #010203;"));
   assert.ok(opening.includes("--hmi-border-color-on: #040506;"));
   assert.ok(opening.includes(`animation: hmi-${inside ? "border" : "outline"}-color-flash 0.5s steps(1, end) infinite;`));
