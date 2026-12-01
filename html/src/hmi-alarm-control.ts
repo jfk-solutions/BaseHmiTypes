@@ -74,7 +74,7 @@ export class HmiAlarmControlElement extends HTMLElement {
       updateAlarmColumnFill(table);
       return;
     }
-    const nodes: Node[] = (this.snapshot?.rows ?? []).map(alarm => {
+    const nodes: Node[] = (this.snapshot?.rows ?? []).map((alarm, index) => {
       const fragment = template.content.cloneNode(true) as DocumentFragment;
       const row = fragment.querySelector<HTMLTableRowElement>("tr")!;
       row.dataset.alarmKey = alarm.key; row.dataset.alarmActive = String(alarm.active); row.dataset.alarmAcknowledged = String(alarm.acknowledged);
@@ -87,7 +87,8 @@ export class HmiAlarmControlElement extends HTMLElement {
       }
       for (const cell of row.cells) {
         if (selected) { cell.style.backgroundColor=row.style.backgroundColor;cell.style.color=row.style.color; }
-        cell.textContent = alarm.cells[cell.dataset.columnType ?? ""] ?? alarm.cells[cell.dataset.columnSourceType ?? ""] ?? (cell.dataset.columnType === "Message" ? alarm.text : "");
+        cell.textContent = cell.hasAttribute("data-alarm-row-label") ? String(index + 1)
+          : alarm.cells[cell.dataset.columnType ?? ""] ?? alarm.cells[cell.dataset.columnSourceType ?? ""] ?? (cell.dataset.columnType === "Message" ? alarm.text : "");
       }
       return fragment;
     });
@@ -146,7 +147,13 @@ function updateAlarmColumnFill(table: HTMLTableElement): void {
   const group = table.querySelector(":scope > colgroup");
   if (!group) return;
   const columns = [...group.querySelectorAll<HTMLTableColElement>("col:not([data-alarm-empty-column])")];
-  const widths = columns.map(column => column.style.width.endsWith("px") ? parseFloat(column.style.width) : NaN);
+  const widths = columns.map(column => {
+    const width = column.style.width;
+    if (width.endsWith("px")) return parseFloat(width);
+    if (column.hasAttribute("data-alarm-row-label") && width.endsWith("em"))
+      return parseFloat(width) * parseFloat(getComputedStyle(table).fontSize);
+    return NaN;
+  });
   const available = control.clientWidth;
   const configured = widths.reduce((total, width) => total + width, 0);
   const fill = widths.length > 0 && widths.every(width => width > 0) && configured < available;

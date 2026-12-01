@@ -3423,6 +3423,7 @@ public partial class HmiScreenToHtmlConverter
             ResolveStaticValue(alarmControl.Enabled, context);
         var showSortIcon = ResolveStaticValue(alarmControl.ShowSortIcon, context);
         var showSortIndex = ResolveStaticValue(alarmControl.ShowSortIndex, context);
+        var showRowLabels = ResolveStaticValue(alarmControl.ShowRowLabels, context) && (visibleColumns.Length > 0 || columns.Count == 0);
 
         html.Append("<hmi-alarm-control");
         AppendCommonAttributes(
@@ -3450,6 +3451,8 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "data-show-sort-index", ResolvePropertyPreview(alarmControl.ShowSortIndex, context));
         AppendAttribute(html, "data-auto-complete-rows", ResolvePropertyPreview(alarmControl.AutoCompleteRows, context));
         AppendAttribute(html, "data-auto-complete-columns", ResolvePropertyPreview(alarmControl.AutoCompleteColumns, context));
+        AppendAttribute(html, "data-show-row-labels", ResolvePropertyPreview(alarmControl.ShowRowLabels, context));
+        AppendAttribute(html, "data-row-label-alignment", ResolvePropertyPreview(alarmControl.RowLabelAlignment, context));
         AppendAttribute(html, "data-time-base", ResolvePropertyPreview(alarmControl.TimeBase, context));
         AppendAttribute(html, "data-shorten-cell-contents", ResolvePropertyPreview(alarmControl.ShortenCellContents, context));
         AppendAttribute(html, "data-shorten-column-titles", ResolvePropertyPreview(alarmControl.ShortenColumnTitles, context));
@@ -3548,9 +3551,14 @@ public partial class HmiScreenToHtmlConverter
         html.Append('"');
         AppendAlarmViewSettings(html, selectedSet, context);
         html.Append(" style=\"").Append(CreateAlarmTableStyle(alarmControl, context, selectedSet)).Append("\">");
-        if (visibleColumns.Length > 0)
+        if (visibleColumns.Length > 0 || showRowLabels)
         {
             html.Append("<colgroup>");
+            if (showRowLabels)
+            {
+                html.Append("<col data-alarm-row-label=\"\" style=\"width: 3em;\">");
+                if (visibleColumns.Length == 0) html.Append("<col>");
+            }
             foreach (var column in visibleColumns)
             {
                 html.Append("<col");
@@ -3584,6 +3592,7 @@ public partial class HmiScreenToHtmlConverter
         {
             var headerCellStyle = CreateAlarmTableHeaderCellStyle(alarmControl, context, gridCellStyle, selectedSet);
             html.Append("<thead><tr>");
+            if (showRowLabels) html.Append("<th aria-hidden=\"true\" style=\"").Append(headerCellStyle).Append("\"></th>");
             if (visibleColumns.Length == 0)
                 html.Append("<th style=\"").Append(headerCellStyle).Append("\">")
                     .Append(WebUtility.HtmlEncode(ResolveAlarmViewLabel(alarmControl.ViewKind)))
@@ -3652,7 +3661,7 @@ public partial class HmiScreenToHtmlConverter
             html.Append("</tr></thead>");
         }
         html.Append("<tbody><tr><td");
-        AppendAttribute(html, "colspan", Math.Max(visibleColumns.Length, 1).ToString(CultureInfo.InvariantCulture));
+        AppendAttribute(html, "colspan", (Math.Max(visibleColumns.Length, 1) + (showRowLabels ? 1 : 0)).ToString(CultureInfo.InvariantCulture));
         html.Append(" style=\"text-align: center;").Append(gridCellStyle)
             .Append(CreateAlarmShorteningStyle(alarmControl.ShortenCellContents, context));
         AppendColorStyle(html, "background-color", alarmControl.SelectionBackgroundColor);
@@ -3664,6 +3673,12 @@ public partial class HmiScreenToHtmlConverter
             html.Append(rowHeight == 0 ? "height: auto;" : "height: " + ToCss(rowHeight) + "px;");
         html.Append("\">Alarm data not loaded</td></tr></tbody></table>");
         html.Append("<template data-hmi-alarm-row><tr>");
+        if (showRowLabels)
+        {
+            var alignment = alarmControl.RowLabelAlignment is null ? HmiHorizontalAlignment.Left : ResolveStaticValue(alarmControl.RowLabelAlignment, context);
+            html.Append("<th scope=\"row\" data-alarm-row-label=\"\" style=\"").Append(gridCellStyle)
+                .Append("white-space: nowrap; overflow: hidden; text-align: ").Append(ToCss(alignment)).Append(";\"></th>");
+        }
         var rowColumns = visibleColumns.Length > 0 ? visibleColumns : columns.Count > 0 ? Array.Empty<HmiAlarmColumn>() : new[] { new HmiAlarmColumn { Type = HmiAlarmColumnType.Message } };
         foreach (var column in rowColumns)
         {
