@@ -5,6 +5,8 @@ namespace BaseHmiTypes.Screens.Widgets;
 
 public class HmiIOField : HmiTextWidgetBase
 {
+    /// <summary>Keeps the input field opaque until its configured opacity reaches zero.</summary>
+    public bool KeepFieldOpaqueUnderPartialTransparency { get; set; }
     public HmiIOField()
     {
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiIOField;

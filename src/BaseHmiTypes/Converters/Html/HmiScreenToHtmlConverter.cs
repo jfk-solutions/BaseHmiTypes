@@ -6780,7 +6780,9 @@ public partial class HmiScreenToHtmlConverter
     {
         var opacity = ResolveItemOpacity(item, context);
         var engineeringOpacity = context.Options.IncludeInvisibleItems && item.Visible != null && !ResolveStaticValue(item.Visible, context) ? 0.5d : 1d;
-        if (HasPartialTextSurfaceOpacity(item, opacity)) opacity = null;
+        if (opacity is > 0d and < 1d && (item is HmiText { KeepTextOpaqueUnderPartialTransparency: true } or
+            HmiIOField { KeepFieldOpaqueUnderPartialTransparency: true }))
+            opacity = null;
         if (opacity.HasValue || engineeringOpacity != 1d)
             html.Append("opacity: ").Append(ToCss(Clamp(opacity ?? 1d, 0d, 1d) * engineeringOpacity)).Append(';');
     }
@@ -6796,9 +6798,6 @@ public partial class HmiScreenToHtmlConverter
         }
         return opacityValue;
     }
-
-    private static bool HasPartialTextSurfaceOpacity(HmiScreenItemBase item, double? opacity) =>
-        item is HmiText { KeepTextOpaqueUnderPartialTransparency: true } && opacity is > 0d and < 1d;
 
     private static string WithSurfaceOpacity(string color, double opacity) =>
         opacity == 1d ? color : $"color-mix(in srgb, {color} {ToCss(opacity * 100)}%, transparent)";
