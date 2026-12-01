@@ -887,12 +887,12 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticAttribute(html, "data-fit-screen-to-window", screenWindow.FitScreenToWindow, context);
         AppendStaticAttribute(html, "data-fit-window-to-screen", screenWindow.FitWindowToScreen, context);
         AppendStaticAttribute(html, "data-show-scrollbars", screenWindow.ShowScrollBars, context);
-        AppendStaticAttribute(html, "data-zoom-percent", screenWindow.ZoomPercent, context);
+        AppendNumber("data-zoom-percent", screenWindow.ZoomPercent);
         AppendStaticAttribute(html, "data-interactive-zooming", screenWindow.InteractiveZooming, context);
-        AppendStaticAttribute(html, "data-picture-offset-x", screenWindow.OffsetLeft, context);
-        AppendStaticAttribute(html, "data-picture-offset-y", screenWindow.OffsetTop, context);
-        AppendStaticAttribute(html, "data-scroll-position-x", screenWindow.ScrollPositionLeft, context);
-        AppendStaticAttribute(html, "data-scroll-position-y", screenWindow.ScrollPositionTop, context);
+        AppendNumber("data-picture-offset-x", screenWindow.OffsetLeft);
+        AppendNumber("data-picture-offset-y", screenWindow.OffsetTop);
+        AppendNumber("data-scroll-position-x", screenWindow.ScrollPositionLeft);
+        AppendNumber("data-scroll-position-y", screenWindow.ScrollPositionTop);
         AppendCommonAttributes(html, screenWindow, context, additionalStyle: CreateScreenWindowStyle(screenWindow, resolved, context));
         html.Append(">");
 
@@ -928,6 +928,12 @@ public partial class HmiScreenToHtmlConverter
 
         html.Append("</div>");
         AppendScreenWindowScrollInitializer(html, screenWindow, context);
+
+        void AppendNumber(string attribute, HmiProperty<double>? property)
+        {
+            if (property is not null)
+                AppendAttribute(html, attribute, ToCss(ResolveScreenWindowNumber(property, context)));
+        }
 
         ValueTask<HmiScreenBase?> GetReferencedScreenAsync(string id) =>
             project is IHmiScopedScreenLookup scoped && screenStack.Count > 0
@@ -1008,8 +1014,8 @@ public partial class HmiScreenToHtmlConverter
         var scaleY = fitScreen && screenHeight > 0d
             ? screenWindow.Height.GetStaticValueOrDefault() / screenHeight
             : GetScreenWindowZoom(screenWindow, context);
-        var offsetX = Clamp(ResolveStaticValue(screenWindow.OffsetLeft, context), 0d, resolved.Width.GetStaticValueOrDefault());
-        var offsetY = Clamp(ResolveStaticValue(screenWindow.OffsetTop, context), 0d, resolved.Height.GetStaticValueOrDefault());
+        var offsetX = Clamp(ResolveScreenWindowNumber(screenWindow.OffsetLeft, context), 0d, resolved.Width.GetStaticValueOrDefault());
+        var offsetY = Clamp(ResolveScreenWindowNumber(screenWindow.OffsetTop, context), 0d, resolved.Height.GetStaticValueOrDefault());
         return "position: absolute; left: " + ToCss(-offsetX * scaleX) + "px; top: " +
             ToCss(-offsetY * scaleY) + "px; transform-origin: top left; transform: scale(" +
             ToCss(scaleX) + ", " + ToCss(scaleY) + ");";
@@ -1017,7 +1023,7 @@ public partial class HmiScreenToHtmlConverter
 
     private static double GetScreenWindowZoom(HmiScreenWindow screenWindow, HmiHtmlConvertContext context)
     {
-        var zoomPercent = ResolveStaticValue(screenWindow.ZoomPercent, context);
+        var zoomPercent = ResolveScreenWindowNumber(screenWindow.ZoomPercent, context);
         return zoomPercent > 0d ? zoomPercent / 100d : 1d;
     }
 
@@ -1025,7 +1031,13 @@ public partial class HmiScreenToHtmlConverter
         double screenExtent,
         HmiProperty<double>? offset,
         HmiHtmlConvertContext context) =>
-        Math.Max(0d, screenExtent - Clamp(ResolveStaticValue(offset, context), 0d, screenExtent));
+        Math.Max(0d, screenExtent - Clamp(ResolveScreenWindowNumber(offset, context), 0d, screenExtent));
+
+    private static double ResolveScreenWindowNumber(HmiProperty<double>? property, HmiHtmlConvertContext context)
+    {
+        var value = ResolveTagSnapshotValue(property, context);
+        return double.IsFinite(value) ? value : ResolveStaticValue(property, context);
+    }
 
     private static void AppendScreenWindowScrollInitializer(
         StringBuilder html,
@@ -1037,8 +1049,8 @@ public partial class HmiScreenToHtmlConverter
             || ResolveStaticValue(screenWindow.FitWindowToScreen, context))
             return;
 
-        var scrollLeft = Math.Max(0d, ResolveStaticValue(screenWindow.ScrollPositionLeft, context));
-        var scrollTop = Math.Max(0d, ResolveStaticValue(screenWindow.ScrollPositionTop, context));
+        var scrollLeft = Math.Max(0d, ResolveScreenWindowNumber(screenWindow.ScrollPositionLeft, context));
+        var scrollTop = Math.Max(0d, ResolveScreenWindowNumber(screenWindow.ScrollPositionTop, context));
         if (scrollLeft == 0d && scrollTop == 0d)
             return;
 
@@ -4167,7 +4179,7 @@ public partial class HmiScreenToHtmlConverter
         var textList = symbolicIoField.States.Count == 0
             ? await ResolveSymbolicTextListAsync(symbolicIoField, project, context, cancellationToken).ConfigureAwait(false)
             : null;
-        var graphicListReference = ResolveSymbolicSnapshotValue(symbolicIoField.GraphicListReference, context, allowTypeConversion: false);
+        var graphicListReference = ResolveTagSnapshotValue(symbolicIoField.GraphicListReference, context, allowTypeConversion: false);
         var graphicList = symbolicIoField.States.Count == 0 && textList is null && project is not null
             ? await ResolveProjectListAsync(graphicListReference, project,
                 HmiProjectItemKind.GraphicList, project.GetGraphicListAsync, cancellationToken).ConfigureAwait(false)
@@ -4199,7 +4211,7 @@ public partial class HmiScreenToHtmlConverter
         if (unmatchedCaption is null && graphicList is null)
             selectedState ??= rows.FirstOrDefault();
         var imageBlink = selectedState is not null && (graphicList is null && symbolicIoField.PictureFlashEnabled is { } flashEnabled
-            ? ResolveSymbolicSnapshotValue(flashEnabled, context)
+            ? ResolveTagSnapshotValue(flashEnabled, context)
             : selectedState.ImageBlink);
         if (selectedState is not null &&
             (selectedState.Image is not null || imageBlink && selectedState.AlternateImage is not null))
@@ -4425,8 +4437,8 @@ public partial class HmiScreenToHtmlConverter
         string.IsNullOrWhiteSpace(name) ? null : new HmiImageSource { ImageId = name, ImageName = name };
 
     private static HmiColor? ResolvePictureColorKey(HmiPictureColorKey key, HmiHtmlConvertContext context) =>
-        key.Color is not null && ResolveSymbolicSnapshotValue(key.Enabled, context)
-            ? ResolveSymbolicSnapshotValue(key.Color, context, allowTypeConversion: false)
+        key.Color is not null && ResolveTagSnapshotValue(key.Enabled, context)
+            ? ResolveTagSnapshotValue(key.Color, context, allowTypeConversion: false)
             : null;
 
     private static void AppendSymbolicMissingPicture(StringBuilder html, string? phaseStyle = null)
@@ -4445,7 +4457,7 @@ public partial class HmiScreenToHtmlConverter
         if (field.Value is null)
             return null;
 
-        var value = ResolveSymbolicSnapshotValue(field.Value, context);
+        var value = ResolveTagSnapshotValue(field.Value, context);
         if (triggerMode is not (HmiStateTriggerMode.LeastSignificantBit or HmiStateTriggerMode.SingleSetBit))
             return value;
 
@@ -4456,11 +4468,11 @@ public partial class HmiScreenToHtmlConverter
         if (triggerMode == HmiStateTriggerMode.SingleSetBit)
             return System.Numerics.BitOperations.IsPow2(mask) ? System.Numerics.BitOperations.TrailingZeroCount(mask) : null;
 
-        var bit = ResolveSymbolicSnapshotValue(field.StateBitNumber, context);
+        var bit = ResolveTagSnapshotValue(field.StateBitNumber, context);
         return bit is >= 0 and <= 31 ? (mask >> bit) & 1u : null;
     }
 
-    private static T? ResolveSymbolicSnapshotValue<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, bool allowTypeConversion = true)
+    private static T? ResolveTagSnapshotValue<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, bool allowTypeConversion = true)
     {
         if (property is HmiTagProperty<T> tag &&
             tag.BindingSettings is null or { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: null } &&
