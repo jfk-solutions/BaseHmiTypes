@@ -217,15 +217,24 @@ export class HmiTrendControl extends HTMLElement {
     const borderColor = normalizeTransparent(computed.borderTopColor, "#a8acb2");
     const rawBorderWidth = parseFloat(computed.borderTopWidth);
     const borderWidth = Number.isFinite(rawBorderWidth) ? rawBorderWidth : 0;
-    const configuredValueAxes = parsePens(this.getAttribute("value-axes"));
-    const axesByName = new Map(configuredValueAxes.map(axis => [axis.valueAxisName, axis]));
-    const pens = parsePens(this.getAttribute("pens")).map(pen => {
+    const savedValueAxes = parsePens(this.getAttribute("value-axes"));
+    const axesByName = new Map(savedValueAxes.map(axis => [axis.valueAxisName, axis]));
+    const savedPens = parsePens(this.getAttribute("pens")).map(pen => {
       const axis = pen.valueAxisName ? axesByName.get(pen.valueAxisName) : undefined;
       return axis ? { ...pen, ...axis, number: pen.number, trendWindowName: pen.trendWindowName, timeAxisName: pen.timeAxisName, renderWindowName: axis.trendWindowName ?? pen.trendWindowName } : pen;
     });
-    const visiblePens = pens.filter(pen => pen.visible !== false);
     const trendWindows = parseTrendWindows(this.getAttribute("trend-windows"));
     const visibleTrendWindows = trendWindows.filter(window => window.visible);
+    const windowsWithData = new Set(visibleTrendWindows.map(window => window.name));
+    const automaticRanges = resolveAutomaticValueRanges(trendWindows.length ? savedPens.filter(pen =>
+      windowsWithData.has(pen.renderWindowName ?? pen.trendWindowName ?? trendWindows[0]!.name)) : savedPens, runtime);
+    const applyRange = (pen: TrendPen): TrendPen => {
+      const range = pen.valueAxisName && automaticRanges.get(pen.valueAxisName);
+      return range && pen.valueAxisAutoScale === true ? { ...pen, ...range, valueAxisAutoScale: false } : pen;
+    };
+    const configuredValueAxes = savedValueAxes.map(applyRange);
+    const pens = savedPens.map(applyRange);
+    const visiblePens = pens.filter(pen => pen.visible !== false);
     if (readBooleanAttribute(this, "reverse-trend-window-order", false)) visibleTrendWindows.reverse();
     const firstPen = visiblePens[0] ?? pens[0];
     const xyPlot = this.getAttribute("chart-style") === "XYPlot";
@@ -861,6 +870,47 @@ function collectValueAxes(pens: readonly TrendPen[], configuredAxes: readonly Tr
   return [...axes.values()];
 }
 
+function resolveAutomaticValueRanges(pens: readonly TrendPen[], runtime: RuntimeTrendData | undefined):
+  Map<string, { minimum: number; maximum: number }> {
+  const ranges = new Map<string, { minimum: number; maximum: number }>();
+  if (!runtime) return ranges;
+  const seriesByNumber = new Map(runtime.series.map(series => [series.number, series]));
+  for (const pen of pens) {
+    const name = pen.valueAxisName;
+    if (!name || pen.valueAxisAutoScale !== true || pen.visible === false) continue;
+    const scaleType = pen.axisScaleType ?? 0;
+    for (const point of seriesByNumber.get(pen.number)?.points ?? []) {
+      if (point.time < runtime.from || point.time > runtime.to || point.quality === "bad" || point.value === null ||
+        !Number.isFinite(scaledValue(point.value, scaleType))) continue;
+      const range = ranges.get(name);
+      if (range) {
+        range.minimum = Math.min(range.minimum, point.value);
+        range.maximum = Math.max(range.maximum, point.value);
+      } else {
+        ranges.set(name, { minimum: point.value, maximum: point.value });
+      }
+    }
+  }
+  for (const [name, range] of ranges) {
+    if (range.minimum !== range.maximum) continue;
+    const value = range.minimum;
+    const delta = value === 0 ? 1 : Math.max(Number.MIN_VALUE, Math.abs(value) * 0.05);
+    const minimum = value - delta;
+    const maximum = value + delta;
+    if (Number.isFinite(minimum) && Number.isFinite(scaledValue(minimum, value > 0 ? 1 : value < 0 ? 2 : 0)))
+      range.minimum = minimum;
+    if (Number.isFinite(maximum) && Number.isFinite(scaledValue(maximum, value > 0 ? 1 : value < 0 ? 2 : 0)))
+      range.maximum = maximum;
+  }
+  return ranges;
+}
+
+function scaledValue(value: number, scaleType: number): number {
+  if (scaleType === 1) return Math.log(value);
+  if (scaleType === 2) return -Math.log(-value);
+  return value;
+}
+
 function parseXValueAxes(value: string | null): NumericXAxis[] {
   if (!value) return [];
   try {
@@ -1148,6 +1198,9 @@ function renderPens(
     const penMaximumCandidate = pen.maximum ?? maximumValue;
     const penMaximum = penMaximumCandidate === penMinimum ? penMinimum + 1 : penMaximumCandidate;
     const penScaleType = pen.axisScaleType ?? 0;
+    const scaledMinimum = scaledValue(penMinimum, penScaleType);
+    const scaledMaximum = scaledValue(penMaximum, penScaleType);
+    const span = scaledMaximum - scaledMinimum;
     const penExponentialFormat = pen.exponentialFormat === true;
     const penDecimalPlaces = pen.autoDecimalPlaces === true
       ? automaticDecimalPlaces(penMinimum, penMaximum, penScaleType)
@@ -1157,8 +1210,13 @@ function renderPens(
     const breaks: number[] = [0];
     if (runtime) for (const point of runtime.series.find(series => series.number === pen.number)?.points ?? []) {
       if (point.time < runtime.from || point.time > runtime.to) continue;
-      if (point.quality === 'bad' || point.value === null || penScaleType === 1 && (point.value <= 0 || penMinimum <= 0 || penMaximum <= 0)) { if (breaks.at(-1) !== points.length) breaks.push(points.length); continue; }
-      const ratio = penScaleType === 1 ? (Math.log(point.value)-Math.log(penMinimum))/(Math.log(penMaximum)-Math.log(penMinimum)) : (point.value-penMinimum)/(penMaximum-penMinimum);
+      const value = point.value === null ? NaN : scaledValue(point.value, penScaleType);
+      if (point.quality === 'bad' || point.value === null || !Number.isFinite(value) ||
+        !Number.isFinite(span) || span === 0) {
+        if (breaks.at(-1) !== points.length) breaks.push(points.length);
+        continue;
+      }
+      const ratio = (value - scaledMinimum) / span;
       points.push({x:runtimePosition(runtime,point.time,xAxisFlipped),y:clamp(100-ratio*100,0,100),value:point.value,uncertain:point.quality === 'uncertain'});
     }
     else for (let point = 0; point <= 20; point++) {
