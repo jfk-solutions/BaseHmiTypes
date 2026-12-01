@@ -5,6 +5,29 @@ export class HmiAlarmControlElement extends HTMLElement {
   private snapshot?: HmiAlarmDisplayData;
   constructor() {
     super();
+    this.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      const handle = getColumnResizeHandle(event);
+      const column = handle && getColumnResize(handle);
+      if (!handle || !column) return;
+      event.preventDefault();
+      handle.focus();
+      handle.setPointerCapture(event.pointerId);
+      const move = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId === event.pointerId)
+          column.resize(column.width + (moveEvent.clientX - event.clientX) * column.scale);
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("lostpointercapture", () => handle.removeEventListener("pointermove", move), { once: true });
+    });
+    this.addEventListener("keydown", event => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      const handle = getColumnResizeHandle(event);
+      const column = handle && getColumnResize(handle);
+      if (!column) return;
+      event.preventDefault();
+      column.resize(column.width + (event.key === "ArrowRight" ? 8 : -8) * Math.sign(column.scale));
+    });
     this.addEventListener("click", event => {
       if (!(event.target instanceof Element)) return;
       const action = event.target.closest<HTMLButtonElement>("[data-alarm-action]");
@@ -24,7 +47,13 @@ export class HmiAlarmControlElement extends HTMLElement {
     this.snapshot = data && structuredClone(data); this.refresh();
   }
   setAlarmData(data: HmiAlarmDisplayData): void { this.alarmData = data; }
-  connectedCallback(): void { queueMicrotask(() => this.refresh()); }
+  connectedCallback(): void {
+    queueMicrotask(() => {
+      this.refresh();
+      for (const handle of this.querySelectorAll<HTMLElement>("[data-alarm-column-resize]"))
+        handle.setAttribute("aria-valuenow", String(handle.closest("th")?.offsetWidth ?? 0));
+    });
+  }
   /** Reapply the process image after a host updates static layout or binding properties. */
   refresh(): void {
     const table = this.querySelector<HTMLTableElement>("table.hmi-alarm-table");
@@ -65,6 +94,40 @@ export class HmiAlarmControlElement extends HTMLElement {
     for (const button of this.querySelectorAll<HTMLButtonElement>('button[data-alarm-action="acknowledge"]'))
       button.disabled = button.dataset.enabled === "false" || this.dataset.readOnlyMode === "true" || !(this.snapshot?.rows ?? []).some(row => this.snapshot!.selectedKeys?.includes(row.key) && row.canAcknowledge);
   }
+}
+
+function getColumnResizeHandle(event: Event): HTMLElement | null {
+  return event.target instanceof Element ? event.target.closest<HTMLElement>("[data-alarm-column-resize]") : null;
+}
+
+function getColumnResize(handle: HTMLElement) {
+  const header = handle.closest("th");
+  const table = header?.closest("table");
+  const headers = table?.tHead?.rows[0]?.cells;
+  const columns = table?.querySelectorAll<HTMLTableColElement>(":scope > colgroup > col");
+  if (!header || !table || !headers || !columns || columns.length !== headers.length) return undefined;
+  const index = header.cellIndex;
+  const widths = Array.from(headers, cell => cell.offsetWidth);
+  const width = widths[index];
+  if (width === undefined || width === 0) return undefined;
+  const visualWidth = header.getBoundingClientRect().width;
+  if (visualWidth <= 0) return undefined;
+  const scale = width / visualWidth * (getComputedStyle(header).direction === "rtl" ? -1 : 1);
+  const tableWidth = table.offsetWidth;
+  const minimum = Number(header.dataset.minimumWidth);
+  const maximum = Number(header.dataset.maximumWidth);
+  const minWidth = Number.isFinite(minimum) && minimum > 0 ? minimum : 16;
+  const maxWidth = Number.isFinite(maximum) && maximum >= minWidth ? maximum : Infinity;
+  return {
+    width, scale,
+    resize(requested: number) {
+      const nextWidth = Math.round(Math.max(minWidth, Math.min(maxWidth, requested)));
+      for (const [columnIndex, column] of columns.entries())
+        column.style.width = `${columnIndex === index ? nextWidth : widths[columnIndex]}px`;
+      table.style.width = `${tableWidth + nextWidth - width}px`;
+      handle.setAttribute("aria-valuenow", String(nextWidth));
+    },
+  };
 }
 
 /** Configured alarm banner, defaulting to one visible message. */

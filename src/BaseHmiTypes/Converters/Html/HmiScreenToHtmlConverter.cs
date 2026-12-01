@@ -3419,6 +3419,8 @@ public partial class HmiScreenToHtmlConverter
             .Where(column => column.Visible is null || ResolveStaticValue(column.Visible, context))
             .OrderBy(column => column.Order is null ? int.MaxValue : ResolveStaticValue(column.Order, context))
             .ToArray();
+        var allowColumnResize = ResolveStaticValue(selectedSet?.AllowColumnResize ?? alarmControl.AllowColumnResize, context) &&
+            ResolveStaticValue(alarmControl.Enabled, context);
 
         html.Append("<hmi-alarm-control");
         AppendCommonAttributes(
@@ -3585,6 +3587,8 @@ public partial class HmiScreenToHtmlConverter
                 headingIndex++;
                 html.Append("<th style=\"").Append(headerCellStyle).Append(alarmControl.ShortenColumnTitles is null
                     ? "overflow: hidden; text-overflow: ellipsis;" : string.Empty);
+                if (allowColumnResize)
+                    html.Append("position: relative;");
                 if (column.AutoSize is null || !ResolveStaticValue(column.AutoSize, context))
                     if (column.Width is not null && IsFinite(ResolveStaticValue(column.Width, context)) && ResolveStaticValue(column.Width, context) >= 0)
                         html.Append("width: ").Append(ToCss(ResolveStaticValue(column.Width, context))).Append("px;");
@@ -3624,7 +3628,15 @@ public partial class HmiScreenToHtmlConverter
                 AppendAttribute(html, "data-show-date", ResolvePropertyPreview(column.ShowDate, context));
                 AppendAttribute(html, "data-symbol", column.Symbol);
                 html.Append('>');
-                AppendGridHeaderText(html, columnHeaderType == 1 ? headingIndex.ToString(CultureInfo.InvariantCulture) : column.HeaderText?.GetDisplayText(context.CultureInfo) ?? column.SourceType ?? column.Type.ToString(), column.HeaderTextTrimming);
+                var heading = columnHeaderType == 1 ? headingIndex.ToString(CultureInfo.InvariantCulture)
+                    : column.HeaderText?.GetDisplayText(context.CultureInfo) ?? column.SourceType ?? column.Type.ToString();
+                AppendGridHeaderText(html, heading, column.HeaderTextTrimming);
+                if (allowColumnResize)
+                {
+                    html.Append("<span data-alarm-column-resize=\"\" role=\"separator\" aria-orientation=\"vertical\" tabindex=\"0\"");
+                    AppendAttribute(html, "aria-label", $"Resize column {heading}");
+                    html.Append(" style=\"position: absolute; inset-block: 0; inset-inline-end: 0; width: 7px; cursor: col-resize; touch-action: none;\"></span>");
+                }
                 html.Append("</th>");
             }
             html.Append("</tr></thead>");
