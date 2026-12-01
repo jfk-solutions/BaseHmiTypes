@@ -6346,6 +6346,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
     togglesValueRuler: button.togglesValueRuler ? true : undefined,
     togglesStatisticsRulers: button.togglesStatisticsRulers ? true : undefined,
     togglesDisplayUpdate: button.togglesDisplayUpdate ? true : undefined,
+    archiveNavigation: button.archiveNavigation,
     active: getStaticValue(button.active),
     sourceType:button.sourceType, visible:getStaticValue(button.visible), enabled:getStaticValue(button.enabled),
     order:getStaticValue(button.order), beginGroup:getStaticValue(button.beginGroup), tooltip:button.tooltip?.getText(context.options.cultureLcid),
