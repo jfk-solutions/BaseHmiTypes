@@ -4466,16 +4466,20 @@ public partial class HmiScreenToHtmlConverter
         if (triggerMode is not (HmiStateTriggerMode.LeastSignificantBit or HmiStateTriggerMode.SingleSetBit))
             return value;
 
-        if (value is not (>= int.MinValue and <= uint.MaxValue) || value != Math.Truncate(value))
+        if (ToSelectionMask(value) is not uint mask)
             return null;
 
-        var mask = unchecked((uint)(long)value);
         if (triggerMode == HmiStateTriggerMode.SingleSetBit)
             return System.Numerics.BitOperations.IsPow2(mask) ? System.Numerics.BitOperations.TrailingZeroCount(mask) : null;
 
         var bit = ResolveTagSnapshotValue(field.StateBitNumber, context);
         return bit is >= 0 and <= 31 ? (mask >> bit) & 1u : null;
     }
+
+    private static uint? ToSelectionMask(double value) =>
+        value is >= int.MinValue and <= uint.MaxValue && value == Math.Truncate(value)
+            ? unchecked((uint)(long)value)
+            : null;
 
     private static T? ResolveTagSnapshotValue<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, bool allowTypeConversion = true)
     {
@@ -4488,12 +4492,18 @@ public partial class HmiScreenToHtmlConverter
         bool allowTypeConversion, out T? converted)
     {
         converted = default;
+        return TryGetDirectTagSnapshot(property, context, out var value) &&
+            (allowTypeConversion || value is T) &&
+            TryConvertPreviewValue(value, out converted);
+    }
+
+    private static bool TryGetDirectTagSnapshot<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, out object? value)
+    {
+        value = null;
         return property is HmiTagProperty<T> tag &&
             tag.BindingSettings is null or { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: null } &&
             (tag.BindingSettings?.TagName ?? tag.TagName) is { } tagName &&
-            context.TryGetTagValue(tagName, out var value) &&
-            (allowTypeConversion || value is T) &&
-            TryConvertPreviewValue(value, out converted);
+            context.TryGetTagValue(tagName, out value);
     }
 
     private static bool MatchesStateValue(HmiState state, double value)
@@ -4647,6 +4657,10 @@ public partial class HmiScreenToHtmlConverter
     {
         uint? selectedFields = selectionGroup is HmiListBox { SelectedFields: not null } listBox
             ? ResolveStaticValue(listBox.SelectedFields, context) : null;
+        if (selectionGroup is HmiListBox { SelectedFields: { } maskBinding } &&
+            TryGetDirectTagSnapshot(maskBinding, context, out var snapshot) &&
+            TryConvertPreviewValue<double>(snapshot, out var numericMask))
+            selectedFields = ToSelectionMask(numericMask) ?? selectedFields;
         double? selectedValue = selectionGroup.Indicator is not null
             ? ResolveStaticValue(selectionGroup.Indicator, context)
             : selectionGroup.Value is null ? null : ResolveStaticValue(selectionGroup.Value, context);
