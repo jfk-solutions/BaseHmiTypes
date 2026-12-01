@@ -832,13 +832,13 @@ export class HmiScreenToHtmlConverter {
     appendStaticAttribute(html, "data-fit-screen-to-window", screenWindow.fitScreenToWindow);
     appendStaticAttribute(html, "data-fit-window-to-screen", screenWindow.fitWindowToScreen);
     appendStaticAttribute(html, "data-show-scrollbars", screenWindow.showScrollBars);
-    appendStaticAttribute(html, "data-zoom-percent", screenWindow.zoomPercent);
+    appendNumber("data-zoom-percent", screenWindow.zoomPercent);
     appendStaticAttribute(html, "data-interactive-zooming", screenWindow.interactiveZooming);
-    appendStaticAttribute(html, "data-picture-offset-x", screenWindow.offsetLeft);
-    appendStaticAttribute(html, "data-picture-offset-y", screenWindow.offsetTop);
-    appendStaticAttribute(html, "data-scroll-position-x", screenWindow.scrollPositionLeft);
-    appendStaticAttribute(html, "data-scroll-position-y", screenWindow.scrollPositionTop);
-    appendCommonAttributes(html, screenWindow, context, true, createScreenWindowStyle(screenWindow, resolved));
+    appendNumber("data-picture-offset-x", screenWindow.offsetLeft);
+    appendNumber("data-picture-offset-y", screenWindow.offsetTop);
+    appendNumber("data-scroll-position-x", screenWindow.scrollPositionLeft);
+    appendNumber("data-scroll-position-y", screenWindow.scrollPositionTop);
+    appendCommonAttributes(html, screenWindow, context, true, createScreenWindowStyle(screenWindow, resolved, context));
     html.push(">");
     if (resolved === undefined) {
       if (screenName || screenId) {
@@ -853,12 +853,12 @@ export class HmiScreenToHtmlConverter {
       appendAttribute(html, "class", context.options.missingScreenPlaceholderCssClass);
       html.push(">Recursive screen reference</div>");
     } else {
-      const contentStyle = createScreenWindowContentStyle(screenWindow, resolved);
+      const contentStyle = createScreenWindowContentStyle(screenWindow, resolved, context);
       if (contentStyle !== undefined) {
         html.push('<div class="hmi-screen-window-content"');
         appendAttribute(html, "style", contentStyle);
         html.push("><div");
-        appendAttribute(html, "style", createScreenWindowTransformStyle(screenWindow, resolved));
+        appendAttribute(html, "style", createScreenWindowTransformStyle(screenWindow, resolved, context));
         html.push(">");
       }
       html.push(await this.convertCoreAsync(
@@ -876,7 +876,11 @@ export class HmiScreenToHtmlConverter {
       }
     }
     html.push("</div>");
-    appendScreenWindowScrollInitializer(html, screenWindow);
+    appendScreenWindowScrollInitializer(html, screenWindow, context);
+
+    function appendNumber(attribute: string, property: HmiProperty<number> | undefined): void {
+      if (property !== undefined) appendAttribute(html, attribute, toCss(resolveScreenWindowNumber(property, context)));
+    }
   }
 }
 
@@ -916,15 +920,15 @@ function appendHostedWindowCaption(html: string[], container: HmiCustomWidgetCon
   html.push("</div>");
 }
 
-function createScreenWindowStyle(screenWindow: HmiScreenWindow, resolved: HmiScreenBase | undefined): string {
+function createScreenWindowStyle(screenWindow: HmiScreenWindow, resolved: HmiScreenBase | undefined, context: HmiHtmlConvertContext): string {
   const fitScreen = getStaticValueOrDefault(screenWindow.fitScreenToWindow, false);
   const fitWindow = getStaticValueOrDefault(screenWindow.fitWindowToScreen, false);
   const showScrollBars = getStaticValueOrDefault(screenWindow.showScrollBars, false);
-  const zoom = getScreenWindowZoom(screenWindow);
+  const zoom = getScreenWindowZoom(screenWindow, context);
   let style = "";
   if (fitWindow && !fitScreen && resolved !== undefined) {
-    const contentWidth = getScreenWindowContentExtent(getStaticValueOrDefault(resolved.width, 0), screenWindow.offsetLeft);
-    const contentHeight = getScreenWindowContentExtent(getStaticValueOrDefault(resolved.height, 0), screenWindow.offsetTop);
+    const contentWidth = getScreenWindowContentExtent(getStaticValueOrDefault(resolved.width, 0), screenWindow.offsetLeft, context);
+    const contentHeight = getScreenWindowContentExtent(getStaticValueOrDefault(resolved.height, 0), screenWindow.offsetTop, context);
     style += `width: ${toCss(contentWidth * zoom)}px;`;
     style += `height: ${toCss(contentHeight * zoom)}px;`;
   }
@@ -936,13 +940,14 @@ function createScreenWindowStyle(screenWindow: HmiScreenWindow, resolved: HmiScr
 function createScreenWindowContentStyle(
   screenWindow: HmiScreenWindow,
   resolved: HmiScreenBase,
+  context: HmiHtmlConvertContext,
 ): string | undefined {
   const fitScreen = getStaticValueOrDefault(screenWindow.fitScreenToWindow, false);
-  const zoom = getScreenWindowZoom(screenWindow);
+  const zoom = getScreenWindowZoom(screenWindow, context);
   const sourceWidth = getStaticValueOrDefault(resolved.width, 0);
   const sourceHeight = getStaticValueOrDefault(resolved.height, 0);
-  const screenWidth = getScreenWindowContentExtent(sourceWidth, screenWindow.offsetLeft);
-  const screenHeight = getScreenWindowContentExtent(sourceHeight, screenWindow.offsetTop);
+  const screenWidth = getScreenWindowContentExtent(sourceWidth, screenWindow.offsetLeft, context);
+  const screenHeight = getScreenWindowContentExtent(sourceHeight, screenWindow.offsetTop, context);
   const windowWidth = getStaticValueOrDefault(screenWindow.width, 0);
   const windowHeight = getStaticValueOrDefault(screenWindow.height, 0);
   let scaleX: number;
@@ -959,45 +964,50 @@ function createScreenWindowContentStyle(
   return `position: relative; width: ${toCss(screenWidth * scaleX)}px; height: ${toCss(screenHeight * scaleY)}px; overflow: hidden;`;
 }
 
-function createScreenWindowTransformStyle(screenWindow: HmiScreenWindow, resolved: HmiScreenBase): string {
+function createScreenWindowTransformStyle(screenWindow: HmiScreenWindow, resolved: HmiScreenBase, context: HmiHtmlConvertContext): string {
   const fitScreen = getStaticValueOrDefault(screenWindow.fitScreenToWindow, false);
   const resolvedWidth = getStaticValueOrDefault(resolved.width, 0);
   const resolvedHeight = getStaticValueOrDefault(resolved.height, 0);
-  const screenWidth = getScreenWindowContentExtent(resolvedWidth, screenWindow.offsetLeft);
-  const screenHeight = getScreenWindowContentExtent(resolvedHeight, screenWindow.offsetTop);
-  const zoom = getScreenWindowZoom(screenWindow);
+  const screenWidth = getScreenWindowContentExtent(resolvedWidth, screenWindow.offsetLeft, context);
+  const screenHeight = getScreenWindowContentExtent(resolvedHeight, screenWindow.offsetTop, context);
+  const zoom = getScreenWindowZoom(screenWindow, context);
   const scaleX = fitScreen && screenWidth > 0
     ? getStaticValueOrDefault(screenWindow.width, 0) / screenWidth
     : zoom;
   const scaleY = fitScreen && screenHeight > 0
     ? getStaticValueOrDefault(screenWindow.height, 0) / screenHeight
     : zoom;
-  const offsetX = clampScreenWindowOffset(getStaticValueOrDefault(screenWindow.offsetLeft, 0), resolvedWidth);
-  const offsetY = clampScreenWindowOffset(getStaticValueOrDefault(screenWindow.offsetTop, 0), resolvedHeight);
+  const offsetX = clampScreenWindowOffset(resolveScreenWindowNumber(screenWindow.offsetLeft, context), resolvedWidth);
+  const offsetY = clampScreenWindowOffset(resolveScreenWindowNumber(screenWindow.offsetTop, context), resolvedHeight);
   return `position: absolute; left: ${toCss(-offsetX * scaleX)}px; top: ${toCss(-offsetY * scaleY)}px; transform-origin: top left; transform: scale(${toCss(scaleX)}, ${toCss(scaleY)});`;
 }
 
-function getScreenWindowZoom(screenWindow: HmiScreenWindow): number {
-  const zoomPercent = getStaticValueOrDefault(screenWindow.zoomPercent, 0);
+function getScreenWindowZoom(screenWindow: HmiScreenWindow, context: HmiHtmlConvertContext): number {
+  const zoomPercent = resolveScreenWindowNumber(screenWindow.zoomPercent, context);
   return zoomPercent > 0 ? zoomPercent / 100 : 1;
 }
 
-function getScreenWindowContentExtent(screenExtent: number, offset: HmiProperty<number> | undefined): number {
-  return Math.max(0, screenExtent - clampScreenWindowOffset(getStaticValueOrDefault(offset, 0), screenExtent));
+function getScreenWindowContentExtent(screenExtent: number, offset: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number {
+  return Math.max(0, screenExtent - clampScreenWindowOffset(resolveScreenWindowNumber(offset, context), screenExtent));
+}
+
+function resolveScreenWindowNumber(property: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number {
+  const value = resolveTagSnapshotValue(property, context, tryConvertFaceplateDoubleValue) ?? 0;
+  return Number.isFinite(value) ? value : resolveStaticValue(property, context, tryConvertFaceplateDoubleValue) ?? 0;
 }
 
 function clampScreenWindowOffset(offset: number, screenExtent: number): number {
   return Math.min(Math.max(offset, 0), screenExtent);
 }
 
-function appendScreenWindowScrollInitializer(html: string[], screenWindow: HmiScreenWindow): void {
+function appendScreenWindowScrollInitializer(html: string[], screenWindow: HmiScreenWindow, context: HmiHtmlConvertContext): void {
   if (!getStaticValueOrDefault(screenWindow.showScrollBars, false)
       || getStaticValueOrDefault(screenWindow.fitScreenToWindow, false)
       || getStaticValueOrDefault(screenWindow.fitWindowToScreen, false)) {
     return;
   }
-  const scrollLeft = Math.max(0, getStaticValueOrDefault(screenWindow.scrollPositionLeft, 0));
-  const scrollTop = Math.max(0, getStaticValueOrDefault(screenWindow.scrollPositionTop, 0));
+  const scrollLeft = Math.max(0, resolveScreenWindowNumber(screenWindow.scrollPositionLeft, context));
+  const scrollTop = Math.max(0, resolveScreenWindowNumber(screenWindow.scrollPositionTop, context));
   if (scrollLeft === 0 && scrollTop === 0) return;
   html.push(`<script>(e=>{e.scrollLeft=${toCss(scrollLeft)};e.scrollTop=${toCss(scrollTop)};})(document.currentScript.previousElementSibling)</script>`);
 }
@@ -4719,7 +4729,7 @@ async function appendSymbolicInput(
   const textList = symbolicIoField.states.length === 0
     ? await resolveSymbolicTextList(symbolicIoField, project, context, signal)
     : undefined;
-  const graphicListReference = resolveSymbolicSnapshotValue(symbolicIoField.graphicListReference, context,
+  const graphicListReference = resolveTagSnapshotValue(symbolicIoField.graphicListReference, context,
     value => typeof value === "string" ? value : undefined);
   const graphicList = symbolicIoField.states.length === 0 && textList === undefined && project !== undefined
     ? await resolveProjectList(graphicListReference,
@@ -4750,7 +4760,7 @@ async function appendSymbolicInput(
     selectedState ??= rows[0];
   }
   const imageBlink = (graphicList === undefined
-    ? resolveSymbolicSnapshotValue(symbolicIoField.pictureFlashEnabled, context, tryConvertFaceplateBooleanValue)
+    ? resolveTagSnapshotValue(symbolicIoField.pictureFlashEnabled, context, tryConvertFaceplateBooleanValue)
     : undefined) ?? selectedState?.imageBlink;
   if (selectedState !== undefined &&
       (selectedState.image !== undefined || imageBlink && selectedState.alternateImage !== undefined)) {
@@ -4964,8 +4974,8 @@ function createGraphicListImageReference(name: string | undefined): HmiImageSour
 }
 
 function resolvePictureColorKey(key: HmiPictureColorKey, context: HmiHtmlConvertContext): HmiColor | undefined {
-  return key.color !== undefined && resolveSymbolicSnapshotValue(key.enabled, context, tryConvertFaceplateBooleanValue)
-    ? resolveSymbolicSnapshotValue(key.color, context, tryConvertFaceplateColorValue)
+  return key.color !== undefined && resolveTagSnapshotValue(key.enabled, context, tryConvertFaceplateBooleanValue)
+    ? resolveTagSnapshotValue(key.color, context, tryConvertFaceplateColorValue)
     : undefined;
 }
 
@@ -4980,7 +4990,7 @@ function appendSymbolicMissingPicture(html: string[], phaseStyle?: string): void
 }
 
 function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateTriggerMode | undefined, context: HmiHtmlConvertContext): number | undefined {
-  const value = resolveSymbolicSnapshotValue(field.value, context, tryConvertFaceplateDoubleValue);
+  const value = resolveTagSnapshotValue(field.value, context, tryConvertFaceplateDoubleValue);
   if (value === undefined || (triggerMode !== HmiStateTriggerMode.LeastSignificantBit && triggerMode !== HmiStateTriggerMode.SingleSetBit)) {
     return value;
   }
@@ -4994,11 +5004,11 @@ function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateT
     return mask !== 0 && (mask & (mask - 1)) === 0 ? 31 - Math.clz32(mask) : undefined;
   }
 
-  const bit = resolveSymbolicSnapshotValue(field.stateBitNumber, context, tryConvertFaceplateInt32Value) ?? 0;
+  const bit = resolveTagSnapshotValue(field.stateBitNumber, context, tryConvertFaceplateInt32Value) ?? 0;
   return Number.isInteger(bit) && bit >= 0 && bit <= 31 ? (mask >>> bit) & 1 : undefined;
 }
 
-function resolveSymbolicSnapshotValue<T>(
+function resolveTagSnapshotValue<T>(
   property: HmiProperty<T> | undefined, context: HmiHtmlConvertContext, convert: (value: unknown) => T | undefined,
 ): T | undefined {
   if (property?.kind === HmiPropertyKind.Tag) {
