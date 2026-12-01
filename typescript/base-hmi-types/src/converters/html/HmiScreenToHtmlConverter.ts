@@ -4892,7 +4892,7 @@ async function appendSymbolicInput(
   if (unmatchedCaption !== undefined) {
     html.push('<option value="" disabled="disabled" selected="selected">', escapeHtml(unmatchedCaption), "</option>");
   }
-  for (const state of getSortedTextListStates(rows, getStaticValue(symbolicIoField.textListSort), context)) {
+  for (const state of getSortedTextListStates(rows, resolveTextListSort(symbolicIoField.textListSort, context), context)) {
     let optionValue = state.value;
     if (binaryList) {
       if (optionValue === undefined || !Number.isInteger(optionValue) || optionValue < 0 || optionValue > 31) continue;
@@ -4909,6 +4909,13 @@ async function appendSymbolicInput(
     html.push("</option>");
   }
   html.push("</select>");
+}
+
+function resolveTextListSort(sort: HmiProperty<HmiTextListSort> | undefined, context: HmiHtmlConvertContext): HmiTextListSort | undefined {
+  return resolveTagSnapshotValue(sort, context, snapshot => {
+    const mode = tryConvertFaceplateDoubleValue(snapshot);
+    return mode === 0 || mode === 1 || mode === 2 ? mode as HmiTextListSort : undefined;
+  });
 }
 
 function getSortedTextListStates(rows: readonly HmiState[], sort: HmiTextListSort | undefined, context: HmiHtmlConvertContext): readonly HmiState[] {
@@ -5256,11 +5263,7 @@ async function appendSelectionList(
       : output;
     selectedState = linkedRows.find(state => matchValue !== undefined && matchesStateValue(state, matchValue))
       ?? linkedRows.find(state => state.isDefault);
-    const sort = resolveTagSnapshotValue(selectionGroup.textListSort, context, snapshot => {
-      const mode = tryConvertFaceplateDoubleValue(snapshot);
-      return mode === 0 || mode === 1 || mode === 2 ? mode as HmiTextListSort : undefined;
-    });
-    rows = getSortedTextListStates(linkedRows, sort, context);
+    rows = getSortedTextListStates(linkedRows, resolveTextListSort(selectionGroup.textListSort, context), context);
   } else {
     rows = selectionGroup.states;
     selectedState = rows.find(candidate => selectedValue !== undefined && candidate.value === selectedValue)
