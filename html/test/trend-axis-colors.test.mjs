@@ -194,7 +194,8 @@ test("multiple time axes render independent rows without duplicating shared or h
     assert.match(rows[1], /24\/12\/2020/u);
     assert.match(rows[1], /1:04:06PM/u);
     assert.match(rows[2], /class="time-axis top"/u);
-    assert.match(html, /top: calc\(23% \+ 3.6em\); bottom: calc\(16% \+ 7.2em\);/u);
+    assert.match(html, /--trend-x-axis-font-size: min\(clamp\(10px, 2vmin, 18px\), calc\(\(61cqh - min\(32px, 24.4cqh\)\) \/ 10.8\)\);/u);
+    assert.match(html, /top: calc\(23% \+ 3.6 \* var\(--trend-x-axis-font-size\)\);\s+bottom: calc\(16% \+ 7.2 \* var\(--trend-x-axis-font-size\)\);/u);
     assert.ok(!html.includes("Hidden axis"));
     assert.ok(!html.includes("Duplicate axis"));
     control.setAttribute("x-axis-flipped", "true");

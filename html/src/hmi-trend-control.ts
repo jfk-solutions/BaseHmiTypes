@@ -162,6 +162,7 @@ interface TrendStatisticsState {
   windowName?: string;
 }
 const toolbarIds: Record<string, number> = {Ruler:6,ZoomArea:7,OriginalView:13,StartStop:19,DefineStatisticsArea:20,CalculateStatistics:21};
+const xAxisRowHeight = 3.6;
 
 export class HmiTrendControl extends HTMLElement {
   static get observedAttributes(): string[] {
@@ -214,7 +215,7 @@ export class HmiTrendControl extends HTMLElement {
       return this.getAttribute('x-axis-flipped') === 'true' ? 1-value : value;
     };
     this.root.addEventListener?.('pointerdown', event => { this.selectionStart = fraction(event as PointerEvent); });
-    this.root.addEventListener("pointerdown", event => {
+    this.root.addEventListener?.("pointerdown", event => {
       if (!(event instanceof PointerEvent) || !event.isTrusted || !event.isPrimary || event.button !== 0 ||
         this.rulerDrag || this.statisticsDrag) return;
       if (this.startStatisticsDrag(event) || !this.ruler?.enabled) return;
@@ -228,7 +229,7 @@ export class HmiTrendControl extends HTMLElement {
       this.placeRuler(target, event.clientX);
       this.updateRuler(false);
     }, true);
-    this.root.addEventListener("pointerup", event => {
+    this.root.addEventListener?.("pointerup", event => {
       if (!(event instanceof PointerEvent) || event.button !== 0 || !this.ruler?.enabled || this.rulerDrag || this.statisticsDrag) return;
       const target = this.getRulerTarget(event);
       if (!target) return;
@@ -237,13 +238,13 @@ export class HmiTrendControl extends HTMLElement {
       event.stopPropagation();
       this.updateRuler();
     }, true);
-    this.addEventListener("pointermove", event => {
+    this.addEventListener?.("pointermove", event => {
       if (event.pointerId === this.statisticsDrag?.pointerId) this.moveStatisticsDrag(event.clientX);
       if (event.pointerId !== this.rulerDrag?.pointerId) return;
       this.placeRuler(this.rulerDrag.target, event.clientX);
       this.paintDraggedRuler();
     });
-    this.addEventListener("pointerup", event => {
+    this.addEventListener?.("pointerup", event => {
       if (event.pointerId === this.statisticsDrag?.pointerId) {
         this.moveStatisticsDrag(event.clientX);
         const { area, target } = this.statisticsDrag;
@@ -268,15 +269,15 @@ export class HmiTrendControl extends HTMLElement {
       this.rulerDrag = undefined;
       this.updateRuler(false);
     };
-    this.addEventListener("pointercancel", cancelRuler);
-    this.addEventListener("lostpointercapture", cancelRuler);
+    this.addEventListener?.("pointercancel", cancelRuler);
+    this.addEventListener?.("lostpointercapture", cancelRuler);
     this.root.addEventListener?.('pointerup', event => {
       const end = fraction(event as PointerEvent), start = this.selectionStart; this.selectionStart = undefined;
       if (start === undefined || end === undefined || !this.hasAttribute('runtime-data')) return;
       this.dispatchEvent(new CustomEvent('hmi-trend-select',{bubbles:true,composed:true,detail:{start,end}}));
     });
     this.root.addEventListener?.('pointercancel', () => { this.selectionStart = undefined; });
-    this.root.addEventListener("change", event => {
+    this.root.addEventListener?.("change", event => {
       const input = event.target;
       const range = this.scrollRange;
       if (!(input instanceof HTMLInputElement) || !input.matches("[data-trend-time-scroll]") || !range) return;
@@ -585,6 +586,12 @@ export class HmiTrendControl extends HTMLElement {
     if (xAxisFlipped) labels.reverse();
     const plotTop = displayChartTitle ? (showToolbar && !toolbarAtBottom ? 29 : 15) : (showToolbar && !toolbarAtBottom ? 23 : 7);
     const plotBottom = (displayScrollMechanism ? 22 : 16) + (showStatusBar ? 10 : 0) + (showToolbar && toolbarAtBottom ? 12 : 0);
+    const timeAxisRows = topTimeAxisCount + bottomTimeAxisCount;
+    const plotHeight = 100 - plotTop - plotBottom;
+    // Fit the axis rows into the local trend window while reserving space for the actual plot.
+    const timeAxisFontLimit = timeAxisRows
+      ? `calc((${plotHeight}cqh - min(32px, ${toCss(plotHeight * 0.4)}cqh)) / ${toCss(timeAxisRows * xAxisRowHeight)})`
+      : undefined;
     const rulerBehindGrid = rulerLayer === 0 || rulerLayer === 1;
     const curvesBeforeGrid = rulerLayer === 1;
     const curves = trendWindows.length || xyPlot ? "" : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime);
@@ -634,6 +641,7 @@ export class HmiTrendControl extends HTMLElement {
           width: 100%;
           height: 100%;
           position: relative;
+          container-type: size;
           overflow: hidden;
           background: ${escapeCss(backgroundColor)};
           ${borderWidth > 0 ? `border: ${toCss(borderWidth)}px solid ${escapeCss(borderColor)};` : ""}
@@ -719,7 +727,9 @@ export class HmiTrendControl extends HTMLElement {
           ${namedValueAxes.length ? `left: calc(2.5% + ${toCss(leftAxisCount * 4.4)}em); right: calc(2.5% + ${toCss(rightAxisCount * 4.4)}em);` : ""}
           top: ${plotTop}%;
           bottom: ${plotBottom}%;
-          ${timeAxes.length || xValueAxes.length ? `top: calc(${plotTop}% + ${toCss(topTimeAxisCount * 3.6)}em); bottom: calc(${plotBottom}% + ${toCss(bottomTimeAxisCount * 3.6)}em);` : ""}
+          ${timeAxisFontLimit ? `--trend-x-axis-font-size: min(clamp(10px, 2vmin, 18px), ${timeAxisFontLimit});
+          top: calc(${plotTop}% + ${toCss(topTimeAxisCount * xAxisRowHeight)} * var(--trend-x-axis-font-size));
+          bottom: calc(${plotBottom}% + ${toCss(bottomTimeAxisCount * xAxisRowHeight)} * var(--trend-x-axis-font-size));` : ""}
         }
 
         .window-layout {
@@ -779,7 +789,15 @@ export class HmiTrendControl extends HTMLElement {
         .value-axis.right .y-label { left: 0.8em; text-align: left; }
         .value-axis-title { position: absolute; top: -1.4em; left: 0; color: inherit; white-space: nowrap; }
 
-        .time-axis, .numeric-x-axis { position: absolute; left: 0; right: 0; height: 3.6em; color: inherit; }
+        .time-axis, .numeric-x-axis {
+          position: absolute;
+          left: 0;
+          right: 0;
+          height: ${xAxisRowHeight}em;
+          font-size: var(--trend-x-axis-font-size, inherit);
+          color: inherit;
+        }
+        .time-axis .axis-label, .numeric-x-axis .axis-label { font-size: inherit; }
         .time-axis.bottom, .numeric-x-axis.bottom { border-top: 1px solid currentColor; }
         .time-axis.top, .numeric-x-axis.top { border-bottom: 1px solid currentColor; }
         .time-axis .x-label, .numeric-x-axis .x-label { top: 0.35em; bottom: auto; color: inherit; }
@@ -1326,7 +1344,7 @@ function renderXValueAxes(axes: readonly NumericXAxis[], flipped: boolean, foreg
         }).join("");
       }
     }
-    return `<div class="numeric-x-axis ${alignment}" data-x-value-axis="${escapeHtml(axis.name ?? "")}"${axis.trendWindowName ? ` data-trend-window="${escapeHtml(axis.trendWindowName)}"` : ""} style="${alignment}:-${toCss((row + 1) * 3.6)}em;color:${escapeHtml(color)}">${labels}${axis.label ? `<span class="x-axis-title">${escapeHtml(axis.label)}</span>` : ""}</div>`;
+    return `<div class="numeric-x-axis ${alignment}" data-x-value-axis="${escapeHtml(axis.name ?? "")}"${axis.trendWindowName ? ` data-trend-window="${escapeHtml(axis.trendWindowName)}"` : ""} style="${alignment}:-${toCss((row + 1) * xAxisRowHeight)}em;color:${escapeHtml(color)}">${labels}${axis.label ? `<span class="x-axis-title">${escapeHtml(axis.label)}</span>` : ""}</div>`;
   }).join("");
 }
 
@@ -1445,7 +1463,7 @@ function renderTimeAxes(axes: readonly TimeAxis[], pens: readonly TrendPen[], fl
     const rangeLabels = measurementMode ? `<span class="axis-label x-label" style="left:50%">${escapeHtml(source.getAttribute("measurementPoints") ?? "Unknown")} measurement points (timestamps unavailable)</span>`
       : rangeUnavailable ? `<span class="axis-label x-label" style="left:50%">Time range unavailable</span>`
       : timeZone === null ? `<span class="axis-label x-label" style="left:50%">${escapeHtml(unavailableText)}</span>` : renderXLabels(labels);
-    return `<div class="time-axis ${alignment}" data-axis-name="${escapeHtml(axis.name)}" style="${alignment}:calc(-${toCss((column + 1) * 3.6)}em - 1px);color:${escapeHtml(color)}">${rangeLabels}${label ? `<span class="axis-label x-axis-title">${escapeHtml(label)}</span>` : ""}</div>`;
+    return `<div class="time-axis ${alignment}" data-axis-name="${escapeHtml(axis.name)}" style="${alignment}:calc(-${toCss((column + 1) * xAxisRowHeight)}em - 1px);color:${escapeHtml(color)}">${rangeLabels}${label ? `<span class="axis-label x-axis-title">${escapeHtml(label)}</span>` : ""}</div>`;
   }).join("");
 }
 
