@@ -856,6 +856,8 @@ export class HmiScreenToHtmlConverter {
       appendAttribute(html, "class", context.options.missingScreenPlaceholderCssClass);
       html.push(">Recursive screen reference</div>");
     } else {
+      const childContext = context.withTagPrefix(resolveTagSnapshotValue(screenWindow.screenTagPrefix, context,
+        value => typeof value === "string" ? value : undefined));
       const contentStyle = createScreenWindowContentStyle(screenWindow, resolved, context);
       if (contentStyle !== undefined) {
         html.push('<div class="hmi-screen-window-content"');
@@ -867,7 +869,7 @@ export class HmiScreenToHtmlConverter {
       html.push(await this.convertCoreAsync(
           resolved,
           project,
-          context,
+          childContext,
           false,
           screenStack,
           `${key}/subscreen`,
@@ -5019,7 +5021,7 @@ function resolveTagSnapshotValue<T>(
     const settings = tag.bindingSettings;
     const tagName = settings?.tagName ?? tag.tagName;
     if (tagName !== undefined && settings?.useIndirectAddressing !== true && settings?.resourceList == null && settings?.valueConverter == null) {
-      const value = convert(context.options.tagValues?.get(tagName));
+      const value = convert(context.options.tagValues?.get(context.scopeTagName(tagName)));
       if (value !== undefined) return value;
     }
   }
@@ -6709,8 +6711,9 @@ function resolveStaticValue<T>(
 function resolveMapping<T>(property: HmiProperty<T> | undefined, context: HmiHtmlConvertContext) {
   const settings = (property as HmiDynamicProperty<T> | undefined)?.bindingSettings;
   const converter = settings?.valueConverter;
-  const tagName = settings?.tagName ?? (property?.kind === HmiPropertyKind.Tag
+  const rawTagName = settings?.tagName ?? (property?.kind === HmiPropertyKind.Tag
     ? (property as HmiTagProperty<T>).tagName : undefined);
+  const tagName = rawTagName === undefined ? undefined : context.scopeTagName(rawTagName);
   const tags = context.options.tagValues;
   if (settings?.useIndirectAddressing !== true && settings?.resourceList == null &&
       converter?.mappingTable && tagName !== undefined && tags?.has(tagName)) {
@@ -7774,7 +7777,25 @@ class HmiHtmlConvertContext {
     readonly faceplateInterfaceValues: ReadonlyMap<string, HmiFaceplateInterfaceValue> = new Map(),
     readonly references = new HmiHtmlReferenceResolver(),
     private readonly svgDefinitionKeys = new Set<string>(),
+    private readonly tagPrefix?: string,
   ) {}
+
+  withTagPrefix(tagPrefix: string | undefined): HmiHtmlConvertContext {
+    if (this.tagPrefix || !tagPrefix) return this;
+    return new HmiHtmlConvertContext(this.options, this.effectiveProperties,
+      this.positionOffsetX, this.positionOffsetY, this.nodeKey, this.faceplateInterfaceValues, this.references, this.svgDefinitionKeys, tagPrefix);
+  }
+
+  scopeTagName(name: string): string {
+    if (!this.tagPrefix) return name;
+    const separator = name.indexOf("::");
+    if (separator < 0) return this.tagPrefix + name;
+    const qualifier = name.slice(0, separator).toUpperCase();
+    const localName = name.slice(separator + 2);
+    if (qualifier === "@NOTP" || qualifier === "@NOP") return localName;
+    if (qualifier === "@NOSP") return this.tagPrefix + localName;
+    return name.slice(0, separator + 2) + this.tagPrefix + localName;
+  }
 
   allocateSvgDefinitionKey(item: HmiShapeBase): string {
     let key = (item.name ?? item.id ?? "shape").replace(/[^A-Za-z0-9_-]/g, "-") || "shape";
@@ -7795,7 +7816,7 @@ class HmiHtmlConvertContext {
       : sourceFormat === "TIA WinCC Advanced/Professional" ? HmiDefaultProfiles.winCcAdvancedV21 : undefined;
     if (profile === undefined || profile === this.effectiveProperties.defaultProfile) return this;
     return new HmiHtmlConvertContext(this.options, new HmiEffectivePropertyResolver(profile),
-      this.positionOffsetX, this.positionOffsetY, this.nodeKey, this.faceplateInterfaceValues, this.references, this.svgDefinitionKeys);
+      this.positionOffsetX, this.positionOffsetY, this.nodeKey, this.faceplateInterfaceValues, this.references, this.svgDefinitionKeys, this.tagPrefix);
   }
 
   withPositionOffset(offsetX: number, offsetY: number): HmiHtmlConvertContext {
@@ -7808,6 +7829,7 @@ class HmiHtmlConvertContext {
       this.faceplateInterfaceValues,
       this.references,
       this.svgDefinitionKeys,
+      this.tagPrefix,
     );
   }
 
@@ -7821,6 +7843,7 @@ class HmiHtmlConvertContext {
       this.faceplateInterfaceValues,
       this.references,
       this.svgDefinitionKeys,
+      this.tagPrefix,
     );
   }
 
@@ -7839,7 +7862,7 @@ class HmiHtmlConvertContext {
       dictionary.set(key, { name: member.name, value: member.defaultValue });
     }
     return new HmiHtmlConvertContext(this.options, this.effectiveProperties,
-      this.positionOffsetX, this.positionOffsetY, this.nodeKey, dictionary, this.references, this.svgDefinitionKeys);
+      this.positionOffsetX, this.positionOffsetY, this.nodeKey, dictionary, this.references, this.svgDefinitionKeys, this.tagPrefix);
   }
 
   tryGetFaceplateInterfaceValue(name: string | undefined): unknown {

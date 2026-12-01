@@ -14,6 +14,8 @@ export class HmiScreenWindow extends HmiWindowBase {
   allowScreenNameFallback?: boolean;
   /** Omits the window from the preview when it has no configured screen. */
   hideWhenScreenUnconfigured?: boolean;
+  /** Prefix applied to tag values read by the referenced screen. */
+  screenTagPrefix?: HmiProperty<string>;
   tabIntoWindow?: HmiProperty<boolean>;
   startupPosition?: HmiProperty<number>;
   windowState?: HmiProperty<number>;
