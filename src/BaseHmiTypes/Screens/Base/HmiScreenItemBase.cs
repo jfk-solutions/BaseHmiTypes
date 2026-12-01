@@ -47,6 +47,8 @@ public abstract class HmiScreenItemBase : HmiScreenModelBase
     public bool? EnabledWhenExpressionIsTrue { get; set; }
 
     public HmiProperty<double>? Opacity { get; set; }
+    /// <summary>Transparency binding expressed as a percentage from opaque to invisible.</summary>
+    public HmiProperty<double>? TransparencyPercent { get; set; }
 
     /// <summary>
     /// Gets or sets whether the object's border adapts to the size of its rendered content.

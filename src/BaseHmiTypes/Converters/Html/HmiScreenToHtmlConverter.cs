@@ -6779,9 +6779,15 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendOpacity(StringBuilder html, HmiScreenItemBase item, HmiHtmlConvertContext context)
     {
         var opacity = context.EffectiveProperties.Resolve(item, nameof(HmiScreenItemBase.Opacity), item.Opacity);
+        var opacityValue = opacity?.StaticValue;
+        if (item.TransparencyPercent is { } transparency)
+        {
+            var percent = ResolveFiniteTagSnapshotNumber(transparency, context);
+            if (double.IsFinite(percent)) opacityValue = 1d - Clamp(percent, 0d, 100d) / 100d;
+        }
         var engineeringOpacity = context.Options.IncludeInvisibleItems && item.Visible != null && !ResolveStaticValue(item.Visible, context) ? 0.5d : 1d;
-        if (opacity is not null || engineeringOpacity != 1d)
-            html.Append("opacity: ").Append(ToCss(Clamp(opacity?.StaticValue ?? 1d, 0d, 1d) * engineeringOpacity)).Append(';');
+        if (opacityValue.HasValue || engineeringOpacity != 1d)
+            html.Append("opacity: ").Append(ToCss(Clamp(opacityValue ?? 1d, 0d, 1d) * engineeringOpacity)).Append(';');
     }
 
     private static void AppendAdaptBorderToContentStyle(
