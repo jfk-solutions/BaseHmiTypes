@@ -154,6 +154,16 @@ interface RuntimeTrendData {
   measurementProgress?: { available: number; requested: number };
 }
 type TrendTimeSelection = { from: number; to: number } | { from: number; measurementPoints: number };
+export interface TrendCompanionFormat {
+  decimalPlaces: number;
+  exponential: boolean;
+  timeFormat: "twelve-hour" | "twenty-four-hour";
+  milliseconds: boolean;
+  dateFormat: string | null;
+  showDate: boolean;
+  timeZone: string | null | undefined;
+}
+interface TrendCompanionRow { values: Record<string, unknown>; sourceFormat: TrendCompanionFormat }
 interface TrendZoomArea {
   from: number; to: number; zoomY: [number, number]; zoomReference: { from: number; to: number };
   originalScrollFrom?: number;
@@ -213,7 +223,7 @@ export class HmiTrendControl extends HTMLElement {
   private statisticsBounds?: [number, number];
   private statisticsInput?: { bounds: [number, number]; data: RuntimeTrendData; pens: TrendPen[] };
   private rulerInput?: { time: number; data: RuntimeTrendData; pens: TrendPen[] };
-  private statisticResultRows: { values: Record<string, unknown> }[] = [];
+  private statisticResultRows: TrendCompanionRow[] = [];
   private statisticsDialog?: HTMLDialogElement;
   private exportInput?: { data: RuntimeTrendData; pens: TrendPen[] };
   private exportDialog?: HTMLDialogElement;
@@ -491,19 +501,24 @@ export class HmiTrendControl extends HTMLElement {
   private openStatisticsDialog(): void {
     if (this.statisticsDialog) return;
     const children = [...this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]")];
-    const results = (children.length ? children : [this]).flatMap(control => {
+    const evaluated = (children.length ? children : [this]).flatMap(control => {
       const input = control.statisticsInput;
       if (!input) return [];
       const [from, to] = input.bounds;
       const series = new Map(input.data.series.map(trace => [trace.number, trace.points]));
       return input.pens.map(pen => ({
-        number: pen.number, name: pen.name || `Trend ${pen.number}`, windowName: control.dataset.trendWindow,
-        from, to, ...summarizeTrendSamples(series.get(pen.number) ?? [], from, to, pen.lineType),
+        result: {
+          number: pen.number, name: pen.name || `Trend ${pen.number}`, windowName: control.dataset.trendWindow,
+          from, to, ...summarizeTrendSamples(series.get(pen.number) ?? [], from, to, pen.lineType),
+        },
+        sourceFormat: control.readCompanionFormat(pen),
       }));
     });
+    const results = evaluated.map(entry => entry.result);
     if (!results.length) return;
-    this.statisticResultRows = results.map(row => ({ values: {
-      1: row.name, 2: row.number, 4: true, 13: row.minimum, 15: row.maximum, 17: row.mean,
+    this.statisticResultRows = evaluated.map(({ result: row, sourceFormat }) => ({ sourceFormat, values: {
+      1: row.name, 2: row.number, 4: true, 13: row.minimum, 14: rulerTimestamp(row.minimumTime),
+      15: row.maximum, 16: rulerTimestamp(row.maximumTime), 17: row.mean,
       18: row.standardDeviation, 19: row.integral, 20: row.weightedMean, 21: (row.to - row.from) / 1000, 22: row.count,
     } }));
     const dialog = this.ownerDocument.createElement("dialog");
@@ -1005,7 +1020,25 @@ export class HmiTrendControl extends HTMLElement {
     }));
   }
 
-  readCompanionRows(mode: number): { values: Record<string, unknown> }[] {
+  private readCompanionFormat(pen: TrendPen): TrendCompanionFormat {
+    const axes = parseTimeAxes(this.getAttribute("time-axes"));
+    const axis = axes.find(candidate => candidate.name === pen.timeAxisName) ?? axes[0];
+    const source = { getAttribute: (name: string) => axis?.attributes[name] ?? this.getAttribute(name) };
+    const precision = pen.autoDecimalPlaces === true
+      ? automaticDecimalPlaces(pen.minimum ?? 0, pen.maximum ?? 100, pen.axisScaleType ?? 0)
+      : pen.decimalPlaces ?? readNumberAttribute(this, "y-axis-decimal-places", 0);
+    return {
+      decimalPlaces: clamp(Math.trunc(precision), 0, 12),
+      exponential: pen.exponentialFormat === true,
+      timeFormat: source.getAttribute("time-format")?.toLowerCase() === "twentyfourhour" ? "twenty-four-hour" : "twelve-hour",
+      milliseconds: readBooleanAttribute(source, "display-milliseconds", false),
+      dateFormat: source.getAttribute("x-axis-date-format"),
+      showDate: readBooleanAttribute(source, "x-axis-date-visible", true),
+      timeZone: resolveTimeZone(this),
+    };
+  }
+
+  readCompanionRows(mode: number): TrendCompanionRow[] {
     if (mode === 2) return this.statisticResultRows;
     if (mode !== 0 && mode !== 1) return [];
     const windows = [...this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]")];
@@ -1026,7 +1059,7 @@ export class HmiTrendControl extends HTMLElement {
           values[11] = valueAtRuler(points, upper, pen.lineType);
           values[12] = rulerTimestamp(upper);
         }
-        return { values };
+        return { values, sourceFormat: control.readCompanionFormat(pen) };
       });
     });
   }
@@ -2441,7 +2474,7 @@ function readDurationMilliseconds(value: number, unit: string | null): number {
   return Number.isFinite(duration) ? Math.max(1, duration) : 63_000;
 }
 
-function formatTimeLabel(
+export function formatTimeLabel(
   date: Date,
   includeDate: boolean,
   timeFormat: "twelve-hour" | "twenty-four-hour",
@@ -2449,6 +2482,7 @@ function formatTimeLabel(
   dateFormat: string | null,
   locale: string | undefined,
   timeZone?: string,
+  paddedTwelveHour = false,
 ): TimeLabel {
   const parts = dateParts(date, timeZone);
   const hours = parts.hour;
@@ -2461,7 +2495,7 @@ function formatTimeLabel(
     primary: includeDate ? formatDateLabel(date, dateFormat, locale, timeZone, parts) : "",
     secondary: timeFormat === "twenty-four-hour"
       ? `${hours.toString().padStart(2, "0")}:${minutes}:${seconds}${milliseconds}`
-      : `${hour12}:${minutes}:${seconds}${milliseconds}${suffix}`,
+      : `${paddedTwelveHour ? hour12.toString().padStart(2, "0") : hour12}:${minutes}:${seconds}${milliseconds}${paddedTwelveHour ? " " : ""}${suffix}`,
   };
 }
 
@@ -2645,7 +2679,8 @@ function readStatisticsArea(value: number[] | undefined): [number, number] | und
   return [Math.min(value[0]!, value[1]!), Math.max(value[0]!, value[1]!)];
 }
 
-function rulerTimestamp(time: number): string | undefined {
+function rulerTimestamp(time: number | undefined): string | undefined {
+  if (time === undefined) return undefined;
   const date = new Date(time);
   return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
 }

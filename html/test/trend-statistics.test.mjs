@@ -29,5 +29,7 @@ test("bad and missing records break the line and repeated timestamps use the las
   assert.equal(result.count, 5);
   assert.ok(Math.abs(result.weightedMean - 16 / 3) < 1e-12);
   assert.equal(result.integral, 4);
+  assert.equal(result.minimumTime, 5000);
+  assert.equal(result.maximumTime, 3000);
   assert.deepEqual(summarizeTrendSamples(points, 5100, 6000), { count: 0 });
 });

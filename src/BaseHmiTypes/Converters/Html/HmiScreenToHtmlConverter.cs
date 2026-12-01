@@ -5885,6 +5885,14 @@ public partial class HmiScreenToHtmlConverter
             AddTrendJsonString(properties, "header", column.HeaderText?.GetText(context.CultureInfo));
             AddTrendJsonBoolean(properties, "visible", column.Visible?.StaticValue);
             AddTrendJsonNumber(properties, "width", column.Width?.StaticValue);
+            AddTrendJsonBoolean(properties, "useSourceFormat", column.UseSourceFormat);
+            AddTrendJsonNumber(properties, "decimalPlaces", column.DecimalPlaces);
+            AddTrendJsonBoolean(properties, "automaticDecimalPlaces", column.AutomaticDecimalPlaces);
+            AddTrendJsonBoolean(properties, "exponentialFormat", column.ExponentialFormat);
+            AddTrendJsonString(properties, "timeFormat", column.TimeFormat);
+            AddTrendJsonString(properties, "dateFormat", column.DateFormat);
+            AddTrendJsonBoolean(properties, "showDate", column.ShowDate);
+            AddTrendJsonString(properties, "durationFormat", column.DurationFormat);
             return "{" + string.Join(",", properties) + "}";
         });
         AppendAttribute(html, "columns", "[" + string.Join(",", columns) + "]");

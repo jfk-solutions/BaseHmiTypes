@@ -8,6 +8,8 @@ interface TrendStatistics {
   count: number;
   minimum?: number;
   maximum?: number;
+  minimumTime?: number;
+  maximumTime?: number;
   mean?: number;
   standardDeviation?: number;
   weightedMean?: number;
@@ -20,11 +22,19 @@ export function summarizeTrendSamples(
   const values: number[] = [];
   let minimum = Infinity;
   let maximum = -Infinity;
+  let minimumTime = Infinity;
+  let maximumTime = Infinity;
   for (const point of points) {
     if (point.time < from || point.time > to || point.value === null || point.quality === "bad") continue;
     values.push(point.value);
-    minimum = Math.min(minimum, point.value);
-    maximum = Math.max(maximum, point.value);
+    if (point.value < minimum || (point.value === minimum && point.time < minimumTime)) {
+      minimum = point.value;
+      minimumTime = point.time;
+    }
+    if (point.value > maximum || (point.value === maximum && point.time < maximumTime)) {
+      maximum = point.value;
+      maximumTime = point.time;
+    }
   }
   const result: TrendStatistics = { count: values.length };
   if (values.length) {
@@ -40,6 +50,8 @@ export function summarizeTrendSamples(
     }
     result.minimum = minimum;
     result.maximum = maximum;
+    result.minimumTime = minimumTime;
+    result.maximumTime = maximumTime;
     result.mean = mean * scale;
     result.standardDeviation = Math.sqrt(Math.min(1, Math.max(0, squaredDeviations / values.length))) * scale;
   }

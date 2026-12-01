@@ -12,4 +12,12 @@ public sealed class HmiTrendCompanionColumn
     public HmiMultilingualText? HeaderText { get; set; }
     public HmiProperty<bool>? Visible { get; set; }
     public HmiProperty<double>? Width { get; set; }
+    public bool? UseSourceFormat { get; set; }
+    public int? DecimalPlaces { get; set; }
+    public bool? AutomaticDecimalPlaces { get; set; }
+    public bool? ExponentialFormat { get; set; }
+    public string? TimeFormat { get; set; }
+    public string? DateFormat { get; set; }
+    public bool? ShowDate { get; set; }
+    public string? DurationFormat { get; set; }
 }

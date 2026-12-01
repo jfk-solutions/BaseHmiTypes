@@ -4,7 +4,7 @@ globalThis.HTMLElement = class {
   attributes = new Map();
   ownerDocument = new EventTarget();
   attachShadow() { return this.shadowRoot = { innerHTML: "" }; }
-  closest() { return this.screen ?? null; }
+  closest(selector) { return selector === "[data-hmi-screen]" ? this.screen ?? null : null; }
   getAttribute(key) { return this.attributes.get(key) ?? null; }
   hasAttribute(key) { return this.attributes.has(key); }
   setAttribute(key, value) { this.attributes.set(key, value); this.attributeChangedCallback?.(); }
@@ -38,4 +38,27 @@ test("linked companion resolves only the source in its own screen", () => {
   assert.doesNotMatch(companion.shadowRoot.innerHTML, /nested reading/);
   companion.setAttribute("values", "[]");
   assert.match(companion.shadowRoot.innerHTML, /No trend evaluation data/);
+});
+
+test("linked cells use block formatting or their source formatting as configured", () => {
+  const companion = new HmiTrendCompanion();
+  const source = new HmiTrendControl();
+  source.readCompanionRows = () => [{
+    values: { 7: 1.25, 8: "1970-01-01T13:02:03.125Z", 9: 1.25, 21: 93835.15, 22: 11 },
+    sourceFormat: { decimalPlaces: 4, exponential: false, timeFormat: "twenty-four-hour",
+      milliseconds: false, dateFormat: "yyyy-MM-dd", showDate: true, timeZone: "UTC" },
+  }];
+  source.attributes.set("control-name", "Trend");
+  source.screen = companion.screen = { querySelectorAll: () => [source] };
+  companion.setAttribute("columns", JSON.stringify([
+    { infoBlock: 7, automaticDecimalPlaces: false, decimalPlaces: 2, exponentialFormat: true },
+    { infoBlock: 8, timeFormat: "hh:mm:ss.ms tt", showDate: false },
+    { infoBlock: 9, useSourceFormat: true, decimalPlaces: 1, exponentialFormat: true },
+    { infoBlock: 21, durationFormat: "d H:mm:ss.ms" },
+    { infoBlock: 22, decimalPlaces: 3, exponentialFormat: true },
+  ]));
+  companion.setAttribute("source-control-name", "Trend");
+  const html = companion.shadowRoot.innerHTML;
+  for (const cell of ["1.25e+0", "01:02:03.125 PM", "1.2500", "1 2:03:55.150", "11"])
+    assert.ok(html.includes(`<td>${cell}</td>`));
 });
