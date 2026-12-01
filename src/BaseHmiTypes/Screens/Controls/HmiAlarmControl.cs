@@ -151,6 +151,10 @@ public class HmiAlarmControl : HmiControlWindowBase
 
     public HmiProperty<bool>? AllowColumnResize { get; set; }
 
+    public HmiProperty<bool>? ShowSortIcon { get; set; }
+
+    public HmiProperty<bool>? ShowSortIndex { get; set; }
+
     public HmiProperty<bool>? AllowSortByColumn { get; set; }
 
     public HmiProperty<HmiAlarmRowDoubleClickAction>? RowDoubleClickAction { get; set; }

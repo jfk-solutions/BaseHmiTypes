@@ -3421,6 +3421,8 @@ public partial class HmiScreenToHtmlConverter
             .ToArray();
         var allowColumnResize = ResolveStaticValue(selectedSet?.AllowColumnResize ?? alarmControl.AllowColumnResize, context) &&
             ResolveStaticValue(alarmControl.Enabled, context);
+        var showSortIcon = ResolveStaticValue(alarmControl.ShowSortIcon, context);
+        var showSortIndex = ResolveStaticValue(alarmControl.ShowSortIndex, context);
 
         html.Append("<hmi-alarm-control");
         AppendCommonAttributes(
@@ -3444,6 +3446,8 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "data-default-column-set", alarmControl.DefaultColumnSet);
         AppendAttribute(html, "data-alarm-source-type", alarmSource?.ToString());
         AppendAttribute(html, "data-list-mode", listMode.ToString());
+        AppendAttribute(html, "data-show-sort-icon", ResolvePropertyPreview(alarmControl.ShowSortIcon, context));
+        AppendAttribute(html, "data-show-sort-index", ResolvePropertyPreview(alarmControl.ShowSortIndex, context));
         AppendAttribute(html, "data-time-base", ResolvePropertyPreview(alarmControl.TimeBase, context));
         AppendAttribute(html, "data-shorten-cell-contents", ResolvePropertyPreview(alarmControl.ShortenCellContents, context));
         AppendAttribute(html, "data-shorten-column-titles", ResolvePropertyPreview(alarmControl.ShortenColumnTitles, context));
@@ -3631,7 +3635,10 @@ public partial class HmiScreenToHtmlConverter
                 html.Append('>');
                 var heading = columnHeaderType == 1 ? headingIndex.ToString(CultureInfo.InvariantCulture)
                     : column.HeaderText?.GetDisplayText(context.CultureInfo) ?? column.SourceType ?? column.Type.ToString();
-                AppendGridHeaderText(html, heading, column.HeaderTextTrimming);
+                if (showSortIcon || showSortIndex)
+                    AppendAlarmSortingHeading(html, column, context, heading, showSortIcon, showSortIndex, allowColumnResize);
+                else
+                    AppendGridHeaderText(html, heading, column.HeaderTextTrimming);
                 if (allowColumnResize)
                 {
                     html.Append("<span data-alarm-column-resize=\"\" role=\"separator\" aria-orientation=\"vertical\" tabindex=\"0\"");
@@ -5934,6 +5941,31 @@ public partial class HmiScreenToHtmlConverter
 
         static string ScrollBarOverflow(HmiProperty<int>? property, string fallback) =>
             TryGetStaticValue(property, out var mode) ? mode switch { 0 => "auto", 1 => "scroll", 2 => "hidden", _ => fallback } : fallback;
+    }
+
+    private static void AppendAlarmSortingHeading(StringBuilder html, HmiAlarmColumn column, HmiHtmlConvertContext context,
+        string heading, bool showIcon, bool showIndex, bool allowResize)
+    {
+        var mode = ResolveStaticValue(column.SortMode, context);
+        var index = ResolveStaticValue(column.SortIndex, context);
+        if (mode is not (1 or 2) || index <= 0)
+        {
+            AppendGridHeaderText(html, heading, column.HeaderTextTrimming);
+            return;
+        }
+
+        var priority = index.ToString(CultureInfo.InvariantCulture);
+        var direction = mode == 1 ? "Ascending" : "Descending";
+        html.Append("<span style=\"display: flex; align-items: center; gap: 0.25em;");
+        if (allowResize) html.Append("padding-inline-end: 7px;");
+        html.Append("\"><span style=\"flex: 1 1 auto; min-width: 0; overflow: hidden;\">");
+        AppendGridHeaderText(html, heading, column.HeaderTextTrimming);
+        html.Append("</span><span class=\"hmi-alarm-sort-indicator\" role=\"img\" style=\"flex: none; white-space: nowrap;\"");
+        AppendAttribute(html, "aria-label", $"Configured sort: {direction}, priority {priority}");
+        html.Append('>');
+        if (showIcon) html.Append(mode == 1 ? '▲' : '▼');
+        if (showIndex) html.Append(priority);
+        html.Append("</span></span>");
     }
 
     private static void AppendAlarmViewSettings(StringBuilder html, HmiAlarmColumnSet? set, HmiHtmlConvertContext context)
