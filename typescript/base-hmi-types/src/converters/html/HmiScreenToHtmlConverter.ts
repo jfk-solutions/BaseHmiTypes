@@ -3900,9 +3900,10 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
     html.push("</colgroup>");
   }
   const gridCellStyle = createAlarmGridCellStyle(alarmControl, selectedSet);
+  const headerShadingStyle = createAlarmHeaderShadingStyle(alarmControl, context);
   const columnHeaderType = getStaticValue(selectedSet?.columnHeaderType);
   if (showHeader && columnHeaderType !== 0 && (visibleColumns.length > 0 || columns.length === 0)) {
-    const headerCellStyle = createAlarmTableHeaderCellStyle(alarmControl, gridCellStyle, context, selectedSet);
+    const headerCellStyle = createAlarmTableHeaderCellStyle(alarmControl, gridCellStyle, context, selectedSet) + headerShadingStyle;
     html.push("<thead><tr>");
     if (showRowLabels) html.push('<th aria-hidden="true" style="', headerCellStyle, '"></th>');
     if (visibleColumns.length === 0)
@@ -3979,7 +3980,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   html.push('<template data-hmi-alarm-row><tr>');
   if (showRowLabels) {
     const alignment = getStaticValue(alarmControl.rowLabelAlignment) ?? HmiHorizontalAlignment.Left;
-    html.push('<th scope="row" data-alarm-row-label="" style="', gridCellStyle,
+    html.push('<th scope="row" data-alarm-row-label="" style="', gridCellStyle, headerShadingStyle,
       'white-space: nowrap; overflow: hidden; text-align: ', horizontalAlignmentToCss(alignment), ';"></th>');
   }
   const rowColumns = visibleColumns.length ? visibleColumns : columns.length ? [] : [Object.assign(new HmiAlarmColumn(), {type: HmiAlarmColumnType.Message})];
@@ -6569,6 +6570,17 @@ function createAlarmShorteningStyle(property: HmiProperty<boolean> | undefined):
   const value = getStaticValue(property);
   if (value === undefined) return "";
   return value ? "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" : "overflow: hidden; text-overflow: clip;";
+}
+
+function createAlarmHeaderShadingStyle(alarmControl: HmiAlarmControl, context: HmiHtmlConvertContext): string {
+  if (resolveStaticValue(alarmControl.useTableHeaderShading, context, tryConvertFaceplateBooleanValue) !== true) return "";
+
+  const shadows: string[] = [];
+  const light = resolveStaticValue(alarmControl.tableHeaderLightShadowColor, context, tryConvertFaceplateColorValue);
+  if (light !== undefined) shadows.push(`inset 1px 1px 0 ${colorToCss(light)}`);
+  const dark = resolveStaticValue(alarmControl.tableHeaderDarkShadowColor, context, tryConvertFaceplateColorValue);
+  if (dark !== undefined) shadows.push(`inset -1px -1px 0 ${colorToCss(dark)}`);
+  return shadows.length > 0 ? `box-shadow: ${shadows.join(", ")};` : "";
 }
 
 function createAlarmTableHeaderCellStyle(alarmControl: HmiAlarmControl, gridCellStyle: string, context: HmiHtmlConvertContext, set: HmiAlarmColumnSet | undefined): string {

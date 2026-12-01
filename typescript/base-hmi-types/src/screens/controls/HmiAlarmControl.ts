@@ -187,6 +187,9 @@ export class HmiAlarmControl extends HmiControlWindowBase {
   useAlarmColors?: HmiProperty<boolean>;
   tableHeaderBackgroundColor?: HmiProperty<HmiColor>;
   tableHeaderForegroundColor?: HmiProperty<HmiColor>;
+  useTableHeaderShading?: HmiProperty<boolean>;
+  tableHeaderLightShadowColor?: HmiProperty<HmiColor>;
+  tableHeaderDarkShadowColor?: HmiProperty<HmiColor>;
   tableHeaderHorizontalAlignment?: HmiProperty<HmiHorizontalAlignment>;
   tableHeaderBorderBackgroundColor?: HmiProperty<HmiColor>;
   tableHeaderBorderColor?: HmiProperty<HmiColor>;
