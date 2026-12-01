@@ -5156,7 +5156,7 @@ async function appendSelectionGroup(
   appendStaticAttribute(html, "flat-indicators", selectionGroup.flatIndicators);
   appendStaticAttribute(html, "selected-index", selectionGroup.selectedIndex);
   if ((selectionGroup instanceof HmiCheckBoxGroup || selectionGroup instanceof HmiRadioButtonGroup) && selectionGroup.indicatorOnRight !== undefined)
-    appendAttribute(html, "indicator-on-right", getStaticValue(selectionGroup.indicatorOnRight) ? "true" : "false");
+    appendAttribute(html, "indicator-on-right", resolveTagSnapshotValue(selectionGroup.indicatorOnRight, context, tryConvertFaceplateBooleanValue) ? "true" : "false");
   if (selectionGroup instanceof HmiCheckBoxGroup || selectionGroup instanceof HmiRadioButtonGroup) {
     let mask = resolveSelectionMaskSnapshot(selectionGroup.selectedFields, context) ?? getStaticValue(selectionGroup.selectedFields);
     if (textRows.length !== 0 && mask !== undefined) {
