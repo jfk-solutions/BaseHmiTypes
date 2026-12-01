@@ -4481,6 +4481,11 @@ public partial class HmiScreenToHtmlConverter
             ? unchecked((uint)(long)value)
             : null;
 
+    private static uint? ResolveSelectionMaskSnapshot(HmiProperty<uint>? property, HmiHtmlConvertContext context) =>
+        TryGetDirectTagSnapshot(property, context, out var snapshot) && TryConvertPreviewValue<double>(snapshot, out var numericMask)
+            ? ToSelectionMask(numericMask)
+            : null;
+
     private static T? ResolveTagSnapshotValue<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, bool allowTypeConversion = true)
     {
         return TryResolveTagSnapshotValue(property, context, allowTypeConversion, out var value)
@@ -4613,7 +4618,7 @@ public partial class HmiScreenToHtmlConverter
             HmiRadioButtonGroup radioBox => radioBox.SelectedFields,
             _ => null
         };
-        AppendStaticAttribute(html, "selected-fields", selectedFields);
+        AppendAttribute(html, "selected-fields", FormatAttributeValue(ResolveSelectionMaskSnapshot(selectedFields, context) ?? selectedFields?.StaticValue));
         var indicatorOnRight = selectionGroup switch
         {
             HmiCheckBoxGroup checkBox => checkBox.IndicatorOnRight,
@@ -4656,11 +4661,7 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendSelectionList(StringBuilder html, HmiSelectionGroupBase selectionGroup, HmiHtmlConvertContext context)
     {
         uint? selectedFields = selectionGroup is HmiListBox { SelectedFields: not null } listBox
-            ? ResolveStaticValue(listBox.SelectedFields, context) : null;
-        if (selectionGroup is HmiListBox { SelectedFields: { } maskBinding } &&
-            TryGetDirectTagSnapshot(maskBinding, context, out var snapshot) &&
-            TryConvertPreviewValue<double>(snapshot, out var numericMask))
-            selectedFields = ToSelectionMask(numericMask) ?? selectedFields;
+            ? ResolveSelectionMaskSnapshot(listBox.SelectedFields, context) ?? ResolveStaticValue(listBox.SelectedFields, context) : null;
         double? selectedValue = selectionGroup.Indicator is not null
             ? ResolveStaticValue(selectionGroup.Indicator, context)
             : selectionGroup.Value is null ? null : ResolveStaticValue(selectionGroup.Value, context);
