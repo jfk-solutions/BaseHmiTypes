@@ -4713,7 +4713,14 @@ public partial class HmiScreenToHtmlConverter
         IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
     {
         var list = await ResolveSelectionTextListAsync(selectionGroup, project, context, cancellationToken).ConfigureAwait(false);
-        var hasLinkedRows = list is { RangeType: HmiListRangeType.Decimal, Entries.Count: > 0 };
+        var binaryList = list?.RangeType == HmiListRangeType.Binary;
+        var linkedRows = list is null ? [] : CreateTextListStates(list);
+        if (list?.RangeType is HmiListRangeType.Binary or HmiListRangeType.Bit)
+        {
+            var lastIndex = binaryList ? 31 : 1;
+            linkedRows = linkedRows.Where(state => state.Value >= 0 && state.Value <= lastIndex).ToArray();
+        }
+        var hasLinkedRows = linkedRows.Length != 0;
         uint? selectedFields = !hasLinkedRows && selectionGroup is HmiListBox { SelectedFields: not null } listBox
             ? ResolveSelectionMaskSnapshot(listBox.SelectedFields, context) ?? ResolveStaticValue(listBox.SelectedFields, context) : null;
         double? selectedValue = selectionGroup.Indicator is not null
@@ -4732,9 +4739,13 @@ public partial class HmiScreenToHtmlConverter
         HmiState? selectedState;
         if (hasLinkedRows)
         {
-            var linkedRows = CreateTextListStates(list!);
             var output = ResolveFiniteTagSnapshotNumber(selectionGroup.TextListOutputValue, context);
-            selectedState = linkedRows.FirstOrDefault(state => MatchesStateValue(state, output)) ?? linkedRows.FirstOrDefault(state => state.IsDefault);
+            double? matchValue = binaryList
+                ? ToSelectionMask(output) is uint bits && System.Numerics.BitOperations.IsPow2(bits)
+                    ? System.Numerics.BitOperations.TrailingZeroCount(bits) : null
+                : output;
+            selectedState = linkedRows.FirstOrDefault(state => matchValue is double match && MatchesStateValue(state, match))
+                ?? linkedRows.FirstOrDefault(state => state.IsDefault);
             var sort = ResolveStaticValue(selectionGroup.TextListSort, context);
             if (TryGetDirectTagSnapshot(selectionGroup.TextListSort, context, out var snapshot) &&
                 TryConvertPreviewValue<double>(snapshot, out var mode) && mode is 0d or 1d or 2d)
@@ -4765,7 +4776,7 @@ public partial class HmiScreenToHtmlConverter
             var state = rows[index];
             html.Append("<option");
             if (state.Value is double value)
-                AppendAttribute(html, "value", ToCss(value));
+                AppendAttribute(html, "value", ToCss(hasLinkedRows && binaryList ? 1u << (int)value : value));
             AppendAttribute(html, "style", CreateStateStyle(state));
             AppendAttribute(html, "data-image-name", state.ImageName ?? state.Image?.ImageName);
             if (selectedFields is uint mask ? index < 32 && (mask & (1u << index)) != 0 : ReferenceEquals(state, selectedState))
