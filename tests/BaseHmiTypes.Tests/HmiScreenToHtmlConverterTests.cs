@@ -4534,7 +4534,7 @@ public class HmiScreenToHtmlConverterTests
         layer.Items.Add(item);
         screen.Layers.Add(layer);
         var html = await new HmiScreenToHtmlConverter().ConvertAsync(screen);
-        var opening = System.Text.RegularExpressions.Regex.Match(html, slider ? "<input[^>]*>" : "<meter[^>]*>").Value;
+        var opening = System.Text.RegularExpressions.Regex.Match(html, slider ? "<input[^>]* data-hmi-slider=\"true\"[^>]*>" : "<meter[^>]*>").Value;
         Assert.AreEqual(!inside && width > 1, opening.Contains("outline-width:", StringComparison.Ordinal));
         if (!inside && width > 1)
         {
@@ -4561,7 +4561,7 @@ public class HmiScreenToHtmlConverterTests
         layer.Items.Add(item);
         screen.Layers.Add(layer);
         var html = await new HmiScreenToHtmlConverter().ConvertAsync(screen);
-        var opening = System.Text.RegularExpressions.Regex.Match(html, slider ? "<input[^>]*>" : "<meter[^>]*>").Value;
+        var opening = System.Text.RegularExpressions.Regex.Match(html, slider ? "<input[^>]* data-hmi-slider=\"true\"[^>]*>" : "<meter[^>]*>").Value;
         StringAssert.Contains(opening, "--hmi-border-color-off: #010203;");
         StringAssert.Contains(opening, "--hmi-border-color-on: #040506;");
         StringAssert.Contains(opening, $"animation: hmi-{(inside ? "border" : "outline")}-color-flash 0.5s steps(1, end) infinite;");
