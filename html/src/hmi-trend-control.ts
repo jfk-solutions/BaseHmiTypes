@@ -849,8 +849,8 @@ export class HmiTrendControl extends HTMLElement {
     const timeZone = resolveTimeZone(this);
     const labels = createTimeLabels(new Date(runtime?.from ?? Date.now() - xAxisTimeSpan), xAxisDateVisible, runtime ? runtime.to-runtime.from : xAxisTimeSpan, timeFormat, displayMilliseconds, xAxisDateFormat, locale, timeZone ?? undefined);
     if (xAxisFlipped) labels.reverse();
-    const plotTop = displayChartTitle ? (showToolbar && !toolbarAtBottom ? 29 : 15) : (showToolbar && !toolbarAtBottom ? 23 : 7);
-    const plotBottom = (displayScrollMechanism ? 22 : 16) + (showStatusBar ? 10 : 0) + (showToolbar && toolbarAtBottom ? 12 : 0);
+    const plotTop = 7;
+    const plotBottom = 16;
     const timeAxisRows = topTimeAxisCount + bottomTimeAxisCount;
     const plotHeight = 100 - plotTop - plotBottom;
     // Fit the axis rows into the local trend window while reserving space for the actual plot.
@@ -885,6 +885,7 @@ export class HmiTrendControl extends HTMLElement {
     const toolbarScrollLeft = previousToolbar?.scrollLeft ?? 0;
     const focused = this.root.activeElement;
     const focusedIndex = previousToolbar && focused ? Array.from(previousToolbar.children).indexOf(focused) : -1;
+    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.selectingZoom : undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
     this.root.innerHTML = `
       <style>
         :host {
@@ -913,17 +914,17 @@ export class HmiTrendControl extends HTMLElement {
           width: 100%;
           height: 100%;
           position: relative;
-          container-type: size;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
           overflow: hidden;
           background: ${escapeCss(backgroundColor)};
           ${borderWidth > 0 ? `border: ${toCss(borderWidth)}px solid ${escapeCss(borderColor)};` : ""}
         }
 
         .title {
-          position: absolute;
-          top: 2%;
-          left: 4%;
-          right: 4%;
+          grid-row: 1;
+          margin: 2px 4%;
           color: ${escapeCss(foregroundColor)};
           font-family: var(--hmi-trend-header-font-family, inherit);
           font-size: var(--hmi-trend-header-font-size, clamp(12px, 2.5vmin, 22px));
@@ -937,12 +938,9 @@ export class HmiTrendControl extends HTMLElement {
         }
 
         .toolbar {
-          position: absolute;
-          z-index: 1;
-          top: ${toolbarAtBottom ? "auto" : `${displayChartTitle ? 11 : 3}%`};
-          bottom: ${toolbarAtBottom ? `${showStatusBar ? 10 : 3}%` : "auto"};
-          left: 10%;
-          right: 2.5%;
+          grid-row: ${toolbarAtBottom ? 5 : 2};
+          margin: 2px 2.5% 2px 10%;
+          min-width: 0;
           min-height: var(--hmi-trend-toolbar-button-size, ${toCss(toolbarButtonSize)}px);
           display: flex;
           align-items: center;
@@ -992,6 +990,12 @@ export class HmiTrendControl extends HTMLElement {
           overflow: hidden;
           white-space: nowrap;
           text-overflow: ellipsis;
+        }
+
+        .plot-region {
+          grid-row: 3;
+          position: relative;
+          container-type: size;
         }
 
         .plot {
@@ -1161,10 +1165,7 @@ export class HmiTrendControl extends HTMLElement {
         }
 
         .status {
-          position: absolute;
-          left: 0;
-          right: 0;
-          bottom: 0;
+          grid-row: 6;
           min-height: 18px;
           padding: 2px 6px;
           overflow: hidden;
@@ -1190,10 +1191,8 @@ export class HmiTrendControl extends HTMLElement {
         .status:has(.status-panel) { display: flex; gap: 6px; }
 
         .scrollbar {
-          position: absolute;
-          left: 10%;
-          right: 2.5%;
-          bottom: 4%;
+          grid-row: 4;
+          margin: 3px 2.5% 3px 10%;
           height: 8px;
           border-radius: 4px;
           background: #d6d9dd;
@@ -1236,8 +1235,8 @@ export class HmiTrendControl extends HTMLElement {
       </style>
       <div class="frame"${selectedTimeAxis ? ` data-time-axis="${escapeHtml(selectedTimeAxis.name)}"` : ""}>
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}
-        ${showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.selectingZoom : undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
-        ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
+        ${toolbarAtBottom ? "" : toolbarMarkup}
+        <div class="plot-region">
         ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name,
           separateScrollbars ? savedPens : pens, separateScrollbars ? savedValueAxes : configuredValueAxes,
           backgroundColor, foregroundColor, scrolled ?? (this.ruler || this.statistics || this.pausedSnapshot ? runtime : undefined), windowDivider,
@@ -1266,7 +1265,10 @@ export class HmiTrendControl extends HTMLElement {
           ${!timeAxes.length && xAxisVisible && xAxisLabel ? `<span class="axis-label x-axis-title">${escapeHtml(xAxisLabel)}</span>` : ""}
           ${yAxisVisible && yAxisLabel && !namedValueAxes.length ? `<span class="axis-label y-axis-title">${escapeHtml(yAxisLabel)}</span>` : ""}
         </div>`}
+        </div>
         ${displayScrollMechanism ? renderTrendScrollbar(scrollRange, runtime, xAxisFlipped, chartLiveMode) : ""}
+        ${toolbarAtBottom ? toolbarMarkup : ""}
+        ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
       </div>`;
     const toolbar = this.root.querySelector?.<HTMLElement>(".toolbar");
     if (toolbar && previousToolbar) {

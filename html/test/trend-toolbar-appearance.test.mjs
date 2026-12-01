@@ -21,3 +21,22 @@ for(const visible of [true,false]) test(`trend toolbar consumes independent font
  for(const variable of ["foreground","font-family","font-size","font-weight","font-style","text-decoration"])assert.ok(css.includes(`var(--hmi-trend-toolbar-${variable},`),variable);
  assert.ok(css.includes("#20242a"));assert.ok(css.includes("clamp(10px, 1.8vmin, 16px)"));
 });
+
+for (const alignment of ["Top", "Bottom"]) {
+  test(`trend ${alignment.toLowerCase()} toolbar follows the plot layout order`, () => {
+    const control = new HmiTrendControl();
+    control.setAttribute("show-toolbar", "true");
+    control.setAttribute("toolbar-alignment", alignment);
+    control.setAttribute("show-status-bar", "true");
+    control.setAttribute("scroll-bar-visibility", "1");
+    control.connectedCallback();
+    const html = control.shadowRoot.innerHTML;
+    const toolbar = html.indexOf('<div class="toolbar"');
+    const plot = html.indexOf('<div class="plot-region"');
+    const scroll = html.indexOf('<div class="scrollbar"');
+    const status = html.indexOf('<div class="status"');
+    assert.ok(toolbar >= 0 && plot >= 0 && scroll >= 0 && status >= 0);
+    assert.ok(plot < scroll && scroll < status);
+    assert.ok(alignment === "Top" ? toolbar < plot : scroll < toolbar && toolbar < status);
+  });
+}
