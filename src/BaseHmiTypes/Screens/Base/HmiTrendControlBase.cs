@@ -18,6 +18,8 @@ public abstract class HmiTrendControlBase : HmiControlWindowBase
     /// <summary>Configured numeric X axes for XY plots, including unassigned axes.</summary>
     public IList<HmiTrendXValueAxis> XValueAxes { get; } = new List<HmiTrendXValueAxis>();
     public IList<HmiTrendWindow> TrendWindows { get; } = new List<HmiTrendWindow>();
+    /// <summary>Stack the windows from last to first while retaining their configured order.</summary>
+    public bool ReverseTrendWindowOrder { get; set; }
     public IList<HmiTrendTimeAxis> TimeAxes { get; } = new List<HmiTrendTimeAxis>();
 
     public IList<HmiTrendOverlay> Overlays { get; } = new List<HmiTrendOverlay>();
