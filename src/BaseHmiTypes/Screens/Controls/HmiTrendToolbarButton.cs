@@ -31,7 +31,8 @@ public enum HmiTrendZoomCommand
     Value,
     Move,
     MoveValue,
-    Original
+    Original,
+    BothAxes
 }
 
 public enum HmiTrendArchiveNavigation

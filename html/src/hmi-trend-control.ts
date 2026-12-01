@@ -153,7 +153,7 @@ interface TrendZoomDrag {
   from: number; to: number; flipped: boolean; x: number; y: number;
   pan?: { before?: TrendZoomArea; scrollFrom?: number; frame?: number; moveTime: boolean };
 }
-const zoomLabels = { Area: "Zoom area", Time: "Zoom time axis", Value: "Zoom value axis",
+const zoomLabels = { Area: "Zoom area", BothAxes: "Zoom +/-", Time: "Zoom time axis", Value: "Zoom value axis",
   Move: "Move trend area", MoveValue: "Move axes area", Original: "Original view" } as const;
 type TrendZoomCommand = keyof typeof zoomLabels;
 type TrendZoomMode = Exclude<TrendZoomCommand, "Original">;
@@ -269,7 +269,7 @@ export class HmiTrendControl extends HTMLElement {
       if (zoom && !zoom.disabled && isTrendZoomCommand(command)) {
         this.toggleZoom(command);
       } else if (event instanceof MouseEvent && event.isTrusted && event.button === 0 &&
-        (this.zoomMode === "Time" || this.zoomMode === "Value") && findTrendPlot(event)) {
+        (this.zoomMode === "BothAxes" || this.zoomMode === "Time" || this.zoomMode === "Value") && findTrendPlot(event)) {
         this.stepAxisZoom(this.zoomMode, event.shiftKey);
       }
     });
@@ -545,7 +545,7 @@ export class HmiTrendControl extends HTMLElement {
     if (reset) this.notifyZoom();
   }
 
-  private stepAxisZoom(mode: "Time" | "Value", zoomOut: boolean): void {
+  private stepAxisZoom(mode: "BothAxes" | "Time" | "Value", zoomOut: boolean): void {
     const interval = this.displayedInterval;
     if (!interval) return;
     const { from, to } = interval;
@@ -558,9 +558,9 @@ export class HmiTrendControl extends HTMLElement {
     const valueCenter = (top + bottom) / 2;
     const valueLimit = top >= 0 && bottom <= 100 ? Math.min(valueCenter, 100 - valueCenter) : 50;
     const valueHalf = Math.min(valueLimit, (bottom - top) * factor / 2);
-    const nextFrom = mode === "Time" ? timeCenter - timeHalf : from;
-    const nextTo = mode === "Time" ? timeCenter + timeHalf : to;
-    const nextY: [number, number] = mode === "Value" ? [valueCenter - valueHalf, valueCenter + valueHalf] : [top, bottom];
+    const nextFrom = mode === "Value" ? from : timeCenter - timeHalf;
+    const nextTo = mode === "Value" ? to : timeCenter + timeHalf;
+    const nextY: [number, number] = mode === "Time" ? [top, bottom] : [valueCenter - valueHalf, valueCenter + valueHalf];
     if (nextFrom === nextTo || nextY[0] === nextY[1] ||
       (nextFrom === from && nextTo === to && nextY[0] === top && nextY[1] === bottom)) return;
     this.zoomArea = { from: nextFrom, to: nextTo, zoomY: nextY, zoomReference: reference,
