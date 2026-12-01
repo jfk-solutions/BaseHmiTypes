@@ -15,6 +15,8 @@ public class HmiScreenWindow : HmiWindowBase
 
     /// <summary>Set to false to keep an unresolved screen ID from falling back to the display name.</summary>
     public bool? AllowScreenNameFallback { get; set; }
+    /// <summary>Omits the window from the preview when it has no configured screen.</summary>
+    public bool HideWhenScreenUnconfigured { get; set; }
 
     public HmiProperty<bool>? TabIntoWindow { get; set; }
 

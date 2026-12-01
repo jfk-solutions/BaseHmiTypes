@@ -883,6 +883,10 @@ public partial class HmiScreenToHtmlConverter
             resolved is null && project != null && !string.IsNullOrWhiteSpace(screenWindow.ScreenName?.StaticValue))
             resolved = await GetReferencedScreenAsync(screenWindow.ScreenName!.StaticValue!).ConfigureAwait(false);
 
+        if (resolved is null && screenWindow.HideWhenScreenUnconfigured &&
+            string.IsNullOrWhiteSpace(screenWindow.ScreenId?.StaticValue) && string.IsNullOrWhiteSpace(screenWindow.ScreenName?.StaticValue))
+            return;
+
         html.Append("<div");
         AppendStaticAttribute(html, "data-fit-screen-to-window", screenWindow.FitScreenToWindow, context);
         AppendStaticAttribute(html, "data-fit-window-to-screen", screenWindow.FitWindowToScreen, context);
