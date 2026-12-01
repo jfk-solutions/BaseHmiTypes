@@ -1,7 +1,9 @@
 import { HmiCompanionBase } from "../base/HmiCompanionBase.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
 import { HmiProperty } from "../base/HmiProperty.js";
+import { HmiVerticalAlignment } from "../base/HmiVerticalAlignment.js";
 import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
+import { HmiTrendToolbarButton } from "./HmiTrendToolbarButton.js";
 
 /** A configured column in one of the companion's three evaluation views. */
 export class HmiTrendCompanionColumn {
@@ -26,6 +28,10 @@ export class HmiTrendCompanion extends HmiCompanionBase {
   sourceControlName?: HmiProperty<string>;
   /** 0: ruler, 1: statistics area, 2: statistics result. */
   mode?: HmiProperty<number>;
+  showToolbar?: HmiProperty<boolean>;
+  showToolbarTooltips?: HmiProperty<boolean>;
+  toolbarAlignment?: HmiProperty<HmiVerticalAlignment>;
+  readonly toolbarButtons: HmiTrendToolbarButton[] = [];
   readonly columns: HmiTrendCompanionColumn[] = [];
   constructor() {
     super();

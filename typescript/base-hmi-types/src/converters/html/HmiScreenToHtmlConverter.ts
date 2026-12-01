@@ -6309,12 +6309,37 @@ function appendIntegerListAttribute(
   if (value !== undefined) appendAttribute(html, name, value.join(","));
 }
 
+function formatTrendToolbarButtons(buttons: readonly HmiTrendControlBase["toolbarButtons"][number][], context: HmiHtmlConvertContext): string | undefined {
+  if (buttons.length === 0) return undefined;
+  return JSON.stringify(buttons.map(button => ({
+    controlId: button.controlId,
+    togglesValueRuler: button.togglesValueRuler ? true : undefined,
+    togglesStatisticsRulers: button.togglesStatisticsRulers ? true : undefined,
+    calculatesStatistics: button.calculatesStatistics ? true : undefined,
+    exportsData: button.exportsData ? true : undefined,
+    togglesDisplayUpdate: button.togglesDisplayUpdate ? true : undefined,
+    togglesRelativeAxis: button.togglesRelativeAxis ? true : undefined,
+    selectsTimeRange: button.selectsTimeRange ? true : undefined,
+    selectsTrends: button.selectsTrends ? true : undefined,
+    zoomCommand: button.zoomCommand,
+    archiveNavigation: button.archiveNavigation,
+    foregroundNavigation: button.foregroundNavigation,
+    active: getStaticValue(button.active),
+    sourceType:button.sourceType, visible:getStaticValue(button.visible), enabled:getStaticValue(button.enabled),
+    order:getStaticValue(button.order), beginGroup:getStaticValue(button.beginGroup), tooltip:button.tooltip?.getText(context.options.cultureLcid),
+  })));
+}
+
 function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, context: HmiHtmlConvertContext): void {
   html.push("<hmi-trend-companion");
   appendCommonAttributes(html, companion, context);
   appendAttribute(html, "source-control-id", companion.sourceControlId);
   appendAttribute(html, "source-control-name", getStaticValue(companion.sourceControlName));
   appendAttribute(html, "mode", String(getStaticValue(companion.mode) ?? 0));
+  appendStaticBooleanValueAttribute(html, "show-toolbar", companion.showToolbar);
+  appendStaticBooleanValueAttribute(html, "show-toolbar-tooltips", companion.showToolbarTooltips);
+  appendStaticAttribute(html, "toolbar-alignment", companion.toolbarAlignment);
+  appendAttribute(html, "toolbar-buttons", formatTrendToolbarButtons(companion.toolbarButtons, context));
   appendAttribute(html, "columns", JSON.stringify(companion.columns.map(column => ({
     mode: column.mode, infoBlock: column.infoBlock, name: column.name,
     header: column.headerText?.getText(context.options.cultureLcid), visible: getStaticValue(column.visible), width: getStaticValue(column.width),
@@ -6349,23 +6374,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   appendStaticAttribute(html, "export-selection", trendControl.exportSelection);
   appendStaticBooleanValueAttribute(html, "export-show-dialog", trendControl.exportShowDialog);
   appendStaticBooleanValueAttribute(html, "export-file-name-changeable", trendControl.exportFileNameChangeable);
-  if (trendControl.toolbarButtons.length > 0) appendAttribute(html, "toolbar-buttons", JSON.stringify(trendControl.toolbarButtons.map(button=>({
-    controlId: button.controlId,
-    togglesValueRuler: button.togglesValueRuler ? true : undefined,
-    togglesStatisticsRulers: button.togglesStatisticsRulers ? true : undefined,
-    calculatesStatistics: button.calculatesStatistics ? true : undefined,
-    exportsData: button.exportsData ? true : undefined,
-    togglesDisplayUpdate: button.togglesDisplayUpdate ? true : undefined,
-    togglesRelativeAxis: button.togglesRelativeAxis ? true : undefined,
-    selectsTimeRange: button.selectsTimeRange ? true : undefined,
-    selectsTrends: button.selectsTrends ? true : undefined,
-    zoomCommand: button.zoomCommand,
-    archiveNavigation: button.archiveNavigation,
-    foregroundNavigation: button.foregroundNavigation,
-    active: getStaticValue(button.active),
-    sourceType:button.sourceType, visible:getStaticValue(button.visible), enabled:getStaticValue(button.enabled),
-    order:getStaticValue(button.order), beginGroup:getStaticValue(button.beginGroup), tooltip:button.tooltip?.getText(context.options.cultureLcid),
-  }))));
+  appendAttribute(html, "toolbar-buttons", formatTrendToolbarButtons(trendControl.toolbarButtons, context));
   appendStaticBooleanValueAttribute(html, "show-status-bar", trendControl.showStatusBar);
   appendAttribute(html, "status-bar-text", trendControl.statusBarText?.getText(context.options.cultureLcid), true);
   appendStaticBooleanValueAttribute(html, "show-status-bar-tooltips", trendControl.showStatusBarTooltips);
