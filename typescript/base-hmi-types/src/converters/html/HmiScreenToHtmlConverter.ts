@@ -6341,11 +6341,17 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   appendStaticBooleanValueAttribute(html, "use-toolbar-background-color", trendControl.useToolbarBackgroundColor);
   appendStaticAttribute(html, "toolbar-background-color", trendControl.toolbarBackgroundColor);
   appendStaticAttribute(html, "toolbar-button-size", trendControl.toolbarButtonSize);
+  appendAttribute(html, "export-file-name", trendControl.exportFileName);
+  appendAttribute(html, "export-format-name", trendControl.exportFormatName);
+  appendStaticAttribute(html, "export-selection", trendControl.exportSelection);
+  appendStaticBooleanValueAttribute(html, "export-show-dialog", trendControl.exportShowDialog);
+  appendStaticBooleanValueAttribute(html, "export-file-name-changeable", trendControl.exportFileNameChangeable);
   if (trendControl.toolbarButtons.length > 0) appendAttribute(html, "toolbar-buttons", JSON.stringify(trendControl.toolbarButtons.map(button=>({
     controlId: button.controlId,
     togglesValueRuler: button.togglesValueRuler ? true : undefined,
     togglesStatisticsRulers: button.togglesStatisticsRulers ? true : undefined,
     calculatesStatistics: button.calculatesStatistics ? true : undefined,
+    exportsData: button.exportsData ? true : undefined,
     togglesDisplayUpdate: button.togglesDisplayUpdate ? true : undefined,
     togglesRelativeAxis: button.togglesRelativeAxis ? true : undefined,
     selectsTimeRange: button.selectsTimeRange ? true : undefined,

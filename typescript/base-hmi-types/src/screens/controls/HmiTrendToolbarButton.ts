@@ -8,6 +8,7 @@ export class HmiTrendToolbarButton {
   togglesValueRuler = false;
   togglesStatisticsRulers = false;
   calculatesStatistics = false;
+  exportsData = false;
   togglesDisplayUpdate = false;
   togglesRelativeAxis = false;
   selectsTimeRange = false;

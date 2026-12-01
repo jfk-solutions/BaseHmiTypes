@@ -197,6 +197,11 @@ export abstract class HmiTrendControlBase extends HmiControlWindowBase {
   allowExportDataLogModelData?: HmiProperty<boolean>;
   showToolbar?: HmiProperty<boolean>;
   showToolbarTooltips?: HmiProperty<boolean>;
+  exportFileName?: string;
+  exportFormatName?: string;
+  exportSelection?: HmiProperty<number>;
+  exportShowDialog?: HmiProperty<boolean>;
+  exportFileNameChangeable?: HmiProperty<boolean>;
   /** Whether the toolbar is aligned to the top or bottom edge. */
   toolbarAlignment?: HmiProperty<HmiVerticalAlignment>;
   useToolbarBackgroundColor?: HmiProperty<boolean>;
