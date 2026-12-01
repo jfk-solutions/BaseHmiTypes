@@ -185,19 +185,14 @@ export class HmiTrendControl extends HTMLElement {
   private statisticsDrag?: { pointerId: number; target: TrendRulerTarget; handle: 0 | 1; area: [number, number] };
   private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode">;
   private pausedSnapshot?: RuntimeTrendData;
+  private resumeWhenStatisticsCloses = false;
   constructor() {
     super();
     this.root.addEventListener?.('click', event => {
       const statisticsButton = event.target instanceof Element
         ? event.target.closest<HTMLButtonElement>("[data-trend-toggle-statistics]") : null;
       if (statisticsButton && !statisticsButton.disabled) {
-        this.cancelStatisticsDrag();
-        const enabled = statisticsButton.getAttribute("aria-pressed") !== "true";
-        const area = this.statisticsBounds ?? this.statistics?.area;
-        this.statistics = { ...this.statistics, enabled, area };
-        this.renderPreservingWindowScroll();
-        this.root.querySelector<HTMLButtonElement>("[data-trend-toggle-statistics]")?.focus({ preventScroll: true });
-        this.notifyStatistics();
+        this.toggleStatistics(statisticsButton.getAttribute("aria-pressed") !== "true");
         return;
       }
       const rulerButton = event.target instanceof Element
@@ -402,15 +397,57 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private toggleDisplayUpdate(): void {
+    let closedStatistics = false;
     if (this.pausedSnapshot) {
-      this.pausedSnapshot = undefined;
-      this.resetRuntimeViewport();
+      closedStatistics = this.statistics?.enabled === true;
+      if (this.statistics) this.statistics = { enabled: false };
+      this.resumeDisplayUpdate();
       this.render();
     } else {
       this.pausedSnapshot = parseRuntimeData(this);
       this.renderPreservingWindowScroll();
     }
     this.root.querySelector<HTMLButtonElement>("[data-trend-toggle-update]")?.focus({ preventScroll: true });
+    this.notifyDisplayUpdate();
+    if (closedStatistics) this.notifyStatistics();
+  }
+
+  private toggleStatistics(enabled: boolean): void {
+    this.cancelStatisticsDrag();
+    const area = this.statisticsBounds ?? this.statistics?.area;
+    this.statistics = { ...this.statistics, enabled, area };
+    const paused = enabled && this.pauseForStatistics();
+    const resumed = !enabled && this.resumeWhenStatisticsCloses;
+    if (resumed) {
+      this.statistics = { enabled: false };
+      this.resumeDisplayUpdate();
+      this.render();
+    } else {
+      this.renderPreservingWindowScroll();
+    }
+    this.root.querySelector<HTMLButtonElement>("[data-trend-toggle-statistics]")?.focus({ preventScroll: true });
+    if (paused || resumed) this.notifyDisplayUpdate();
+    this.notifyStatistics();
+  }
+
+  private pauseForStatistics(): boolean {
+    if (this.pausedSnapshot) return false;
+    const snapshot = parseRuntimeData(this, false);
+    if (!snapshot) return false;
+    this.pausedSnapshot = snapshot;
+    // Keep an exit available when the configuration omits the Start/Stop command.
+    this.resumeWhenStatisticsCloses = !parseToolbarButtons(this).some(button =>
+      button.togglesDisplayUpdate === true && button.visible !== false && button.enabled !== false && button.active !== false);
+    return true;
+  }
+
+  private resumeDisplayUpdate(): void {
+    this.pausedSnapshot = undefined;
+    this.resumeWhenStatisticsCloses = false;
+    this.resetRuntimeViewport();
+  }
+
+  private notifyDisplayUpdate(): void {
     this.dispatchEvent(new CustomEvent("hmi-trend-display-update-change", {
       bubbles: true, composed: true, detail: { running: this.pausedSnapshot === undefined },
     }));
@@ -473,6 +510,12 @@ export class HmiTrendControl extends HTMLElement {
     if (name === "runtime-data") {
       if (this.pausedSnapshot) return;
       this.resetRuntimeViewport();
+      if (this.statistics?.enabled && this.pauseForStatistics()) {
+        this.render();
+        this.notifyDisplayUpdate();
+        this.notifyStatistics();
+        return;
+      }
     }
 
     const propertyName = fromKebabCase(name) as TrendControlPropertyName;
@@ -1732,7 +1775,7 @@ function renderPens(
   }).join("");
 }
 
-function parseRuntimeData(source: HTMLElement): RuntimeTrendData | undefined {
+function parseRuntimeData(source: HTMLElement, useEmptyFallback = true): RuntimeTrendData | undefined {
   if (!source.hasAttribute('runtime-data')) return undefined;
   try {
     const value = JSON.parse(source.getAttribute('runtime-data') ?? 'null') as RuntimeTrendData;
@@ -1742,7 +1785,7 @@ function parseRuntimeData(source: HTMLElement): RuntimeTrendData | undefined {
         points:series.points.filter(point => point && Number.isFinite(point.time) && (typeof point.value === 'number' && Number.isFinite(point.value) || point.value === null && point.quality === 'bad')),
       }))};
   } catch {}
-  return {series:[],from:0,to:1};
+  return useEmptyFallback ? {series:[],from:0,to:1} : undefined;
 }
 function runtimePosition(data: Pick<RuntimeTrendData, "from" | "to">, time: number, flipped: boolean): number {
   const position = clamp((time-data.from)/(data.to-data.from)*100,0,100); return flipped ? 100-position : position;
