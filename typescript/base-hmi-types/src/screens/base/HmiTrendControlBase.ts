@@ -50,6 +50,8 @@ export abstract class HmiTrendControlBase extends HmiControlWindowBase {
   readonly trendWindows: HmiTrendWindow[] = [];
   /** Stack the windows from last to first while retaining their configured order. */
   reverseTrendWindowOrder = false;
+  trendWindowDividerWidth?: HmiProperty<number>;
+  trendWindowDividerColor?: HmiProperty<HmiColor>;
   readonly timeAxes: HmiTrendTimeAxis[] = [];
   readonly overlays: HmiTrendOverlay[] = [];
   readonly templateOptions: HmiTrendTemplateOption[] = [];
