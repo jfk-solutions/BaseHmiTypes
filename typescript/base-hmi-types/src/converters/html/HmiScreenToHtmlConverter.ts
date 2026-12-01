@@ -5343,20 +5343,20 @@ function appendRectangle(html: string[], rectangle: HmiRectangle, context: HmiHt
   html.push("\"></div>");
 }
 
-function appendFillPatternStyle(html: string[], item: HmiPaintedScreenItemBase, context: HmiHtmlConvertContext): void {
+function appendFillPatternStyle(html: string[], item: HmiPaintedScreenItemBase, context: HmiHtmlConvertContext, surfaceOpacity = 1): void {
   const pattern = getFillPattern(item, context);
   if (pattern === undefined) return;
-  appendFillPatternCss(html, pattern, getPatternColor(item, context));
+  appendFillPatternCss(html, pattern, getPatternColor(item, context), surfaceOpacity);
 }
 
-function appendFillPatternCss(html: string[], pattern: HmiFillPattern, patternColor: HmiColor): void {
+function appendFillPatternCss(html: string[], pattern: HmiFillPattern, patternColor: HmiColor, surfaceOpacity = 1): void {
   if (pattern === HmiFillPattern.Solid) return;
   if (pattern === HmiFillPattern.Transparent) {
     html.push("background-color: transparent;");
     return;
   }
 
-  const color = colorToCss(patternColor);
+  const color = withSurfaceOpacity(colorToCss(patternColor), surfaceOpacity);
   let image: string;
   switch (pattern) {
     case HmiFillPattern.Checkers:
@@ -5496,9 +5496,9 @@ function createColorGradient(source: ColorGradientSource): ColorGradient | undef
   };
 }
 
-function appendColorGradientStyle(html: string[], gradient: ColorGradient | undefined, property = "background-image"): void {
+function appendColorGradientStyle(html: string[], gradient: ColorGradient | undefined, property = "background-image", surfaceOpacity = 1): void {
   if (gradient === undefined) return;
-  const stops = gradient.stops.map(stop => `${colorToCss(stop.color)} ${toCss(stop.offset)}%`).join(", ");
+  const stops = gradient.stops.map(stop => `${withSurfaceOpacity(colorToCss(stop.color), surfaceOpacity)} ${toCss(stop.offset)}%`).join(", ");
   html.push(`${property}: linear-gradient(${gradientDirectionToCss(gradient.direction)}, ${stops});`);
   if (property === "background-image")
     html.push("background-size: 100% 100%;background-repeat: no-repeat;");
@@ -7072,16 +7072,30 @@ function appendPosition(html: string[], item: HmiScreenItemBase, context: HmiHtm
 }
 
 function appendOpacity(html: string[], item: HmiScreenItemBase, context: HmiHtmlConvertContext): void {
-  let opacity = getStaticValue(context.effectiveProperties.resolve(item, "Opacity", item.opacity));
-  if (item.transparencyPercent !== undefined) {
-    const percent = resolveFiniteTagSnapshotNumber(item.transparencyPercent, context);
-    if (Number.isFinite(percent)) opacity = 1 - Math.min(Math.max(percent, 0), 100) / 100;
-  }
+  const configuredOpacity = resolveItemOpacity(item, context);
+  const opacity = hasPartialTextSurfaceOpacity(item, configuredOpacity) ? undefined : configuredOpacity;
   const engineeringOpacity = context.options.includeInvisibleItems &&
     resolveStaticValue(item.visible, context, tryConvertFaceplateBooleanValue) === false ? 0.5 : 1;
   if (opacity !== undefined || engineeringOpacity !== 1) {
     html.push(`opacity: ${toCss(Math.min(Math.max(opacity ?? 1, 0), 1) * engineeringOpacity)};`);
   }
+}
+
+function resolveItemOpacity(item: HmiScreenItemBase, context: HmiHtmlConvertContext): number | undefined {
+  let opacity = getStaticValue(context.effectiveProperties.resolve(item, "Opacity", item.opacity));
+  if (item.transparencyPercent !== undefined) {
+    const percent = resolveFiniteTagSnapshotNumber(item.transparencyPercent, context);
+    if (Number.isFinite(percent)) opacity = 1 - Math.min(Math.max(percent, 0), 100) / 100;
+  }
+  return opacity;
+}
+
+function hasPartialTextSurfaceOpacity(item: HmiScreenItemBase, opacity: number | undefined): boolean {
+  return item instanceof HmiText && item.keepTextOpaqueUnderPartialTransparency === true && opacity !== undefined && opacity > 0 && opacity < 1;
+}
+
+function withSurfaceOpacity(color: string, opacity: number): string {
+  return opacity === 1 ? color : `color-mix(in srgb, ${color} ${toCss(opacity * 100)}%, transparent)`;
 }
 
 function appendAdaptBorderToContentStyle(html: string[], item: HmiScreenItemBase): void {
@@ -7207,6 +7221,8 @@ function hasThicknessEdges(value: unknown): value is {
 }
 
 function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: HmiHtmlConvertContext): void {
+  const opacity = item instanceof HmiText && item.keepTextOpaqueUnderPartialTransparency ? resolveItemOpacity(item, context) : undefined;
+  const surfaceOpacity = opacity !== undefined && opacity > 0 && opacity < 1 ? opacity : 1;
   const suppressBorderStyle = item instanceof HmiCheckBoxGroup || item instanceof HmiRadioButtonGroup;
   const borderStyle = getBorderStyleCss(item, context);
   const animations: string[] = [];
@@ -7243,14 +7259,14 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
       ? undefined : context.effectiveProperties.resolve(item, "BackgroundColor", item.backgroundColor);
     const backgroundBlink = resolveColorFlash(backgroundColor, context);
     if (backgroundBlink) {
-      html.push(`--hmi-background-color-off: ${colorToCss(backgroundBlink.primary)};`);
-      html.push(`--hmi-background-color-on: ${colorToCss(backgroundBlink.alternate)};`);
+      html.push(`--hmi-background-color-off: ${withSurfaceOpacity(colorToCss(backgroundBlink.primary), surfaceOpacity)};`);
+      html.push(`--hmi-background-color-on: ${withSurfaceOpacity(colorToCss(backgroundBlink.alternate), surfaceOpacity)};`);
       const animation = item instanceof HmiRectangle && tryGetFillPercentage(item.fillAnimation) !== undefined
         ? "hmi-level-fill-color-flash"
         : "hmi-background-color-flash";
       animations.push(`${animation} ${backgroundBlink.duration}s steps(1, end) infinite`);
     } else {
-      appendColorStyle(html, "background-color", backgroundColor, context);
+      appendColorStyle(html, "background-color", backgroundColor, context, surfaceOpacity);
     }
     const barTrackColor = resolveStaticValue(backgroundColor, context, tryConvertFaceplateColorValue);
     if (item instanceof HmiBar && barTrackColor !== undefined)
@@ -7275,11 +7291,11 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
      item instanceof HmiSymbolicIOField && item.drawStrokeInsideFrame !== undefined &&
       !getStaticValue(context.effectiveProperties.resolve(item, "DrawStrokeInsideFrame", item.drawStrokeInsideFrame)));
   if (borderBlink) {
-    html.push(`--hmi-border-color-off: ${colorToCss(borderBlink.primary)};`);
-    html.push(`--hmi-border-color-on: ${colorToCss(borderBlink.alternate)};`);
+    html.push(`--hmi-border-color-off: ${withSurfaceOpacity(colorToCss(borderBlink.primary), surfaceOpacity)};`);
+    html.push(`--hmi-border-color-on: ${withSurfaceOpacity(colorToCss(borderBlink.alternate), surfaceOpacity)};`);
     animations.push(`${centeredBorder ? "hmi-outline-color-flash" : "hmi-border-color-flash"} ${borderBlink.duration}s steps(1, end) infinite`);
   } else {
-    appendColorStyle(html, "border-color", borderColor, context);
+    appendColorStyle(html, "border-color", borderColor, context, surfaceOpacity);
   }
   if (animations.length > 0)
     html.push(`animation: ${animations.join(", ")};`);
@@ -7287,15 +7303,21 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
   if (centeredBorder && resolvedBorderWidth !== undefined) {
     const color = resolveStaticValue(borderColor, context, tryConvertFaceplateColorValue);
     html.push(`border-width: 0px;outline-style: ${borderStyle};outline-width: ${toCss(resolvedBorderWidth)}px;`);
-    html.push(`outline-offset: ${toCss(-resolvedBorderWidth / 2)}px;outline-color: ${color === undefined ? "currentColor" : colorToCss(color)};`);
+    html.push(`outline-offset: ${toCss(-resolvedBorderWidth / 2)}px;outline-color: ${withSurfaceOpacity(color === undefined ? "currentColor" : colorToCss(color), surfaceOpacity)};`);
   }
   if (item instanceof HmiShapeBase && !framedShapeBorder) {
-    appendColorStyle(html, "border-color", item.lineColor, context);
+    appendColorStyle(html, "border-color", item.lineColor, context, surfaceOpacity);
     appendWidthStyle(html, item.lineWidth, borderStyle);
   }
-  appendFillPatternStyle(html, item, context);
+  if (surfaceOpacity !== 1 && !centeredBorder) {
+    html.push("background-clip: padding-box;");
+    if (borderColor === undefined && (!(item instanceof HmiShapeBase) || item.lineColor === undefined)) {
+      html.push(`border-color: ${withSurfaceOpacity("currentColor", surfaceOpacity)};`);
+    }
+  }
+  appendFillPatternStyle(html, item, context, surfaceOpacity);
   const colorGradient = getColorGradient(item);
-  appendColorGradientStyle(html, colorGradient);
+  appendColorGradientStyle(html, colorGradient, "background-image", surfaceOpacity);
   if (item instanceof HmiBar)
     appendColorGradientStyle(html, colorGradient, "--hmi-bar-track-background");
   if (item instanceof HmiBar) {
@@ -7441,10 +7463,11 @@ function appendFont(html: string[], font: HmiFont, encodeName = true): void {
   if (decorations.length > 0) html.push(`text-decoration: ${decorations.join(" ")};`);
 }
 
-function appendColorStyle(html: string[], name: string, property: HmiProperty<HmiColor> | undefined, context?: HmiHtmlConvertContext): void {
+function appendColorStyle(html: string[], name: string, property: HmiProperty<HmiColor> | undefined, context?: HmiHtmlConvertContext,
+  surfaceOpacity = 1): void {
   const value = context === undefined ? getStaticValue(property) : resolveStaticValue(property, context, tryConvertFaceplateColorValue);
   if (value !== undefined) {
-    html.push(`${name}: ${colorToCss(value)};`);
+    html.push(`${name}: ${withSurfaceOpacity(colorToCss(value), surfaceOpacity)};`);
   }
 }
 

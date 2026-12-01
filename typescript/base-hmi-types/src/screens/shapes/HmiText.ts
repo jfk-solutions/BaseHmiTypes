@@ -4,6 +4,8 @@ import { HmiSurfaceShapeBase } from "./HmiSurfaceShapeBase.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
 
 export class HmiText extends HmiSurfaceShapeBase {
+  /** Keeps the text opaque when its background and border are partially transparent. */
+  keepTextOpaqueUnderPartialTransparency?: boolean;
   constructor() {
     super();
     this.hmiObjectType = HmiObjectType.HmiText;
