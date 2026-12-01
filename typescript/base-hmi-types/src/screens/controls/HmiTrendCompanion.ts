@@ -11,6 +11,14 @@ export class HmiTrendCompanionColumn {
   headerText?: HmiMultilingualText;
   visible?: HmiProperty<boolean>;
   width?: HmiProperty<number>;
+  useSourceFormat?: boolean;
+  decimalPlaces?: number;
+  automaticDecimalPlaces?: boolean;
+  exponentialFormat?: boolean;
+  timeFormat?: string;
+  dateFormat?: string;
+  showDate?: boolean;
+  durationFormat?: string;
 }
 
 export class HmiTrendCompanion extends HmiCompanionBase {

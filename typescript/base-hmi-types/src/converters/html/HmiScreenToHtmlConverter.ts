@@ -6318,6 +6318,9 @@ function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, cont
   appendAttribute(html, "columns", JSON.stringify(companion.columns.map(column => ({
     mode: column.mode, infoBlock: column.infoBlock, name: column.name,
     header: column.headerText?.getText(context.options.cultureLcid), visible: getStaticValue(column.visible), width: getStaticValue(column.width),
+    useSourceFormat: column.useSourceFormat, decimalPlaces: column.decimalPlaces,
+    automaticDecimalPlaces: column.automaticDecimalPlaces, exponentialFormat: column.exponentialFormat,
+    timeFormat: column.timeFormat, dateFormat: column.dateFormat, showDate: column.showDate, durationFormat: column.durationFormat,
   }))));
   html.push("></hmi-trend-companion>");
 }
