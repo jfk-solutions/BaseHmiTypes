@@ -55,6 +55,7 @@ const trendControlProperties = {
   majorGridVisible: String,
   minorGridVisible: String,
   gridInTrendColor: String,
+  foregroundPen: String,
   rulerLayer: String,
   yAxisScaleVisible: String,
   yAxisInTrendColor: String,
@@ -206,6 +207,9 @@ export class HmiTrendControl extends HTMLElement {
   private pausedSnapshot?: RuntimeTrendData;
   private resumeWhenStatisticsCloses = false;
   private relativeAxis = false;
+  private foregroundWindow?: string;
+  private foregroundOptions = new Map<string, number[]>();
+  private readonly foregroundPens = new Map<string, number>();
   private zoomMode?: TrendZoomMode;
   private zoomArea?: TrendZoomArea;
   private zoomDrag?: TrendZoomDrag;
@@ -240,6 +244,17 @@ export class HmiTrendControl extends HTMLElement {
       if (archiveButton && !archiveButton.disabled) {
         this.navigateArchive(archiveButton.dataset.trendArchiveNavigation);
         return;
+      }
+      const foregroundButton = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-trend-foreground-navigation]") : null;
+      if (foregroundButton && !foregroundButton.disabled) {
+        this.navigateForeground(foregroundButton.dataset.trendForegroundNavigation === "Next" ? 1 : -1);
+        return;
+      }
+      const plotRoot = event.isTrusted ? findTrendPlot(event)?.getRootNode() : undefined;
+      if (plotRoot && plotRoot instanceof ShadowRoot && plotRoot.host instanceof HmiTrendControl) {
+        const name = plotRoot.host.dataset.trendWindow ?? "";
+        if (this.foregroundOptions.has(name)) this.foregroundWindow = name;
       }
       const relativeButton = event.target instanceof Element
         ? event.target.closest<HTMLButtonElement>("[data-trend-toggle-relative-axis]") : null;
@@ -741,6 +756,23 @@ export class HmiTrendControl extends HTMLElement {
     }
   }
 
+  private navigateForeground(step: 1 | -1): void {
+    const name = this.foregroundWindow;
+    if (name === undefined) return;
+    const options = this.foregroundOptions.get(name);
+    if (!options) return;
+    const current = options.indexOf(this.foregroundPens.get(name) ?? options.at(-1)!);
+    const index = current === -1 ? options.length - 1 : current;
+    const number = options[(index + step + options.length) % options.length]!;
+    this.foregroundPens.set(name, number);
+    this.renderPreservingWindowScroll();
+    const command = step === 1 ? "Next" : "Previous";
+    this.root.querySelector<HTMLButtonElement>(`[data-trend-foreground-navigation="${command}"]`)?.focus({ preventScroll: true });
+    this.dispatchEvent(new CustomEvent("hmi-trend-foreground-change", {
+      bubbles: true, composed: true, detail: { number, windowName: name || undefined },
+    }));
+  }
+
   private updateRuler(notify = true): void {
     this.renderPreservingWindowScroll();
     if (notify) this.dispatchEvent(new CustomEvent("hmi-trend-ruler-change", {
@@ -951,6 +983,18 @@ export class HmiTrendControl extends HTMLElement {
     const configuredValueAxes = savedValueAxes.map(applyRange);
     const pens = savedPens.map(applyRange);
     const visiblePens = pens.filter(pen => pen.visible !== false);
+    const defaultWindow = trendWindows[0]?.name ?? "";
+    const eligibleWindows = trendWindows.length ? visibleTrendWindows.map(window => window.name) : [""];
+    this.foregroundOptions.clear();
+    if (!xyPlot) for (const name of eligibleWindows) {
+      const options = [...new Set(visiblePens.filter(pen => !trendWindows.length ||
+        (pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow) === name).map(pen => pen.number))];
+      if (options.length > 1) this.foregroundOptions.set(name, options);
+    }
+    if (this.foregroundWindow === undefined || !this.foregroundOptions.has(this.foregroundWindow))
+      this.foregroundWindow = this.foregroundOptions.keys().next().value;
+    const foregroundNumber = this.foregroundPens.get("") ?? readNumberAttribute(this, "foreground-pen", NaN);
+    const foreground = visiblePens.find(pen => pen.number === foregroundNumber);
     if (readBooleanAttribute(this, "reverse-trend-window-order", false)) visibleTrendWindows.reverse();
     const savedDividerWidth = readNumberAttribute(this, "trend-window-divider-width", 1);
     const windowDividerWidth = savedDividerWidth >= 0 ? savedDividerWidth : 1;
@@ -961,16 +1005,16 @@ export class HmiTrendControl extends HTMLElement {
     const windowDivider = paintWindowDividers
       ? `<div class="trend-window-divider" aria-hidden="true" style="background-color:${escapeHtml(windowDividerColor)}"></div>`
       : "";
-    const firstPen = visiblePens[0] ?? pens[0];
+    const firstPen = foreground ?? visiblePens[0] ?? pens[0];
     const xValueAxes = xyPlot ? parseXValueAxes(this.getAttribute("x-value-axes")) : [];
     const timeAxes = xyPlot ? [] : parseTimeAxes(this.getAttribute("time-axes"));
     const topTimeAxisCount = timeAxes.filter(axis => axis.attributes["x-axis-scale-visible"] !== "false" && axis.attributes["x-axis-alignment"]?.toLowerCase() === "top").length
       + xValueAxes.filter(axis => axis.visible !== false && axis.alignment === "Top").length;
     const bottomTimeAxisCount = timeAxes.filter(axis => axis.attributes["x-axis-scale-visible"] !== "false" && axis.attributes["x-axis-alignment"]?.toLowerCase() !== "top").length
       + xValueAxes.filter(axis => axis.visible !== false && axis.alignment !== "Top").length;
-    const selectedTimeAxis = timeAxes.find(axis => axis.name === pens[0]?.timeAxisName) ?? timeAxes[0];
+    const selectedTimeAxis = timeAxes.find(axis => axis.name === (foreground ?? pens[0])?.timeAxisName) ?? timeAxes[0];
     const timeSource = { getAttribute: (name: string) => selectedTimeAxis?.attributes[name] ?? this.getAttribute(name) };
-    const axisTrendColor = pens.length > 0 ? normalizePenColor(pens[0].color, 0) : undefined;
+    const axisTrendColor = pens.length > 0 ? normalizePenColor((foreground ?? pens[0]).color, foreground ? pens.indexOf(foreground) : 0) : undefined;
     const xAxisInTrendColor = readBooleanAttribute(timeSource, "x-axis-in-trend-color", false);
     const yAxisInTrendColor = readBooleanAttribute(this, "y-axis-in-trend-color", false);
     const zoomedDefaultRange = verticalZoom && cropValueRange(baseMinimum, baseMaximum, firstPen?.axisScaleType ?? 0, verticalZoom);
@@ -1071,7 +1115,7 @@ export class HmiTrendControl extends HTMLElement {
       : undefined;
     const rulerBehindGrid = rulerLayer === 0 || rulerLayer === 1;
     const curvesBeforeGrid = rulerLayer === 1;
-    const penCurves = trendWindows.length || xyPlot ? "" : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime);
+    const penCurves = trendWindows.length || xyPlot ? "" : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime, foreground);
     const curves = zoomY && penCurves ? `<svg width="100" height="100" style="overflow:hidden">${penCurves}</svg>` : penCurves;
     const sharedTimeViewport = !xyPlot &&
       (!trendWindows.length || visibleTrendWindows.length > 0 && (!separateScrollbars || visibleTrendWindows.length === 1));
@@ -1099,7 +1143,7 @@ export class HmiTrendControl extends HTMLElement {
     const toolbarScrollLeft = previousToolbar?.scrollLeft ?? 0;
     const focused = this.root.activeElement;
     const focusedIndex = previousToolbar && focused ? Array.from(previousToolbar.children).indexOf(focused) : -1;
-    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
+    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable, this.foregroundWindow !== undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
     this.root.innerHTML = `
       <style>
         :host {
@@ -1477,7 +1521,7 @@ export class HmiTrendControl extends HTMLElement {
         ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name,
           separateScrollbars ? savedPens : pens, separateScrollbars ? savedValueAxes : configuredValueAxes,
           backgroundColor, foregroundColor, scrolled ?? (this.ruler || this.statistics || this.pausedSnapshot ? runtime : undefined), windowDivider,
-          separateScrollbars, this.ruler, this.statistics, relativeAxis)}</div>` : `<div class="plot">
+          separateScrollbars, this.ruler, this.statistics, relativeAxis, this.foregroundPens)}</div>` : `<div class="plot">
           ${curvesBeforeGrid && curves ? `<svg class="trend-curves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${curves}</svg>` : ""}
           ${rulerBehindGrid ? valueBar + statisticRulers : ""}
           <svg class="grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -1486,17 +1530,17 @@ export class HmiTrendControl extends HTMLElement {
               yAxisGridVisible,
               majorGridVisible,
               minorGridVisible,
-              gridInTrendColor && firstPen !== undefined ? normalizePenColor(firstPen.color, 0) : undefined,
+              gridInTrendColor && firstPen !== undefined ? normalizePenColor(firstPen.color, foreground ? visiblePens.indexOf(foreground) : 0) : undefined,
             )}
             ${xAxisVisible && !timeAxes.length && !xValueAxes.length ? `<line x1="0" y1="${xAxisAlignment === "top" ? 0 : 100}" x2="100" y2="${xAxisAlignment === "top" ? 0 : 100}" stroke="var(--hmi-trend-x-axis-color, #444850)" stroke-width="0.55"></line>` : ""}
             ${yAxisVisible && !namedValueAxes.length ? `<line x1="${yAxisAlignment === "right" ? 100 : 0}" y1="0" x2="${yAxisAlignment === "right" ? 100 : 0}" y2="100" stroke="var(--hmi-trend-y-axis-color, #444850)" stroke-width="0.55"></line>` : ""}
             ${curvesBeforeGrid ? "" : curves}
           </svg>
-          ${namedValueAxes.length ? renderValueAxes(namedValueAxes, pens, minimumValue, maximumValue, configuredDecimalPlaces, foregroundColor) : yAxisVisible ? renderYLabels(minimumValue, maximumValue, decimalPlaces, axisScaleType, exponentialFormat) : ""}
+          ${namedValueAxes.length ? renderValueAxes(namedValueAxes, pens, minimumValue, maximumValue, configuredDecimalPlaces, foregroundColor, foreground) : yAxisVisible ? renderYLabels(minimumValue, maximumValue, decimalPlaces, axisScaleType, exponentialFormat) : ""}
           ${showPercentageAxis ? `<div class="percentage-axis-line" aria-hidden="true"></div>${renderPercentageLabels()}` : ""}
           ${rulerBehindGrid ? "" : valueBar + statisticRulers}
           ${statisticsHandles}
-          ${xyPlot ? xValueAxes.length ? renderXValueAxes(xValueAxes, xAxisFlipped, foregroundColor) : `<span class="axis-label x-label" style="left:50%">X-axis range unavailable</span>` : timeAxes.length ? renderTimeAxes(timeAxes, pens, xAxisFlipped, locale, timeZone, unavailableTimeZoneText(this), runtime) : xAxisVisible ? timeZone === null ? `<span class="axis-label x-label" style="left:50%">${escapeHtml(unavailableTimeZoneText(this))}</span>` : renderXLabels(labels) : ""}
+          ${xyPlot ? xValueAxes.length ? renderXValueAxes(xValueAxes, xAxisFlipped, foregroundColor) : `<span class="axis-label x-label" style="left:50%">X-axis range unavailable</span>` : timeAxes.length ? renderTimeAxes(timeAxes, pens, xAxisFlipped, locale, timeZone, unavailableTimeZoneText(this), runtime, foreground) : xAxisVisible ? timeZone === null ? `<span class="axis-label x-label" style="left:50%">${escapeHtml(unavailableTimeZoneText(this))}</span>` : renderXLabels(labels) : ""}
           ${xyPlot ? `<span class="axis-label" style="left:50%;top:50%">Function trend data not loaded</span>` : ""}
           ${runtime?.measurementProgress && runtime.measurementProgress.available < runtime.measurementProgress.requested
             ? `<span class="axis-label" role="status" style="right:.4em;top:.4em">${runtime.measurementProgress.available} of ${runtime.measurementProgress.requested} measurement points available</span>`
@@ -1614,7 +1658,7 @@ function renderTrendWindows(
   axes: readonly TrendPen[], backgroundColor: string, foregroundColor: string,
   runtime: RuntimeTrendData | undefined, windowDivider: string, separateScrollbars: boolean,
   ruler: TrendRulerState | undefined, statistics: TrendStatisticsState | undefined,
-  relativeAxis: boolean,
+  relativeAxis: boolean, foregroundPens: ReadonlyMap<string, number>,
 ): string {
   const penWindow = (pen: TrendPen) => pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow;
   const timeAxes = parseTimeAxes(parent.getAttribute("time-axes"));
@@ -1646,6 +1690,8 @@ function renderTrendWindows(
       "time-axes": JSON.stringify(windowTimeAxes.map(axis => axis.configuration)),
       "x-value-axes": JSON.stringify(xValueAxes.filter(axis => (axis.trendWindowName ?? defaultWindow) === window.name)),
     });
+    const foreground = foregroundPens.get(window.name);
+    if (foreground !== undefined) attributes["foreground-pen"] = String(foreground);
     if (!separateScrollbars) {
       delete attributes["scroll-bar-visibility"];
       attributes["display-scroll-mechanism"] = "false";
@@ -1684,7 +1730,7 @@ function isEnabledTrendButton(button: Record<string, unknown>): boolean {
   return button.visible !== false && button.enabled !== false && button.active !== false;
 }
 
-function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined, timeRangeAvailable: boolean): string {
+function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined, timeRangeAvailable: boolean, foregroundAvailable: boolean): string {
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
   const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
@@ -1715,6 +1761,11 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
     if (isArchiveNavigation(navigation)) {
       const disabled = !paused || !hasArchive || button.enabled === false || button.active === false;
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-archive-navigation="${navigation}" aria-label="${navigation} archived period"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${navigation}</button>`;
+    }
+    const foreground = button.foregroundNavigation;
+    if (foreground === "Previous" || foreground === "Next") {
+      const disabled = !foregroundAvailable || !isEnabledTrendButton(button);
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-foreground-navigation="${foreground}"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${foreground} trend</button>`;
     }
     if (button.togglesDisplayUpdate === true) {
       const disabled = button.enabled === false || button.active === false || (!paused && !source.hasAttribute("runtime-data"));
@@ -1938,7 +1989,7 @@ function renderXValueAxes(axes: readonly NumericXAxis[], flipped: boolean, foreg
 
 function renderValueAxes(
   axes: readonly TrendPen[], pens: readonly TrendPen[],
-  minimum: number, maximum: number, decimalPlaces: number, foregroundColor: string,
+  minimum: number, maximum: number, decimalPlaces: number, foregroundColor: string, foreground?: TrendPen,
 ): string {
   const visibleAxes = axes.filter(axis => axis.valueAxisVisible !== false);
   let left = visibleAxes.filter(axis => axis.valueAxisAlignment !== "Right").length;
@@ -1947,7 +1998,7 @@ function renderValueAxes(
     const alignment = axis.valueAxisAlignment === "Right" ? "right" : "left";
     // Earlier axes in WinCC's list are farther from the plot on their side.
     const column = alignment === "right" ? --right : --left;
-    const trendPenIndex = axis.trendWindowName
+    const trendPenIndex = foreground && foreground.valueAxisName === axis.valueAxisName ? pens.indexOf(foreground) : axis.trendWindowName
       ? pens.findIndex(pen => (pen.renderWindowName ?? pen.trendWindowName) === axis.trendWindowName)
       : pens.length ? 0 : -1;
     const color = axis.valueAxisInTrendColor === true && trendPenIndex >= 0
@@ -2021,7 +2072,7 @@ function unavailableTimeZoneText(control: Pick<Element, "getAttribute">): string
   return control.getAttribute("time-base")?.toLowerCase() === "server" ? "Server time zone unavailable" : "Project time zone unavailable";
 }
 
-function renderTimeAxes(axes: readonly TimeAxis[], pens: readonly TrendPen[], flipped: boolean, locale: string | undefined, timeZone: string | undefined | null, unavailableText: string, runtime?: RuntimeTrendData): string {
+function renderTimeAxes(axes: readonly TimeAxis[], pens: readonly TrendPen[], flipped: boolean, locale: string | undefined, timeZone: string | undefined | null, unavailableText: string, runtime?: RuntimeTrendData, foreground?: TrendPen): string {
   const visibleAxes = axes.filter(axis => axis.attributes["x-axis-scale-visible"] !== "false");
   const columns = {
     top: visibleAxes.filter(axis => axis.attributes["x-axis-alignment"]?.toLowerCase() === "top").length,
@@ -2042,7 +2093,8 @@ function renderTimeAxes(axes: readonly TimeAxis[], pens: readonly TrendPen[], fl
       source.getAttribute("time-format")?.toLowerCase() === "twentyfourhour" ? "twenty-four-hour" : "twelve-hour",
       readBooleanAttribute(source, "display-milliseconds", false), source.getAttribute("x-axis-date-format"), locale, timeZone ?? undefined);
     if (flipped) labels.reverse();
-    const trendIndex = axis.trendWindowName ? pens.findIndex(pen => (pen.renderWindowName ?? pen.trendWindowName) === axis.trendWindowName) : 0;
+    const trendIndex = foreground?.timeAxisName === axis.name && foreground ? pens.indexOf(foreground)
+      : axis.trendWindowName ? pens.findIndex(pen => (pen.renderWindowName ?? pen.trendWindowName) === axis.trendWindowName) : 0;
     const color = readBooleanAttribute(source, "x-axis-in-trend-color", false) && trendIndex >= 0 && pens[trendIndex]
       ? normalizePenColor(pens[trendIndex]!.color, trendIndex) : axis.color;
     const label = source.getAttribute("x-axis-label");
@@ -2164,8 +2216,9 @@ function renderPens(
   xAxisFlipped: boolean,
   decimalPlaces: number,
   runtime?: RuntimeTrendData,
+  foreground?: TrendPen,
 ): string {
-  return pens.map((pen, index) => {
+  const curves = pens.map((pen, index) => {
     const color = normalizePenColor(pen.color, index);
     const width = clamp(pen.width ?? 2, 1, 8);
     const penMinimum = pen.minimum ?? minimumValue;
@@ -2236,7 +2289,12 @@ function renderPens(
       : renderTrendLine(pen, segment, trendPointText(segment,pen.lineType), color, width, penExponentialFormat, penDecimalPlaces)).join('');
     const alarms = renderAlarmSymbols(pen, points);
     return `<g data-pen-number="${pen.number}"${pen.trendWindowName ? ` data-trend-window="${escapeHtml(pen.trendWindowName)}"` : ""}${pen.timeAxisName ? ` data-time-axis="${escapeHtml(pen.timeAxisName)}"` : ""}>${area}${line}${markers}${alarms}</g>`;
-  }).join("");
+  });
+  if (foreground) {
+    const index = pens.indexOf(foreground);
+    if (index >= 0) curves.push(...curves.splice(index, 1));
+  }
+  return curves.join("");
 }
 
 function resolveTimeSelection(range: TrendTimeSelection, live: RuntimeTrendData, archive: RuntimeTrendData | undefined, pens: readonly TrendPen[]): RuntimeTrendData {

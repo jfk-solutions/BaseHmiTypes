@@ -15,6 +15,7 @@ public sealed class HmiTrendToolbarButton
     public bool SelectsTimeRange { get; set; }
     public HmiTrendZoomCommand? ZoomCommand { get; set; }
     public HmiTrendArchiveNavigation? ArchiveNavigation { get; set; }
+    public HmiTrendForegroundNavigation? ForegroundNavigation { get; set; }
     public string? SourceType { get; set; }
     public HmiProperty<bool>? Visible { get; set; }
     public HmiProperty<bool>? Enabled { get; set; }
@@ -41,4 +42,10 @@ public enum HmiTrendArchiveNavigation
     Previous,
     Next,
     Last
+}
+
+public enum HmiTrendForegroundNavigation
+{
+    Previous,
+    Next
 }
