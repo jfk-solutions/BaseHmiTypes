@@ -68,6 +68,7 @@ export class HmiAlarmControl extends HmiControlWindowBase {
   showAcknowledgeButton?: HmiProperty<boolean>;
   showHelpButton?: HmiProperty<boolean>;
   showToolbar?: HmiProperty<boolean>;
+  showToolbarTooltips?: HmiProperty<boolean>;
   useToolbarBackgroundColor?: HmiProperty<boolean>;
   showDetailsButton?: HmiProperty<boolean>;
   showEnableDisableButtons?: HmiProperty<boolean>;

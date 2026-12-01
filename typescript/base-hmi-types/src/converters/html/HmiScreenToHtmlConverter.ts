@@ -3750,6 +3750,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   appendAttribute(html, "data-header-foreground-color", resolvePropertyPreview(alarmControl.headerForegroundColor));
   appendAttribute(html, "data-header-border-color", resolvePropertyPreview(alarmControl.headerBorderColor));
   appendAttribute(html, "data-show-toolbar", resolvePropertyPreview(alarmControl.showToolbar));
+  appendAttribute(html, "data-show-toolbar-tooltips", resolvePropertyPreview(alarmControl.showToolbarTooltips));
   appendAttribute(html, "data-toolbar-background-color", resolvePropertyPreview(alarmControl.toolbarBackgroundColor));
   appendAttribute(html, "data-use-toolbar-background-color", resolvePropertyPreview(alarmControl.useToolbarBackgroundColor));
   appendAttribute(html, "data-toolbar-foreground-color", resolvePropertyPreview(alarmControl.toolbarForegroundColor));
@@ -3978,7 +3979,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
         appendAttribute(html, "data-button-type", button.type);
         if (button.type === HmiAlarmToolbarButtonType.AcknowledgeSelected) appendAttribute(html, "data-alarm-action", "acknowledge");
         appendAttribute(html, "data-enabled", resolvePropertyPreview(button.enabled));
-        appendAttribute(html, "title", button.tooltip?.getDisplayText(context.options.cultureLcid));
+        if (resolveStaticValue(alarmControl.showToolbarTooltips, context, tryConvertFaceplateBooleanValue) !== false)
+          appendAttribute(html, "title", button.tooltip?.getDisplayText(context.options.cultureLcid));
         html.push(">", escapeHtml(button.caption?.getDisplayText(context.options.cultureLcid) ?? button.sourceType ?? button.type), "</button>");
       }
     } else {
@@ -6264,6 +6266,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   appendStaticAttribute(html, "window-background-color", trendControl.windowBackgroundColor);
   appendStaticBooleanValueAttribute(html, "display-chart-title", trendControl.displayChartTitle);
   appendStaticBooleanValueAttribute(html, "show-toolbar", trendControl.showToolbar);
+  appendStaticBooleanValueAttribute(html, "show-toolbar-tooltips", trendControl.showToolbarTooltips);
   appendStaticAttribute(html, "toolbar-alignment", trendControl.toolbarAlignment);
   appendStaticBooleanValueAttribute(html, "use-toolbar-background-color", trendControl.useToolbarBackgroundColor);
   appendStaticAttribute(html, "toolbar-background-color", trendControl.toolbarBackgroundColor);
