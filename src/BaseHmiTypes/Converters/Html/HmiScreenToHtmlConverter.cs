@@ -208,11 +208,11 @@ public partial class HmiScreenToHtmlConverter
                 break;
             case HmiComboBox comboBox:
                 ReportItemDiagnostic(item, context, "HmiComboBox", false);
-                AppendComboBox(html, comboBox, context);
+                await AppendSelectionListAsync(html, comboBox, project, context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiListBox listBox:
                 ReportItemDiagnostic(item, context, "HmiListBox", false);
-                AppendListBox(html, listBox, context);
+                await AppendSelectionListAsync(html, listBox, project, context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiButton button:
                 ReportItemDiagnostic(item, context, "HmiButton", false);
@@ -4352,13 +4352,7 @@ public partial class HmiScreenToHtmlConverter
         html.Append('>');
         if (unmatchedCaption is not null)
             html.Append("<option value=\"\" disabled=\"disabled\" selected=\"selected\">").Append(WebUtility.HtmlEncode(unmatchedCaption)).Append("</option>");
-        var states = ResolveStaticValue(symbolicIoField.TextListSort, context) switch
-        {
-            HmiTextListSort.Value => rows.OrderBy(state => state.Value ?? double.PositiveInfinity),
-            HmiTextListSort.Text => rows.OrderBy(state => state.Text?.GetDisplayText(context.CultureInfo) ?? string.Empty,
-                StringComparer.Create(context.CultureInfo ?? CultureInfo.InvariantCulture, ignoreCase: false)),
-            _ => (IEnumerable<HmiState>)rows
-        };
+        var states = SortTextListStates(rows, ResolveStaticValue(symbolicIoField.TextListSort, context), context);
         foreach (var state in states)
         {
             var optionValue = state.Value;
@@ -4424,6 +4418,14 @@ public partial class HmiScreenToHtmlConverter
         IsDefault = entry.Default || (list.DefaultEntryReference is { } reference &&
             (reference.SourceId is not null ? entry.SourceId == reference.SourceId : reference.Name is not null && entry.Name == reference.Name))
     }).ToArray();
+
+    private static IEnumerable<HmiState> SortTextListStates(IEnumerable<HmiState> rows, HmiTextListSort sort, HmiHtmlConvertContext context) => sort switch
+    {
+        HmiTextListSort.Value => rows.OrderBy(state => state.Value ?? double.PositiveInfinity),
+        HmiTextListSort.Text => rows.OrderBy(state => state.Text?.GetDisplayText(context.CultureInfo) ?? string.Empty,
+            StringComparer.Create(context.CultureInfo ?? CultureInfo.InvariantCulture, ignoreCase: false)),
+        _ => rows
+    };
 
     private static HmiState[] CreateGraphicListStates(HmiGraphicList list) => list.Entries.Select(entry => new HmiState
     {
@@ -4683,11 +4685,7 @@ public partial class HmiScreenToHtmlConverter
     private static async ValueTask<HmiTextListEntry[]> ResolveSelectionGroupTextRowsAsync(
         HmiSelectionGroupBase selectionGroup, IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
     {
-        if (project is null || selectionGroup.TextListReference is null)
-            return [];
-
-        var reference = ResolveTagSnapshotValue(selectionGroup.TextListReference, context, allowTypeConversion: false);
-        var list = await ResolveProjectListAsync(reference, project, HmiProjectItemKind.TextList, project.GetTextListAsync, cancellationToken).ConfigureAwait(false);
+        var list = await ResolveSelectionTextListAsync(selectionGroup, project, context, cancellationToken).ConfigureAwait(false);
         var limit = list?.RangeType switch
         {
             HmiListRangeType.Binary => 32,
@@ -4702,19 +4700,21 @@ public partial class HmiScreenToHtmlConverter
             .DistinctBy(entry => entry.From).OrderBy(entry => entry.From).ToArray();
     }
 
-    private static void AppendListBox(StringBuilder html, HmiListBox listBox, HmiHtmlConvertContext context)
+    private static async ValueTask<HmiTextList?> ResolveSelectionTextListAsync(HmiSelectionGroupBase selectionGroup,
+        IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
     {
-        AppendSelectionList(html, listBox, context);
+        if (project is null || selectionGroup.TextListReference is null)
+            return null;
+        var reference = ResolveTagSnapshotValue(selectionGroup.TextListReference, context, allowTypeConversion: false);
+        return await ResolveProjectListAsync(reference, project, HmiProjectItemKind.TextList, project.GetTextListAsync, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void AppendComboBox(StringBuilder html, HmiComboBox comboBox, HmiHtmlConvertContext context)
+    private static async ValueTask AppendSelectionListAsync(StringBuilder html, HmiSelectionGroupBase selectionGroup,
+        IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
     {
-        AppendSelectionList(html, comboBox, context);
-    }
-
-    private static void AppendSelectionList(StringBuilder html, HmiSelectionGroupBase selectionGroup, HmiHtmlConvertContext context)
-    {
-        uint? selectedFields = selectionGroup is HmiListBox { SelectedFields: not null } listBox
+        var list = await ResolveSelectionTextListAsync(selectionGroup, project, context, cancellationToken).ConfigureAwait(false);
+        var hasLinkedRows = list is { RangeType: HmiListRangeType.Decimal, Entries.Count: > 0 };
+        uint? selectedFields = !hasLinkedRows && selectionGroup is HmiListBox { SelectedFields: not null } listBox
             ? ResolveSelectionMaskSnapshot(listBox.SelectedFields, context) ?? ResolveStaticValue(listBox.SelectedFields, context) : null;
         double? selectedValue = selectionGroup.Indicator is not null
             ? ResolveStaticValue(selectionGroup.Indicator, context)
@@ -4728,9 +4728,26 @@ public partial class HmiScreenToHtmlConverter
             if (row >= 1 && row <= selectionGroup.States.Count && row == Math.Truncate(row))
                 selectedIndex = (int)row - 1;
         }
-        var selectedState = selectionGroup.States.FirstOrDefault(candidate => selectedValue is not null && candidate.Value == selectedValue)
-            ?? (selectedIndex >= 0 && selectedIndex < selectionGroup.States.Count ? selectionGroup.States[selectedIndex] : null)
-            ?? selectionGroup.States.FirstOrDefault();
+        IList<HmiState> rows;
+        HmiState? selectedState;
+        if (hasLinkedRows)
+        {
+            var linkedRows = CreateTextListStates(list!);
+            var output = ResolveFiniteTagSnapshotNumber(selectionGroup.TextListOutputValue, context);
+            selectedState = linkedRows.FirstOrDefault(state => MatchesStateValue(state, output)) ?? linkedRows.FirstOrDefault(state => state.IsDefault);
+            var sort = ResolveStaticValue(selectionGroup.TextListSort, context);
+            if (TryGetDirectTagSnapshot(selectionGroup.TextListSort, context, out var snapshot) &&
+                TryConvertPreviewValue<double>(snapshot, out var mode) && mode is 0d or 1d or 2d)
+                sort = (HmiTextListSort)mode;
+            rows = SortTextListStates(linkedRows, sort, context).ToArray();
+        }
+        else
+        {
+            rows = selectionGroup.States;
+            selectedState = rows.FirstOrDefault(candidate => selectedValue is not null && candidate.Value == selectedValue)
+                ?? (selectedIndex >= 0 && selectedIndex < rows.Count ? rows[selectedIndex] : null)
+                ?? rows.FirstOrDefault();
+        }
 
         html.Append("<select");
         AppendCommonAttributes(html, selectionGroup, context, additionalStyle: selectedFields is null ? CreateStateStyle(selectedState) : null);
@@ -4741,9 +4758,11 @@ public partial class HmiScreenToHtmlConverter
         if (!ResolveStaticValue(selectionGroup.Enabled, context))
             AppendAttribute(html, "disabled", "disabled");
         html.Append('>');
-        for (var index = 0; index < selectionGroup.States.Count; index++)
+        if (hasLinkedRows && selectedState is null)
+            html.Append("<option value=\"\" disabled=\"disabled\" hidden=\"hidden\" selected=\"selected\"></option>");
+        for (var index = 0; index < rows.Count; index++)
         {
-            var state = selectionGroup.States[index];
+            var state = rows[index];
             html.Append("<option");
             if (state.Value is double value)
                 AppendAttribute(html, "value", ToCss(value));

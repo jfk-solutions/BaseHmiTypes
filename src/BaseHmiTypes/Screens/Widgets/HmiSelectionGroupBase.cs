@@ -22,6 +22,8 @@ public abstract class HmiSelectionGroupBase : HmiWidgetBase
 
     public IList<HmiSelectionGroupItem> Items { get; } = new List<HmiSelectionGroupItem>();
     public HmiProperty<string>? TextListReference { get; set; }
+    public HmiProperty<double>? TextListOutputValue { get; set; }
+    public HmiProperty<HmiTextListSort>? TextListSort { get; set; }
 
     public HmiProperty<int>? SelectedIndex { get; set; }
 
