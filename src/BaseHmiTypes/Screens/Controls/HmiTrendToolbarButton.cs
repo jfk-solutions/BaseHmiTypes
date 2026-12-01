@@ -11,6 +11,7 @@ public sealed class HmiTrendToolbarButton
     public bool TogglesValueRuler { get; set; }
     public bool TogglesStatisticsRulers { get; set; }
     public bool TogglesDisplayUpdate { get; set; }
+    public bool TogglesRelativeAxis { get; set; }
     public HmiTrendArchiveNavigation? ArchiveNavigation { get; set; }
     public string? SourceType { get; set; }
     public HmiProperty<bool>? Visible { get; set; }

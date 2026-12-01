@@ -61,6 +61,7 @@ const trendControlProperties = {
   yAxisLabel: String,
   yAxisGridVisible: String,
   showPercentageAxis: String,
+  relativeAxisView: String,
   percentageAxisAlignment: String,
   minimumValue: String,
   maximumValue: String,
@@ -186,6 +187,7 @@ export class HmiTrendControl extends HTMLElement {
   private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode">;
   private pausedSnapshot?: RuntimeTrendData;
   private resumeWhenStatisticsCloses = false;
+  private relativeAxis = false;
   constructor() {
     super();
     this.root.addEventListener?.('click', event => {
@@ -213,6 +215,17 @@ export class HmiTrendControl extends HTMLElement {
         ? event.target.closest<HTMLButtonElement>("[data-trend-archive-navigation]") : null;
       if (archiveButton && !archiveButton.disabled) {
         this.navigateArchive(archiveButton.dataset.trendArchiveNavigation);
+        return;
+      }
+      const relativeButton = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-trend-toggle-relative-axis]") : null;
+      if (relativeButton && !relativeButton.disabled) {
+        this.relativeAxis = relativeButton.getAttribute("aria-pressed") !== "true";
+        this.renderPreservingWindowScroll();
+        this.root.querySelector<HTMLButtonElement>("[data-trend-toggle-relative-axis]")?.focus({ preventScroll: true });
+        this.dispatchEvent(new CustomEvent("hmi-trend-relative-axis-change", {
+          bubbles: true, composed: true, detail: { enabled: this.relativeAxis },
+        }));
         return;
       }
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-trend-action]') : null;
@@ -646,6 +659,10 @@ export class HmiTrendControl extends HTMLElement {
       : scrollBarVisibility === 1 || (scrollBarVisibility !== 2 && readBooleanAttribute(this, "display-scroll-mechanism", false)));
     const chartLiveMode = readBooleanAttribute(this, "chart-live-mode", false);
     const autoScale = readBooleanAttribute(this, "auto-scale", false);
+    const displayedPens = windowPens.filter(pen => pen.visible !== false);
+    const relativeAvailable = !xyPlot && !autoScale && displayedPens.length > 0 && displayedPens.every(pen =>
+      pen.valueAxisAutoScale !== true && (pen.axisScaleType ?? 0) === 0);
+    const relativeAxis = this.relativeAxis && relativeAvailable || readBooleanAttribute(this, "relative-axis-view", false);
     const xAxisVisible = readBooleanAttribute(timeSource, "x-axis-scale-visible", true);
     const xAxisAlignment = timeSource.getAttribute("x-axis-alignment")?.toLowerCase() === "top" ? "top" : "bottom";
     const xAxisLabel = timeSource.getAttribute("x-axis-label") ?? "";
@@ -663,14 +680,14 @@ export class HmiTrendControl extends HTMLElement {
     const minorGridVisible = readBooleanAttribute(this, "minor-grid-visible", true);
     const gridInTrendColor = readBooleanAttribute(this, "grid-in-trend-color", false);
     const rulerLayer = readNumberAttribute(this, "ruler-layer", 2);
-    const yAxisVisible = readBooleanAttribute(this, "y-axis-scale-visible", true);
+    const yAxisVisible = !relativeAxis && readBooleanAttribute(this, "y-axis-scale-visible", true);
     const yAxisAlignment = this.getAttribute("y-axis-alignment")?.toLowerCase() === "right" ? "right" : "left";
     const yAxisLabel = this.getAttribute("y-axis-label") ?? "";
-    const namedValueAxes = collectValueAxes(pens, configuredValueAxes);
+    const namedValueAxes = relativeAxis ? [] : collectValueAxes(pens, configuredValueAxes);
     const leftAxisCount = namedValueAxes.filter(pen => pen.valueAxisAlignment !== "Right" && pen.valueAxisVisible !== false).length;
     const rightAxisCount = namedValueAxes.filter(pen => pen.valueAxisAlignment === "Right" && pen.valueAxisVisible !== false).length;
     const yAxisGridVisible = readBooleanAttribute(this, "y-axis-grid-visible", true);
-    const showPercentageAxis = readBooleanAttribute(this, "show-percentage-axis", false);
+    const showPercentageAxis = relativeAxis || readBooleanAttribute(this, "show-percentage-axis", false);
     const percentageAxisAlignment = this.getAttribute("percentage-axis-alignment")?.toLowerCase() === "left" ? "left" : "right";
     const chartTitle = this.getAttribute("chart-title") ?? (this._controlName || this._typeName);
     const displayMilliseconds = readBooleanAttribute(timeSource, "display-milliseconds", false);
@@ -825,10 +842,11 @@ export class HmiTrendControl extends HTMLElement {
           position: absolute;
           ${this.ruler?.enabled ? "touch-action: none; cursor: crosshair;" : ""}
           background: ${escapeCss(windowBackgroundColor)};
-          ${namedValueAxes.length || timeAxes.length || xValueAxes.length ? "font-size: clamp(10px, 2vmin, 18px);" : ""}
+          ${relativeAxis || namedValueAxes.length || timeAxes.length || xValueAxes.length ? "font-size: clamp(10px, 2vmin, 18px);" : ""}
           left: 10%;
           right: 2.5%;
           ${namedValueAxes.length ? `left: calc(2.5% + ${toCss(leftAxisCount * 4.4)}em); right: calc(2.5% + ${toCss(rightAxisCount * 4.4)}em);` : ""}
+          ${relativeAxis ? `${percentageAxisAlignment}: calc(2.5% + 4.4em);` : ""}
           top: ${plotTop}%;
           bottom: ${plotBottom}%;
           ${timeAxisFontLimit ? `--trend-x-axis-font-size: min(clamp(10px, 2vmin, 18px), ${timeAxisFontLimit});
@@ -1055,12 +1073,12 @@ export class HmiTrendControl extends HTMLElement {
       </style>
       <div class="frame"${selectedTimeAxis ? ` data-time-axis="${escapeHtml(selectedTimeAxis.name)}"` : ""}>
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}
-        ${showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
+        ${showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
         ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name,
           separateScrollbars ? savedPens : pens, separateScrollbars ? savedValueAxes : configuredValueAxes,
           backgroundColor, foregroundColor, scrolled ?? (this.ruler || this.statistics || this.pausedSnapshot ? runtime : undefined), windowDivider,
-          separateScrollbars, this.ruler, this.statistics)}</div>` : `<div class="plot">
+          separateScrollbars, this.ruler, this.statistics, relativeAxis)}</div>` : `<div class="plot">
           ${curvesBeforeGrid && curves ? `<svg class="trend-curves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${curves}</svg>` : ""}
           ${rulerBehindGrid ? valueBar + statisticRulers : ""}
           <svg class="grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -1191,6 +1209,7 @@ function renderTrendWindows(
   axes: readonly TrendPen[], backgroundColor: string, foregroundColor: string,
   runtime: RuntimeTrendData | undefined, windowDivider: string, separateScrollbars: boolean,
   ruler: TrendRulerState | undefined, statistics: TrendStatisticsState | undefined,
+  relativeAxis: boolean,
 ): string {
   const penWindow = (pen: TrendPen) => pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow;
   const timeAxes = parseTimeAxes(parent.getAttribute("time-axes"));
@@ -1216,6 +1235,7 @@ function renderTrendWindows(
     Object.assign(attributes, window.attributes, {
       "control-name": window.name, "show-toolbar": "false", "show-status-bar": "false",
       "display-chart-title": "false",
+      "relative-axis-view": String(relativeAxis),
       pens: JSON.stringify(windowPens),
       "value-axes": JSON.stringify(windowAxes),
       "time-axes": JSON.stringify(windowTimeAxes.map(axis => axis.configuration)),
@@ -1255,7 +1275,7 @@ function parseToolbarButtons(source: HTMLElement): Record<string, unknown>[] {
   return [];
 }
 
-function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean): string {
+function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined): string {
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
   const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
@@ -1269,6 +1289,10 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
     const nativeEnabled = typeof button.enabled === "boolean" ? ` data-configured-enabled="${button.enabled}"` : "";
     const name = identity !== undefined ? ` data-button-source-type="${escapeHtml(identity)}"` : "";
     const id = typeof button.controlId === 'number' && Number.isInteger(button.controlId) ? button.controlId : undefined;
+    if (button.togglesRelativeAxis === true) {
+      const disabled = relativeAxis === undefined || button.enabled === false || button.active === false;
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-relative-axis="" aria-pressed="${relativeAxis === true}"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>Relative axis</button>`;
+    }
     const navigation = button.archiveNavigation;
     if (isArchiveNavigation(navigation)) {
       const disabled = !paused || !hasArchive || button.enabled === false || button.active === false;
