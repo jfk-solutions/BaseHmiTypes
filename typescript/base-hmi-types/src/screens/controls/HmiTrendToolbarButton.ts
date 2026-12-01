@@ -10,7 +10,7 @@ export class HmiTrendToolbarButton {
   togglesDisplayUpdate = false;
   togglesRelativeAxis = false;
   selectsTimeRange = false;
-  zoomCommand?: "Area" | "Time" | "Value" | "Move" | "MoveValue" | "Original";
+  zoomCommand?: "Area" | "Time" | "Value" | "Move" | "MoveValue" | "Original" | "BothAxes";
   archiveNavigation?: "First" | "Previous" | "Next" | "Last";
   sourceType?: string;
   visible?: HmiProperty<boolean>;
