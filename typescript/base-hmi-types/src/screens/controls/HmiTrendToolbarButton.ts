@@ -7,6 +7,7 @@ export class HmiTrendToolbarButton {
   controlId?: number;
   togglesValueRuler = false;
   togglesStatisticsRulers = false;
+  calculatesStatistics = false;
   togglesDisplayUpdate = false;
   togglesRelativeAxis = false;
   selectsTimeRange = false;
