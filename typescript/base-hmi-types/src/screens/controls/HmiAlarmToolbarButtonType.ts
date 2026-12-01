@@ -29,5 +29,6 @@ export enum HmiAlarmToolbarButtonType {
   RunLogixPinpoint = "RunLogixPinpoint",
   ExportCsv = "ExportCsv",
   UnsuppressSelected = "UnsuppressSelected",
-  RefreshEventList = "RefreshEventList"
+  RefreshEventList = "RefreshEventList",
+  ToggleAutoScroll = "ToggleAutoScroll"
 }

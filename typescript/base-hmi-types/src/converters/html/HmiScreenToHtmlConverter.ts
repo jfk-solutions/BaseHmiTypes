@@ -1,4 +1,4 @@
-import { HmiAlarmColumn, HmiAlarmColumnType, HmiAlarmToolbarButtonType, HmiAlarmSourceType, HmiSystemDiagnosisViewType } from "../../screens/controls.js";
+import { HmiAlarmColumn, HmiAlarmColumnType, HmiAlarmToolbarButton, HmiAlarmToolbarButtonType, HmiAlarmSourceType, HmiSystemDiagnosisViewType } from "../../screens/controls.js";
 import { HmiRecipeToHtmlConverter } from "./HmiRecipeToHtmlConverter.js";
 import { HmiCharacterScreen } from "../../screens/screen/HmiCharacterScreen.js";
 import { formatScaleLabel } from "./format-scale-label.js";
@@ -3735,8 +3735,12 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   const allowColumnResize = resolveStaticValue(selectedSet?.allowColumnResize ?? alarmControl.allowColumnResize, context, tryConvertFaceplateBooleanValue) === true &&
     resolveStaticValue(alarmControl.enabled, context, tryConvertFaceplateBooleanValue) === true;
   const showSortIcon = resolveStaticValue(alarmControl.showSortIcon, context, tryConvertFaceplateBooleanValue) === true;
-  const autoScroll = resolveStaticValue(alarmControl.autoScroll, context, tryConvertFaceplateBooleanValue);
-  const showSortIndex = autoScroll !== true && resolveStaticValue(alarmControl.showSortIndex, context, tryConvertFaceplateBooleanValue) === true;
+  const autoScroll = resolveStaticValue(alarmControl.autoScroll, context, tryConvertFaceplateBooleanValue) === true;
+  const canToggleAutoScroll = getStaticValue(alarmControl.showToolbar) === true &&
+    resolveStaticValue(alarmControl.enabled, context, tryConvertFaceplateBooleanValue) === true &&
+    alarmControl.toolbarButtons.some(button => button.type === HmiAlarmToolbarButtonType.ToggleAutoScroll &&
+      getStaticValue(button.visible) !== false && isAlarmToolbarButtonAvailable(button, context));
+  const showSortIndex = (!autoScroll || canToggleAutoScroll) && resolveStaticValue(alarmControl.showSortIndex, context, tryConvertFaceplateBooleanValue) === true;
   const showRowLabels = resolveStaticValue(alarmControl.showRowLabels, context, tryConvertFaceplateBooleanValue) === true &&
     (visibleColumns.length > 0 || columns.length === 0);
 
@@ -3859,7 +3863,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
 
   const toolbarAtTop = getStaticValue(alarmControl.toolbarAlignment) === HmiVerticalAlignment.Top;
   if (toolbarAtTop)
-    appendAlarmToolbar(html, alarmControl, context, true);
+    appendAlarmToolbar(html, alarmControl, context, true, canToggleAutoScroll, autoScroll);
 
   html.push("<table class=\"hmi-alarm-table");
   const coloringMode = getStaticValue(selectedSet?.coloringMode);
@@ -3956,7 +3960,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
       const heading = columnHeaderType === 1 ? headingIndex.toString()
         : column.headerText?.getDisplayText(context.options.cultureLcid) ?? column.sourceType ?? column.type;
       if (showSortIcon || showSortIndex)
-        appendAlarmSortingHeading(html, column, context, heading, showSortIcon, showSortIndex, allowColumnResize);
+        appendAlarmSortingHeading(html, column, context, heading, showSortIcon, showSortIndex, allowColumnResize, canToggleAutoScroll, autoScroll);
       else
         appendGridHeaderText(html, heading, column.headerTextTrimming);
       if (allowColumnResize) {
@@ -3997,7 +4001,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
 
 
   if (!toolbarAtTop)
-    appendAlarmToolbar(html, alarmControl, context, false);
+    appendAlarmToolbar(html, alarmControl, context, false, canToggleAutoScroll, autoScroll);
   if (getStaticValue(alarmControl.showStatusBar) === true) {
     const statusStyle = ["flex: 0 0 auto; border-top: 1px solid currentColor; padding: 2px 4px;"];
     if (alarmControl.useStatusBarBackgroundColor === undefined || getStaticValue(alarmControl.useStatusBarBackgroundColor) === true)
@@ -4025,7 +4029,13 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   html.push("</hmi-alarm-control>");
 }
 
-function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, context: HmiHtmlConvertContext, atTop: boolean): void {
+function isAlarmToolbarButtonAvailable(button: HmiAlarmToolbarButton, context: HmiHtmlConvertContext): boolean {
+  return (button.enabled === undefined || resolveStaticValue(button.enabled, context, tryConvertFaceplateBooleanValue) === true) &&
+    (button.active === undefined || resolveStaticValue(button.active, context, tryConvertFaceplateBooleanValue) === true);
+}
+
+function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, context: HmiHtmlConvertContext, atTop: boolean,
+  canToggleAutoScroll: boolean, autoScroll: boolean): void {
   const showAcknowledgeButton = getStaticValue(alarmControl.showAcknowledgeButton) === true;
   const showHelpButton = getStaticValue(alarmControl.showHelpButton) === true;
   const showToolbar = getStaticValue(alarmControl.showToolbar) === true;
@@ -4036,20 +4046,30 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
     const toolbarStyle = ["flex: 0 0 auto; ",
       atTop ? "border-bottom: 1px solid currentColor; " : "border-top: 1px solid currentColor; ",
       "padding: 2px 4px;"];
+    if (canToggleAutoScroll)
+      toolbarStyle.push("position: sticky; z-index: 1; background-color: Canvas;", atTop ? "top: 0;" : "bottom: 0;");
     if (alarmControl.useToolbarBackgroundColor === undefined || getStaticValue(alarmControl.useToolbarBackgroundColor) === true)
       appendColorStyle(toolbarStyle, "background-color", alarmControl.toolbarBackgroundColor);
     appendToolbarFontStyle(toolbarStyle, alarmControl.toolbarFont?.getForCulture(context.options.cultureLcid));
     appendColorStyle(toolbarStyle, "color", alarmControl.toolbarForegroundColor);
-    html.push("<div class=\"hmi-alarm-toolbar\" role=\"toolbar\" style=\"", ...toolbarStyle, "\">");
+    html.push('<div class="hmi-alarm-toolbar" role="toolbar"');
+    if (canToggleAutoScroll) appendAttribute(html, "data-alarm-auto-scroll-toolbar", atTop ? "top" : "bottom");
+    html.push(' style="', ...toolbarStyle, '">');
     if (alarmControl.toolbarButtons.length) {
       for (const button of alarmControl.toolbarButtons.filter(button => getStaticValue(button.visible) !== false)
         .sort((left, right) => (getStaticValue(left.order) ?? 2147483647) - (getStaticValue(right.order) ?? 2147483647))) {
         if (resolveStaticValue(button.beginGroup, context, tryConvertFaceplateBooleanValue) === true)
           html.push('<span class="hmi-toolbar-separator" aria-hidden="true" style="display: inline-block; height: 1.2em; border-inline-start: 1px solid currentColor; margin-inline: .35em; vertical-align: middle;"></span>');
-        html.push('<button type="button" disabled');
+        const isToggle = button.type === HmiAlarmToolbarButtonType.ToggleAutoScroll;
+        html.push('<button type="button"');
+        if (!isToggle || !canToggleAutoScroll || !isAlarmToolbarButtonAvailable(button, context)) html.push(" disabled");
         appendAttribute(html, "style", buttonSizeStyle);
         appendAttribute(html, "data-button-type", button.type);
         if (button.type === HmiAlarmToolbarButtonType.AcknowledgeSelected) appendAttribute(html, "data-alarm-action", "acknowledge");
+        if (isToggle) {
+          appendAttribute(html, "data-alarm-action", "auto-scroll");
+          appendAttribute(html, "aria-pressed", String(autoScroll));
+        }
         appendAttribute(html, "data-enabled", resolvePropertyPreview(button.enabled));
         if (resolveStaticValue(alarmControl.showToolbarTooltips, context, tryConvertFaceplateBooleanValue) !== false)
           appendAttribute(html, "title", button.tooltip?.getDisplayText(context.options.cultureLcid));
@@ -6427,7 +6447,7 @@ function createAlarmControlStyle(alarmControl: HmiAlarmControl, context: HmiHtml
 }
 
 function appendAlarmSortingHeading(html: string[], column: HmiAlarmColumn, context: HmiHtmlConvertContext,
-  heading: string, showIcon: boolean, showIndex: boolean, allowResize: boolean): void {
+  heading: string, showIcon: boolean, showIndex: boolean, allowResize: boolean, canToggleAutoScroll: boolean, autoScroll: boolean): void {
   const mode = resolveStaticValue(column.sortMode, context, tryConvertFaceplateDoubleValue);
   const index = resolveStaticValue(column.sortIndex, context, tryConvertFaceplateDoubleValue);
   if ((mode !== 1 && mode !== 2) || index === undefined || index <= 0) {
@@ -6442,10 +6462,21 @@ function appendAlarmSortingHeading(html: string[], column: HmiAlarmColumn, conte
   html.push('"><span style="flex: 1 1 auto; min-width: 0; overflow: hidden;">');
   appendGridHeaderText(html, heading, column.headerTextTrimming);
   html.push('</span><span class="hmi-alarm-sort-indicator" role="img" style="flex: none; white-space: nowrap;"');
-  appendAttribute(html, "aria-label", showIndex ? `Configured sort: ${direction}, priority ${priority}` : `Configured sort: ${direction}`);
+  const label = `Configured sort: ${direction}`;
+  const indexVisible = showIndex && !autoScroll;
+  appendAttribute(html, "aria-label", indexVisible ? `${label}, priority ${priority}` : label);
+  if (showIndex && canToggleAutoScroll) {
+    appendAttribute(html, "data-alarm-sort-label", label);
+    appendAttribute(html, "data-alarm-sort-has-icon", String(showIcon));
+    if (!showIcon && autoScroll) html.push(" hidden");
+  }
   html.push(">");
   if (showIcon) html.push(mode === 1 ? "▲" : "▼");
-  if (showIndex) html.push(priority);
+  if (showIndex && canToggleAutoScroll) {
+    html.push('<span data-alarm-sort-priority=""');
+    if (autoScroll) html.push(" hidden");
+    html.push(">", priority, "</span>");
+  } else if (indexVisible) html.push(priority);
   html.push("</span></span>");
 }
 
