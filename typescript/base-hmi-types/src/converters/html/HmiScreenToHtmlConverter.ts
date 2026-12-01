@@ -5180,17 +5180,21 @@ async function appendSelectionGroup(
   appendStaticAttribute(html, "selection-border-width", selectionGroup.selectionBorderWidth);
   html.push(">");
   if (textRows.length !== 0) {
-    for (const row of textRows) {
-      html.push('<span slot="item"');
-      appendAttribute(html, "text", row.text?.getDisplayText(context.options.cultureLcid), true);
-      html.push("></span>");
-    }
+    for (const row of textRows) appendSelectionGroupCaption(html, row.text, context);
+  } else if (selectionGroup.items.length === 0) {
+    for (const state of selectionGroup.states) appendSelectionGroupCaption(html, state.text, context);
   } else {
     for (const item of selectionGroup.items) {
       await appendSelectionGroupItem(html, item, project, context, signal);
     }
   }
   html.push(`</${elementName}>`);
+}
+
+function appendSelectionGroupCaption(html: string[], text: HmiMultilingualText | undefined, context: HmiHtmlConvertContext): void {
+  html.push('<span slot="item"');
+  appendAttribute(html, "text", text?.getDisplayText(context.options.cultureLcid), true);
+  html.push("></span>");
 }
 
 async function resolveSelectionGroupTextRows(selectionGroup: HmiSelectionGroupBase,
