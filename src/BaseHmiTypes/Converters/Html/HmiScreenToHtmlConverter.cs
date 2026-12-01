@@ -4657,11 +4657,12 @@ public partial class HmiScreenToHtmlConverter
         if (textRows.Length != 0)
         {
             foreach (var row in textRows)
-            {
-                html.Append("<span slot=\"item\"");
-                AppendAttribute(html, "text", row.Text?.GetDisplayText(context.CultureInfo), preserveEmpty: true);
-                html.Append("></span>");
-            }
+                AppendSelectionGroupCaption(html, row.Text, context);
+        }
+        else if (selectionGroup.Items.Count == 0)
+        {
+            foreach (var state in selectionGroup.States)
+                AppendSelectionGroupCaption(html, state.Text, context);
         }
         else
         {
@@ -4670,6 +4671,13 @@ public partial class HmiScreenToHtmlConverter
         }
 
         html.Append("</").Append(elementName).Append('>');
+    }
+
+    private static void AppendSelectionGroupCaption(StringBuilder html, HmiMultilingualText? text, HmiHtmlConvertContext context)
+    {
+        html.Append("<span slot=\"item\"");
+        AppendAttribute(html, "text", text?.GetDisplayText(context.CultureInfo), preserveEmpty: true);
+        html.Append("></span>");
     }
 
     private static async ValueTask<HmiTextListEntry[]> ResolveSelectionGroupTextRowsAsync(
