@@ -3735,7 +3735,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   const allowColumnResize = resolveStaticValue(selectedSet?.allowColumnResize ?? alarmControl.allowColumnResize, context, tryConvertFaceplateBooleanValue) === true &&
     resolveStaticValue(alarmControl.enabled, context, tryConvertFaceplateBooleanValue) === true;
   const showSortIcon = resolveStaticValue(alarmControl.showSortIcon, context, tryConvertFaceplateBooleanValue) === true;
-  const showSortIndex = resolveStaticValue(alarmControl.showSortIndex, context, tryConvertFaceplateBooleanValue) === true;
+  const autoScroll = resolveStaticValue(alarmControl.autoScroll, context, tryConvertFaceplateBooleanValue);
+  const showSortIndex = autoScroll !== true && resolveStaticValue(alarmControl.showSortIndex, context, tryConvertFaceplateBooleanValue) === true;
   const showRowLabels = resolveStaticValue(alarmControl.showRowLabels, context, tryConvertFaceplateBooleanValue) === true &&
     (visibleColumns.length > 0 || columns.length === 0);
 
@@ -3766,6 +3767,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   appendAttribute(html, "data-list-mode", listMode);
   appendAttribute(html, "data-show-sort-icon", resolvePropertyPreview(alarmControl.showSortIcon));
   appendAttribute(html, "data-show-sort-index", resolvePropertyPreview(alarmControl.showSortIndex));
+  if (alarmControl.autoScroll !== undefined)
+    appendAttribute(html, "data-auto-scroll", autoScroll === true ? "true" : "false");
   appendAttribute(html, "data-auto-complete-rows", resolvePropertyPreview(alarmControl.autoCompleteRows));
   appendAttribute(html, "data-auto-complete-columns", resolvePropertyPreview(alarmControl.autoCompleteColumns));
   appendAttribute(html, "data-show-row-labels", resolvePropertyPreview(alarmControl.showRowLabels));
@@ -6439,7 +6442,7 @@ function appendAlarmSortingHeading(html: string[], column: HmiAlarmColumn, conte
   html.push('"><span style="flex: 1 1 auto; min-width: 0; overflow: hidden;">');
   appendGridHeaderText(html, heading, column.headerTextTrimming);
   html.push('</span><span class="hmi-alarm-sort-indicator" role="img" style="flex: none; white-space: nowrap;"');
-  appendAttribute(html, "aria-label", `Configured sort: ${direction}, priority ${priority}`);
+  appendAttribute(html, "aria-label", showIndex ? `Configured sort: ${direction}, priority ${priority}` : `Configured sort: ${direction}`);
   html.push(">");
   if (showIcon) html.push(mode === 1 ? "▲" : "▼");
   if (showIndex) html.push(priority);
