@@ -32,5 +32,6 @@ public enum HmiAlarmToolbarButtonType
     RunLogixPinpoint,
     ExportCsv,
     UnsuppressSelected,
-    RefreshEventList
+    RefreshEventList,
+    ToggleAutoScroll
 }

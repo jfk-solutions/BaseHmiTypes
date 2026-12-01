@@ -35,6 +35,10 @@ export class HmiAlarmControlElement extends HTMLElement {
       if (!(event.target instanceof Element)) return;
       const action = event.target.closest<HTMLButtonElement>("[data-alarm-action]");
       if (action && !action.disabled) {
+        if (action.dataset.alarmAction === "auto-scroll") {
+          this.toggleAutoScroll();
+          return;
+        }
         this.dispatchEvent(new CustomEvent("hmi-alarm-action", {bubbles:true,composed:true,detail:{action:action.dataset.alarmAction,keys:[...(this.snapshot?.selectedKeys ?? [])]}}));
         return;
       }
@@ -65,6 +69,23 @@ export class HmiAlarmControlElement extends HTMLElement {
     if (follow !== undefined) this.revealAlarm(follow);
   }
 
+  private toggleAutoScroll(): void {
+    const enabled = this.dataset.autoScroll !== "true";
+    this.dataset.autoScroll = String(enabled);
+    this.followedAlarmKey = undefined;
+    for (const button of this.querySelectorAll('button[data-alarm-action="auto-scroll"]'))
+      button.setAttribute("aria-pressed", String(enabled));
+    for (const indicator of this.querySelectorAll<HTMLElement>("[data-alarm-sort-label]")) {
+      const priority = indicator.querySelector<HTMLElement>("[data-alarm-sort-priority]");
+      if (!priority) continue;
+      priority.hidden = enabled;
+      indicator.hidden = enabled && indicator.dataset.alarmSortHasIcon !== "true";
+      const label = indicator.dataset.alarmSortLabel;
+      if (label !== undefined)
+        indicator.setAttribute("aria-label", enabled ? label : `${label}, priority ${priority.textContent}`);
+    }
+  }
+
   private revealAlarm(key: string): void {
     const row = Array.from(this.querySelectorAll<HTMLTableRowElement>("tbody tr[data-alarm-key]"))
       .find(row => row.dataset.alarmKey === key);
@@ -72,8 +93,12 @@ export class HmiAlarmControlElement extends HTMLElement {
     if (!row || view.height <= 0) return;
     const scale = this.offsetHeight / view.height;
     const rowBounds = row.getBoundingClientRect();
-    const top = (rowBounds.top - view.top) * scale - this.clientTop;
-    const bottom = (rowBounds.bottom - view.top) * scale - this.clientTop;
+    const toolbar = this.querySelector<HTMLElement>("[data-alarm-auto-scroll-toolbar]");
+    const toolbarHeight = toolbar?.offsetHeight ?? 0;
+    const top = (rowBounds.top - view.top) * scale - this.clientTop -
+      (toolbar?.dataset.alarmAutoScrollToolbar === "top" ? toolbarHeight : 0);
+    const bottom = (rowBounds.bottom - view.top) * scale - this.clientTop +
+      (toolbar?.dataset.alarmAutoScrollToolbar === "bottom" ? toolbarHeight : 0);
     if (top < 0) this.scrollTop += top;
     else if (bottom > this.clientHeight) this.scrollTop += bottom - this.clientHeight;
   }

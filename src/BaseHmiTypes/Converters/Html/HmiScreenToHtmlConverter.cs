@@ -3423,7 +3423,11 @@ public partial class HmiScreenToHtmlConverter
             ResolveStaticValue(alarmControl.Enabled, context);
         var showSortIcon = ResolveStaticValue(alarmControl.ShowSortIcon, context);
         var autoScroll = ResolveStaticValue(alarmControl.AutoScroll, context);
-        var showSortIndex = ResolveStaticValue(alarmControl.ShowSortIndex, context) && !autoScroll;
+        var canToggleAutoScroll = ResolveStaticValue(alarmControl.ShowToolbar, context) &&
+            ResolveStaticValue(alarmControl.Enabled, context) &&
+            alarmControl.ToolbarButtons.Any(button => button.Type == HmiAlarmToolbarButtonType.ToggleAutoScroll &&
+                (button.Visible is null || ResolveStaticValue(button.Visible, context)) && IsAlarmToolbarButtonAvailable(button, context));
+        var showSortIndex = ResolveStaticValue(alarmControl.ShowSortIndex, context) && (!autoScroll || canToggleAutoScroll);
         var showRowLabels = ResolveStaticValue(alarmControl.ShowRowLabels, context) && (visibleColumns.Length > 0 || columns.Count == 0);
 
         html.Append("<hmi-alarm-control");
@@ -3550,7 +3554,7 @@ public partial class HmiScreenToHtmlConverter
         var toolbarAtTop = ResolveStaticValue(alarmControl.ToolbarAlignment, context) == HmiVerticalAlignment.Top
             && alarmControl.ToolbarAlignment is not null;
         if (toolbarAtTop)
-            AppendAlarmToolbar(html, alarmControl, context, atTop: true);
+            AppendAlarmToolbar(html, alarmControl, context, atTop: true, canToggleAutoScroll, autoScroll);
 
         html.Append("<table class=\"hmi-alarm-table");
         var coloringMode = TryGetStaticValue(selectedSet?.ColoringMode, out var configuredColoringMode) ? configuredColoringMode : (int?)null;
@@ -3659,7 +3663,7 @@ public partial class HmiScreenToHtmlConverter
                 var heading = columnHeaderType == 1 ? headingIndex.ToString(CultureInfo.InvariantCulture)
                     : column.HeaderText?.GetDisplayText(context.CultureInfo) ?? column.SourceType ?? column.Type.ToString();
                 if (showSortIcon || showSortIndex)
-                    AppendAlarmSortingHeading(html, column, context, heading, showSortIcon, showSortIndex, allowColumnResize);
+                    AppendAlarmSortingHeading(html, column, context, heading, showSortIcon, showSortIndex, allowColumnResize, canToggleAutoScroll, autoScroll);
                 else
                     AppendGridHeaderText(html, heading, column.HeaderTextTrimming);
                 if (allowColumnResize)
@@ -3704,7 +3708,7 @@ public partial class HmiScreenToHtmlConverter
 
 
         if (!toolbarAtTop)
-            AppendAlarmToolbar(html, alarmControl, context, atTop: false);
+            AppendAlarmToolbar(html, alarmControl, context, atTop: false, canToggleAutoScroll, autoScroll);
         if (alarmControl.ShowStatusBar is not null && ResolveStaticValue(alarmControl.ShowStatusBar, context))
         {
             var statusStyle = new StringBuilder("flex: 0 0 auto; border-top: 1px solid currentColor; padding: 2px 4px;");
@@ -3733,7 +3737,12 @@ public partial class HmiScreenToHtmlConverter
         html.Append("</hmi-alarm-control>");
     }
 
-    private static void AppendAlarmToolbar(StringBuilder html, HmiAlarmControl alarmControl, HmiHtmlConvertContext context, bool atTop)
+    private static bool IsAlarmToolbarButtonAvailable(HmiAlarmToolbarButton button, HmiHtmlConvertContext context) =>
+        (button.Enabled is null || ResolveStaticValue(button.Enabled, context)) &&
+        (button.Active is null || ResolveStaticValue(button.Active, context));
+
+    private static void AppendAlarmToolbar(StringBuilder html, HmiAlarmControl alarmControl, HmiHtmlConvertContext context, bool atTop,
+        bool canToggleAutoScroll, bool autoScroll)
     {
         var showAcknowledgeButton = alarmControl.ShowAcknowledgeButton is not null && ResolveStaticValue(alarmControl.ShowAcknowledgeButton, context);
         var showHelpButton = alarmControl.ShowHelpButton is not null && ResolveStaticValue(alarmControl.ShowHelpButton, context);
@@ -3750,11 +3759,16 @@ public partial class HmiScreenToHtmlConverter
             var toolbarStyle = new StringBuilder("flex: 0 0 auto; ");
             toolbarStyle.Append(atTop ? "border-bottom: 1px solid currentColor; " : "border-top: 1px solid currentColor; ");
             toolbarStyle.Append("padding: 2px 4px;");
+            if (canToggleAutoScroll)
+                toolbarStyle.Append("position: sticky; z-index: 1; background-color: Canvas;")
+                    .Append(atTop ? "top: 0;" : "bottom: 0;");
             if (alarmControl.UseToolbarBackgroundColor is null || ResolveStaticValue(alarmControl.UseToolbarBackgroundColor, context))
                 AppendColorStyle(toolbarStyle, "background-color", alarmControl.ToolbarBackgroundColor);
             AppendToolbarFontStyle(toolbarStyle, alarmControl.ToolbarFont?.GetForCulture(context.CultureInfo?.LCID));
             AppendColorStyle(toolbarStyle, "color", alarmControl.ToolbarForegroundColor);
-            html.Append("<div class=\"hmi-alarm-toolbar\" role=\"toolbar\" style=\"").Append(toolbarStyle).Append("\">");
+            html.Append("<div class=\"hmi-alarm-toolbar\" role=\"toolbar\"");
+            if (canToggleAutoScroll) AppendAttribute(html, "data-alarm-auto-scroll-toolbar", atTop ? "top" : "bottom");
+            html.Append(" style=\"").Append(toolbarStyle).Append("\">");
             if (alarmControl.ToolbarButtons.Count > 0)
             {
                 foreach (var button in alarmControl.ToolbarButtons.Where(button => button.Visible is null || ResolveStaticValue(button.Visible, context))
@@ -3762,10 +3776,17 @@ public partial class HmiScreenToHtmlConverter
                 {
                     if (ResolveStaticValue(button.BeginGroup, context))
                         html.Append("<span class=\"hmi-toolbar-separator\" aria-hidden=\"true\" style=\"display: inline-block; height: 1.2em; border-inline-start: 1px solid currentColor; margin-inline: .35em; vertical-align: middle;\"></span>");
-                    html.Append("<button type=\"button\" disabled");
+                    var isToggle = button.Type == HmiAlarmToolbarButtonType.ToggleAutoScroll;
+                    html.Append("<button type=\"button\"");
+                    if (!isToggle || !canToggleAutoScroll || !IsAlarmToolbarButtonAvailable(button, context)) html.Append(" disabled");
                     AppendAttribute(html, "style", buttonSizeStyle);
                     AppendAttribute(html, "data-button-type", button.Type.ToString());
                     if (button.Type == HmiAlarmToolbarButtonType.AcknowledgeSelected) AppendAttribute(html, "data-alarm-action", "acknowledge");
+                    if (isToggle)
+                    {
+                        AppendAttribute(html, "data-alarm-action", "auto-scroll");
+                        AppendAttribute(html, "aria-pressed", autoScroll ? "true" : "false");
+                    }
                     AppendAttribute(html, "data-enabled", ResolvePropertyPreview(button.Enabled, context));
                     if (alarmControl.ShowToolbarTooltips is null || ResolveStaticValue(alarmControl.ShowToolbarTooltips, context))
                         AppendAttribute(html, "title", button.Tooltip?.GetDisplayText(context.CultureInfo));
@@ -5999,7 +6020,7 @@ public partial class HmiScreenToHtmlConverter
     }
 
     private static void AppendAlarmSortingHeading(StringBuilder html, HmiAlarmColumn column, HmiHtmlConvertContext context,
-        string heading, bool showIcon, bool showIndex, bool allowResize)
+        string heading, bool showIcon, bool showIndex, bool allowResize, bool canToggleAutoScroll, bool autoScroll)
     {
         var mode = ResolveStaticValue(column.SortMode, context);
         var index = ResolveStaticValue(column.SortIndex, context);
@@ -6016,10 +6037,24 @@ public partial class HmiScreenToHtmlConverter
         html.Append("\"><span style=\"flex: 1 1 auto; min-width: 0; overflow: hidden;\">");
         AppendGridHeaderText(html, heading, column.HeaderTextTrimming);
         html.Append("</span><span class=\"hmi-alarm-sort-indicator\" role=\"img\" style=\"flex: none; white-space: nowrap;\"");
-        AppendAttribute(html, "aria-label", showIndex ? $"Configured sort: {direction}, priority {priority}" : $"Configured sort: {direction}");
+        var label = $"Configured sort: {direction}";
+        var indexVisible = showIndex && !autoScroll;
+        AppendAttribute(html, "aria-label", indexVisible ? $"{label}, priority {priority}" : label);
+        if (showIndex && canToggleAutoScroll)
+        {
+            AppendAttribute(html, "data-alarm-sort-label", label);
+            AppendAttribute(html, "data-alarm-sort-has-icon", showIcon ? "true" : "false");
+            if (!showIcon && autoScroll) html.Append(" hidden");
+        }
         html.Append('>');
         if (showIcon) html.Append(mode == 1 ? '▲' : '▼');
-        if (showIndex) html.Append(priority);
+        if (showIndex && canToggleAutoScroll)
+        {
+            html.Append("<span data-alarm-sort-priority=\"\"");
+            if (autoScroll) html.Append(" hidden");
+            html.Append('>').Append(priority).Append("</span>");
+        }
+        else if (indexVisible) html.Append(priority);
         html.Append("</span></span>");
     }
 
