@@ -1190,7 +1190,7 @@ function renderPens(
           markerRadius(pen, clamp(width + 1, 2, 5)),
         ))
         .join("");
-    const line = segments.map(segment => runtime && segment.length === 1
+    const line = segments.map(segment => runtime && segment.length === 1 && pen.lineType !== 3
       ? `<circle cx="${toCss(segment[0]!.x)}" cy="${toCss(segment[0]!.y)}" r="${toCss(width)}" fill="${escapeHtml(color)}"></circle>`
       : renderTrendLine(pen, segment, trendPointText(segment,pen.lineType), color, width, penExponentialFormat, penDecimalPlaces)).join('');
     const alarms = renderAlarmSymbols(pen, points);
@@ -1282,10 +1282,12 @@ function renderTrendLine(
   const lineType = pen.lineType ?? 1;
   if (lineType === 0) return "";
   if (lineType === 3) {
+    const unit = pen.unit?.trim() ? pen.unit : "";
     return points.filter((_point, index) => index % 5 === 0).map(point => {
       const valueColor = trendSegmentColor(pen, color, point.value, point.uncertain);
       const y = pen.valueAlignment === "Top" ? 6 : pen.valueAlignment === "Bottom" ? 94 : 50;
-      return `<text x="${toCss(point.x)}" y="${toCss(y)}" fill="${escapeHtml(valueColor)}" font-size="4" text-anchor="middle" dominant-baseline="middle">${escapeHtml(formatAxisValue(point.value, decimalPlaces, exponentialFormat))}</text>`;
+      const label = formatAxisValue(point.value, decimalPlaces, exponentialFormat) + unit;
+      return `<text x="${toCss(point.x)}" y="${toCss(y)}" fill="${escapeHtml(valueColor)}" font-size="4" text-anchor="middle" dominant-baseline="middle">${escapeHtml(label)}</text>`;
     }).join("");
   }
   if (!hasLimitColoring(pen))
