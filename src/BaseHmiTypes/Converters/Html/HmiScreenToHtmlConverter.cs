@@ -4344,7 +4344,11 @@ public partial class HmiScreenToHtmlConverter
         if (context.EffectiveProperties.TryGetStaticValue(symbolicIoField, nameof(HmiSymbolicIOField.ShowDropDownList),
                 symbolicIoField.ShowDropDownList, out var showDropDownList) && !showDropDownList)
         {
-            var visibleRows = ResolveStaticValue(symbolicIoField.VisibleRowCount, context);
+            var visibleRows = TryGetDirectTagSnapshot(symbolicIoField.VisibleRowCount, context, out var snapshot) &&
+                snapshot is not bool && TryConvertPreviewValue<double>(snapshot, out var count) &&
+                count is >= 1 and <= int.MaxValue && count == Math.Truncate(count)
+                ? (int)count
+                : ResolveStaticValue(symbolicIoField.VisibleRowCount, context);
             AppendAttribute(html, "size", ToCss(Math.Max(2, visibleRows > 0 ? visibleRows : rows.Count)));
         }
         if (!ResolveStaticValue(symbolicIoField.Enabled, context))
