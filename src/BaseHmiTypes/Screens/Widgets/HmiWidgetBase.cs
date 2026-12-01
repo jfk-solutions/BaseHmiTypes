@@ -4,6 +4,9 @@ namespace BaseHmiTypes.Screens.Widgets;
 
 public abstract class HmiWidgetBase : HmiSimpleScreenItemBase
 {
+    /// <summary>Keeps the field opaque until its configured opacity reaches zero.</summary>
+    public bool KeepFieldOpaqueUnderPartialTransparency { get; set; }
+
     public HmiFont? Font { get; set; }
 
     public HmiProperty<HmiHorizontalAlignment>? HorizontalAlignment { get; set; }
