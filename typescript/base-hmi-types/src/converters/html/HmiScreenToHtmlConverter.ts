@@ -7073,7 +7073,10 @@ function appendPosition(html: string[], item: HmiScreenItemBase, context: HmiHtm
 
 function appendOpacity(html: string[], item: HmiScreenItemBase, context: HmiHtmlConvertContext): void {
   const configuredOpacity = resolveItemOpacity(item, context);
-  const opacity = hasPartialTextSurfaceOpacity(item, configuredOpacity) ? undefined : configuredOpacity;
+  const keepOpaque = item instanceof HmiText && item.keepTextOpaqueUnderPartialTransparency ||
+    item instanceof HmiIOField && item.keepFieldOpaqueUnderPartialTransparency;
+  const opacity = keepOpaque && configuredOpacity !== undefined && configuredOpacity > 0 && configuredOpacity < 1
+    ? undefined : configuredOpacity;
   const engineeringOpacity = context.options.includeInvisibleItems &&
     resolveStaticValue(item.visible, context, tryConvertFaceplateBooleanValue) === false ? 0.5 : 1;
   if (opacity !== undefined || engineeringOpacity !== 1) {
@@ -7088,10 +7091,6 @@ function resolveItemOpacity(item: HmiScreenItemBase, context: HmiHtmlConvertCont
     if (Number.isFinite(percent)) opacity = 1 - Math.min(Math.max(percent, 0), 100) / 100;
   }
   return opacity;
-}
-
-function hasPartialTextSurfaceOpacity(item: HmiScreenItemBase, opacity: number | undefined): boolean {
-  return item instanceof HmiText && item.keepTextOpaqueUnderPartialTransparency === true && opacity !== undefined && opacity > 0 && opacity < 1;
 }
 
 function withSurfaceOpacity(color: string, opacity: number): string {
