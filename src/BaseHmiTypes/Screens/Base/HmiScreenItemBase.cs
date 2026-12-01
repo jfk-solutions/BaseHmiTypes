@@ -10,6 +10,9 @@ public abstract class HmiScreenItemBase : HmiScreenModelBase
 
     public bool? IsWallpaper { get; set; }
 
+    /// <summary>Indicates that this item stores screen data and has no visual representation.</summary>
+    public virtual bool IsNonVisual => false;
+
     public bool? IsReferenceObject { get; set; }
 
     public HmiReferenceObjectSettings? ReferenceObject { get; set; }

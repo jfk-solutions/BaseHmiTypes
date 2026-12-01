@@ -167,6 +167,12 @@ public partial class HmiScreenToHtmlConverter
         IList<HmiScreenBase> screenStack,
         CancellationToken cancellationToken)
     {
+        if (item.IsNonVisual)
+        {
+            ReportItemDiagnostic(item, context, "NonVisual");
+            return;
+        }
+
         if (!context.Options.IncludeInvisibleItems && item.Visible != null && !ResolveStaticValue(item.Visible, context))
         {
             ReportItemDiagnostic(item, context, "Hidden");
