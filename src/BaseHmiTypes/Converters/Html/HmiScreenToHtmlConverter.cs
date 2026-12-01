@@ -4352,7 +4352,7 @@ public partial class HmiScreenToHtmlConverter
         html.Append('>');
         if (unmatchedCaption is not null)
             html.Append("<option value=\"\" disabled=\"disabled\" selected=\"selected\">").Append(WebUtility.HtmlEncode(unmatchedCaption)).Append("</option>");
-        var states = SortTextListStates(rows, ResolveStaticValue(symbolicIoField.TextListSort, context), context);
+        var states = SortTextListStates(rows, ResolveTextListSort(symbolicIoField.TextListSort, context), context);
         foreach (var state in states)
         {
             var optionValue = state.Value;
@@ -4418,6 +4418,15 @@ public partial class HmiScreenToHtmlConverter
         IsDefault = entry.Default || (list.DefaultEntryReference is { } reference &&
             (reference.SourceId is not null ? entry.SourceId == reference.SourceId : reference.Name is not null && entry.Name == reference.Name))
     }).ToArray();
+
+    private static HmiTextListSort ResolveTextListSort(HmiProperty<HmiTextListSort>? sort, HmiHtmlConvertContext context)
+    {
+        if (TryGetDirectTagSnapshot(sort, context, out var snapshot) &&
+            TryConvertPreviewValue<double>(snapshot, out var mode) && mode is 0d or 1d or 2d)
+            return (HmiTextListSort)mode;
+
+        return ResolveStaticValue(sort, context);
+    }
 
     private static IEnumerable<HmiState> SortTextListStates(IEnumerable<HmiState> rows, HmiTextListSort sort, HmiHtmlConvertContext context) => sort switch
     {
@@ -4746,11 +4755,7 @@ public partial class HmiScreenToHtmlConverter
                 : output;
             selectedState = linkedRows.FirstOrDefault(state => matchValue is double match && MatchesStateValue(state, match))
                 ?? linkedRows.FirstOrDefault(state => state.IsDefault);
-            var sort = ResolveStaticValue(selectionGroup.TextListSort, context);
-            if (TryGetDirectTagSnapshot(selectionGroup.TextListSort, context, out var snapshot) &&
-                TryConvertPreviewValue<double>(snapshot, out var mode) && mode is 0d or 1d or 2d)
-                sort = (HmiTextListSort)mode;
-            rows = SortTextListStates(linkedRows, sort, context).ToArray();
+            rows = SortTextListStates(linkedRows, ResolveTextListSort(selectionGroup.TextListSort, context), context).ToArray();
         }
         else
         {
