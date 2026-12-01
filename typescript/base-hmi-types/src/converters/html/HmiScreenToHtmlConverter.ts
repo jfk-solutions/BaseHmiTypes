@@ -5198,7 +5198,7 @@ async function appendSelectionGroup(
   if (textRows.length !== 0) {
     for (const row of textRows) appendSelectionGroupCaption(html, row.text, context);
   } else if (selectionGroup.items.length === 0) {
-    for (const state of selectionGroup.states) appendSelectionGroupCaption(html, state.text, context);
+    for (const state of getInlineSelectionRows(selectionGroup, context, 64)) appendSelectionGroupCaption(html, state.text, context);
   } else {
     for (const item of selectionGroup.items) {
       await appendSelectionGroupItem(html, item, project, context, signal);
@@ -5270,7 +5270,7 @@ async function appendSelectionList(
       ?? linkedRows.find(state => state.isDefault);
     rows = getSortedTextListStates(linkedRows, resolveTextListSort(selectionGroup.textListSort, context), context);
   } else {
-    rows = getInlineSelectionRows(selectionGroup, context);
+    rows = getInlineSelectionRows(selectionGroup, context, 32000);
     if (selectedFields === undefined && selectionGroup.selectedRowNumber !== undefined) {
       const row = resolveFiniteTagSnapshotNumber(selectionGroup.selectedRowNumber, context);
       if (row >= 1 && row <= rows.length && Number.isInteger(row)) selectedIndex = row - 1;
@@ -5306,11 +5306,11 @@ async function appendSelectionList(
   html.push("</select>");
 }
 
-function getInlineSelectionRows(selectionGroup: HmiSelectionGroupBase, context: HmiHtmlConvertContext): readonly HmiState[] {
+function getInlineSelectionRows(selectionGroup: HmiSelectionGroupBase, context: HmiHtmlConvertContext, maxCount: number): readonly HmiState[] {
   const { states } = selectionGroup;
   const count = tryResolveTagSnapshotValue(selectionGroup.configuredStateCount, context,
     snapshot => typeof snapshot === "boolean" ? undefined : tryConvertFaceplateDoubleValue(snapshot));
-  if (count === undefined || !Number.isInteger(count) || count < 1 || count > 32000 || count === states.length)
+  if (count === undefined || !Number.isInteger(count) || count < 1 || count > maxCount || count === states.length)
     return states;
 
   return Array.from({ length: count }, (_, index) => states[index] ?? Object.assign(new HmiState(), { value: index }));
