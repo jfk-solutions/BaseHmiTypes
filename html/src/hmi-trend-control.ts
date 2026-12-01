@@ -145,7 +145,7 @@ interface TrendZoomArea {
   originalScrollFrom?: number;
 }
 interface TrendZoomDrag {
-  pointerId: number; rect: DOMRect; box: HTMLElement;
+  pointerId: number; plot: HTMLElement; rect: DOMRect; box: HTMLElement; listeners: AbortController;
   from: number; to: number; flipped: boolean; x: number; y: number;
 }
 interface TrendScrollRange {
@@ -283,14 +283,12 @@ export class HmiTrendControl extends HTMLElement {
       this.updateRuler();
     }, true);
     this.addEventListener?.("pointermove", event => {
-      if (event.pointerId === this.zoomDrag?.pointerId) this.drawZoomDrag(event);
       if (event.pointerId === this.statisticsDrag?.pointerId) this.moveStatisticsDrag(event.clientX);
       if (event.pointerId !== this.rulerDrag?.pointerId) return;
       this.placeRuler(this.rulerDrag.target, event.clientX);
       this.paintDraggedRuler();
     });
     this.addEventListener?.("pointerup", event => {
-      if (event.pointerId === this.zoomDrag?.pointerId) this.finishZoomDrag(event);
       if (event.pointerId === this.statisticsDrag?.pointerId) {
         this.moveStatisticsDrag(event.clientX);
         const { area, target } = this.statisticsDrag;
@@ -306,7 +304,6 @@ export class HmiTrendControl extends HTMLElement {
       this.updateRuler();
     });
     const cancelRuler = (event: PointerEvent) => {
-      if (event.pointerId === this.zoomDrag?.pointerId) this.cancelZoomDrag();
       if (event.pointerId === this.statisticsDrag?.pointerId) {
         this.cancelStatisticsDrag();
         this.renderPreservingWindowScroll();
@@ -332,6 +329,10 @@ export class HmiTrendControl extends HTMLElement {
       if (!Number.isFinite(from)) return;
       this.setDisplayedTime(from, range.duration, this.root.activeElement === input);
     });
+  }
+
+  disconnectedCallback(): void {
+    this.cancelZoomDrag();
   }
 
   private getRulerTarget(event: PointerEvent, mode = "ruler"): TrendRulerTarget | undefined {
@@ -424,12 +425,27 @@ export class HmiTrendControl extends HTMLElement {
     const box = document.createElement("div");
     box.className = "zoom-box";
     plot.append(box);
-    this.setPointerCapture(event.pointerId);
+    plot.setPointerCapture(event.pointerId);
     const x = clamp((event.clientX - rect.left) / rect.width, 0, 1);
     const y = clamp((event.clientY - rect.top) / rect.height, 0, 1);
     const { from, to } = control.displayedInterval;
-    this.zoomDrag = { pointerId: event.pointerId, rect, box, from, to, x, y,
+    const listeners = new AbortController();
+    this.zoomDrag = { pointerId: event.pointerId, plot, rect, box, listeners, from, to, x, y,
       flipped: readBooleanAttribute(control, "x-axis-flipped", false) };
+    const options = { capture: true, signal: listeners.signal };
+    // Keep tracking the rectangle when native scrollbars take pointer capture.
+    this.ownerDocument.addEventListener("pointermove", pointer => {
+      if (pointer.pointerId === event.pointerId) this.drawZoomDrag(pointer);
+    }, options);
+    this.ownerDocument.addEventListener("pointerup", pointer => {
+      if (pointer.pointerId !== event.pointerId) return;
+      this.finishZoomDrag(pointer);
+      pointer.stopPropagation();
+    }, options);
+    this.ownerDocument.addEventListener("pointercancel", pointer => {
+      if (pointer.pointerId === event.pointerId) this.cancelZoomDrag();
+    }, options);
+    this.ownerDocument.defaultView?.addEventListener("blur", () => this.cancelZoomDrag(), options);
     this.selectionStart = undefined;
     event.preventDefault();
     event.stopPropagation();
@@ -470,8 +486,9 @@ export class HmiTrendControl extends HTMLElement {
   private cancelZoomDrag(): void {
     const drag = this.zoomDrag;
     this.zoomDrag = undefined;
+    drag?.listeners.abort();
     drag?.box.remove();
-    if (drag && this.hasPointerCapture(drag.pointerId)) this.releasePointerCapture(drag.pointerId);
+    if (drag?.plot.hasPointerCapture(drag.pointerId)) drag.plot.releasePointerCapture(drag.pointerId);
   }
 
   private notifyZoom(): void {
