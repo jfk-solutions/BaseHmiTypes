@@ -5181,7 +5181,11 @@ function appendSelectionList(
   const selectedValue = selectionGroup.indicator !== undefined
     ? getStaticValue(selectionGroup.indicator)
     : getStaticValue(selectionGroup.value);
-  const selectedIndex = getStaticValue(selectionGroup.selectedIndex) ?? -1;
+  let selectedIndex = getStaticValue(selectionGroup.selectedIndex) ?? -1;
+  if (selectedFields === undefined && selectionGroup.selectedRowNumber !== undefined) {
+    const row = resolveFiniteTagSnapshotNumber(selectionGroup.selectedRowNumber, context);
+    if (row >= 1 && row <= selectionGroup.states.length && Number.isInteger(row)) selectedIndex = row - 1;
+  }
   const selectedState = selectionGroup.states.find(candidate => selectedValue !== undefined && candidate.value === selectedValue)
     ?? (selectedIndex >= 0 && selectedIndex < selectionGroup.states.length ? selectionGroup.states[selectedIndex] : undefined)
     ?? selectionGroup.states[0];

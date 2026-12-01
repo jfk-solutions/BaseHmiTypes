@@ -19,6 +19,8 @@ export abstract class HmiSelectionGroupBase extends HmiWidgetBase {
   indicator?: HmiProperty<number>;
   readonly items: HmiSelectionGroupItem[] = [];
   selectedIndex?: HmiProperty<number>;
+  /** The one-based row number supplied by a native selection binding. */
+  selectedRowNumber?: HmiProperty<number>;
   selectionMode?: HmiProperty<number>;
   wrapAround?: HmiProperty<boolean>;
   writeOnEnter?: HmiProperty<boolean>;
