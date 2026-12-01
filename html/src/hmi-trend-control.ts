@@ -143,6 +143,19 @@ interface TrendScrollRange {
   last: number;
   duration: number;
 }
+interface TrendRulerState {
+  enabled: boolean;
+  time?: number;
+  windowName?: string;
+}
+interface TrendRulerTarget {
+  left: number;
+  width: number;
+  from: number;
+  to: number;
+  flipped: boolean;
+  windowName?: string;
+}
 const toolbarIds: Record<string, number> = {Ruler:6,ZoomArea:7,OriginalView:13,StartStop:19,DefineStatisticsArea:20,CalculateStatistics:21};
 
 export class HmiTrendControl extends HTMLElement {
@@ -156,7 +169,8 @@ export class HmiTrendControl extends HTMLElement {
   private selectionStart?: number;
   private scrollFrom?: number;
   private scrollRange?: TrendScrollRange;
-  private ruler?: { enabled: boolean; time?: number; windowName?: string };
+  private ruler?: TrendRulerState;
+  private rulerDrag?: { pointerId: number; target: TrendRulerTarget; previous: TrendRulerState };
   private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode">;
   constructor() {
     super();
@@ -180,25 +194,47 @@ export class HmiTrendControl extends HTMLElement {
       return this.getAttribute('x-axis-flipped') === 'true' ? 1-value : value;
     };
     this.root.addEventListener?.('pointerdown', event => { this.selectionStart = fraction(event as PointerEvent); });
+    this.root.addEventListener("pointerdown", event => {
+      if (!(event instanceof PointerEvent) || !event.isTrusted || !event.isPrimary || event.button !== 0 ||
+        !this.ruler?.enabled || this.rulerDrag) return;
+      const target = this.getRulerTarget(event);
+      if (!target) return;
+      this.setPointerCapture(event.pointerId);
+      this.rulerDrag = { pointerId: event.pointerId, target, previous: { ...this.ruler } };
+      this.selectionStart = undefined;
+      event.preventDefault();
+      event.stopPropagation();
+      this.placeRuler(target, event.clientX);
+      this.updateRuler(false);
+    }, true);
     this.root.addEventListener("pointerup", event => {
-      if (!(event instanceof PointerEvent) || event.button !== 0 || !this.ruler?.enabled) return;
-      const plot = event.composedPath().find((node): node is HTMLElement =>
-        node instanceof HTMLElement && node.matches(".plot:not(.window-layout)"));
-      const root = plot?.getRootNode();
-      const control = root instanceof ShadowRoot ? root.host : undefined;
-      if (!(control instanceof HmiTrendControl) || !plot || !control.displayedInterval) return;
-      const { from, to, selectionMode } = control.displayedInterval;
-      if (selectionMode && selectionMode !== "ruler") return;
-      const bounds = plot.getBoundingClientRect();
-      if (bounds.width <= 0) return;
-      const offset = clamp((event.clientX - bounds.left) / bounds.width, 0, 1);
-      const flipped = readBooleanAttribute(control, "x-axis-flipped", false);
-      this.ruler.time = from + (to - from) * (flipped ? 1 - offset : offset);
-      this.ruler.windowName = control.dataset.trendWindow;
+      if (!(event instanceof PointerEvent) || event.button !== 0 || !this.ruler?.enabled || this.rulerDrag) return;
+      const target = this.getRulerTarget(event);
+      if (!target) return;
+      this.placeRuler(target, event.clientX);
       this.selectionStart = undefined;
       event.stopPropagation();
       this.updateRuler();
     }, true);
+    this.addEventListener("pointermove", event => {
+      if (event.pointerId !== this.rulerDrag?.pointerId) return;
+      this.placeRuler(this.rulerDrag.target, event.clientX);
+      this.paintDraggedRuler();
+    });
+    this.addEventListener("pointerup", event => {
+      if (event.pointerId !== this.rulerDrag?.pointerId) return;
+      this.placeRuler(this.rulerDrag.target, event.clientX);
+      this.rulerDrag = undefined;
+      this.updateRuler();
+    });
+    const cancelRuler = (event: PointerEvent) => {
+      if (event.pointerId !== this.rulerDrag?.pointerId) return;
+      this.ruler = this.rulerDrag.previous;
+      this.rulerDrag = undefined;
+      this.updateRuler(false);
+    };
+    this.addEventListener("pointercancel", cancelRuler);
+    this.addEventListener("lostpointercapture", cancelRuler);
     this.root.addEventListener?.('pointerup', event => {
       const end = fraction(event as PointerEvent), start = this.selectionStart; this.selectionStart = undefined;
       if (start === undefined || end === undefined || !this.hasAttribute('runtime-data')) return;
@@ -221,7 +257,40 @@ export class HmiTrendControl extends HTMLElement {
     });
   }
 
-  private updateRuler(): void {
+  private getRulerTarget(event: PointerEvent): TrendRulerTarget | undefined {
+    const plot = event.composedPath().find((node): node is HTMLElement =>
+      node instanceof HTMLElement && node.matches(".plot:not(.window-layout)"));
+    const root = plot?.getRootNode();
+    const control = root instanceof ShadowRoot ? root.host : undefined;
+    if (!(control instanceof HmiTrendControl) || !plot || !control.displayedInterval) return undefined;
+    const { from, to, selectionMode } = control.displayedInterval;
+    if (selectionMode && selectionMode !== "ruler") return undefined;
+    const { left, width } = plot.getBoundingClientRect();
+    if (width <= 0) return undefined;
+    return { left, width, from, to, flipped: readBooleanAttribute(control, "x-axis-flipped", false),
+      windowName: control.dataset.trendWindow };
+  }
+
+  private placeRuler(target: TrendRulerTarget, clientX: number): void {
+    if (!this.ruler) return;
+    const offset = clamp((clientX - target.left) / target.width, 0, 1);
+    this.ruler.time = target.from + (target.to - target.from) * (target.flipped ? 1 - offset : offset);
+    this.ruler.windowName = target.windowName;
+  }
+
+  private paintDraggedRuler(): void {
+    const time = this.ruler?.time;
+    if (time === undefined) return;
+    for (const control of [this, ...this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]")]) {
+      const ruler = control.root.querySelector<HTMLElement>(".value-bar");
+      if (ruler && control.displayedInterval) {
+        const flipped = readBooleanAttribute(control, "x-axis-flipped", false);
+        ruler.style.left = `${runtimePosition(control.displayedInterval, time, flipped)}%`;
+      }
+    }
+  }
+
+  private updateRuler(notify = true): void {
     // Rebuilding the parent must preserve each independent child's viewport.
     const scrollOffsets = new Map(Array.from(this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]"),
       window => [window.dataset.trendWindow, window.scrollFrom]));
@@ -232,7 +301,7 @@ export class HmiTrendControl extends HTMLElement {
       window.scrollFrom = from;
       window.render();
     }
-    this.dispatchEvent(new CustomEvent("hmi-trend-ruler-change", {
+    if (notify) this.dispatchEvent(new CustomEvent("hmi-trend-ruler-change", {
       bubbles: true, composed: true, detail: { ...this.ruler },
     }));
   }
@@ -258,7 +327,15 @@ export class HmiTrendControl extends HTMLElement {
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue)
       return;
-    if (name === "runtime-data") this.scrollFrom = undefined;
+    if (name === "runtime-data") {
+      this.scrollFrom = undefined;
+      if (this.rulerDrag) {
+        const { pointerId, previous } = this.rulerDrag;
+        this.ruler = previous;
+        this.rulerDrag = undefined;
+        if (this.hasPointerCapture(pointerId)) this.releasePointerCapture(pointerId);
+      }
+    }
 
     const propertyName = fromKebabCase(name) as TrendControlPropertyName;
     if (propertyName === "controlName" || propertyName === "typeName") {
@@ -536,6 +613,7 @@ export class HmiTrendControl extends HTMLElement {
 
         .plot {
           position: absolute;
+          ${this.ruler?.enabled ? "touch-action: none; cursor: crosshair;" : ""}
           background: ${escapeCss(windowBackgroundColor)};
           ${namedValueAxes.length || timeAxes.length || xValueAxes.length ? "font-size: clamp(10px, 2vmin, 18px);" : ""}
           left: 10%;
@@ -865,7 +943,7 @@ function renderTrendWindows(
   parent: HmiTrendControl, windows: readonly TrendWindow[], defaultWindow: string, pens: readonly TrendPen[],
   axes: readonly TrendPen[], backgroundColor: string, foregroundColor: string,
   runtime: RuntimeTrendData | undefined, windowDivider: string, separateScrollbars: boolean,
-  ruler?: { enabled: boolean; time?: number; windowName?: string },
+  ruler?: TrendRulerState,
 ): string {
   const penWindow = (pen: TrendPen) => pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow;
   const timeAxes = parseTimeAxes(parent.getAttribute("time-axes"));
@@ -1436,7 +1514,7 @@ function parseRuntimeData(source: HTMLElement): RuntimeTrendData | undefined {
   } catch {}
   return {series:[],from:0,to:1};
 }
-function runtimePosition(data: RuntimeTrendData, time: number, flipped: boolean): number {
+function runtimePosition(data: Pick<RuntimeTrendData, "from" | "to">, time: number, flipped: boolean): number {
   const position = clamp((time-data.from)/(data.to-data.from)*100,0,100); return flipped ? 100-position : position;
 }
 
