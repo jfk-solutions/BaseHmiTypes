@@ -6407,6 +6407,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   appendAttribute(html, "value-axes", formatTrendValueAxes(trendControl.valueAxes, context.options.cultureLcid));
   appendAttribute(html, "x-value-axes", formatTrendXValueAxes(trendControl.xValueAxes));
   appendAttribute(html, "trend-windows", formatTrendWindows(trendControl.trendWindows));
+  appendStaticBooleanValueAttribute(html, "connect-trend-windows", trendControl.connectTrendWindows);
   appendStaticAttribute(html, "trend-window-divider-width", trendControl.trendWindowDividerWidth);
   appendStaticAttribute(html, "trend-window-divider-color", trendControl.trendWindowDividerColor);
   if (trendControl.reverseTrendWindowOrder)
