@@ -26,6 +26,8 @@ public sealed class HmiTrendToolbarButton
 public enum HmiTrendZoomCommand
 {
     Area,
+    Time,
+    Value,
     Original
 }
 

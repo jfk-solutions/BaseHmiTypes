@@ -148,6 +148,9 @@ interface TrendZoomDrag {
   pointerId: number; plot: HTMLElement; rect: DOMRect; box: HTMLElement; listeners: AbortController;
   from: number; to: number; flipped: boolean; x: number; y: number;
 }
+const zoomLabels = { Area: "Zoom area", Time: "Zoom time axis", Value: "Zoom value axis", Original: "Original view" } as const;
+type TrendZoomCommand = keyof typeof zoomLabels;
+type TrendZoomMode = Exclude<TrendZoomCommand, "Original">;
 interface TrendScrollRange {
   first: number;
   last: number;
@@ -193,11 +196,11 @@ export class HmiTrendControl extends HTMLElement {
   private statistics?: TrendStatisticsState;
   private statisticsBounds?: [number, number];
   private statisticsDrag?: { pointerId: number; target: TrendRulerTarget; handle: 0 | 1; area: [number, number] };
-  private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode">;
+  private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode" | "zoomSelecting">;
   private pausedSnapshot?: RuntimeTrendData;
   private resumeWhenStatisticsCloses = false;
   private relativeAxis = false;
-  private selectingZoom = false;
+  private zoomMode?: TrendZoomMode;
   private zoomArea?: TrendZoomArea;
   private zoomDrag?: TrendZoomDrag;
   private pausedForZoom = false;
@@ -242,10 +245,19 @@ export class HmiTrendControl extends HTMLElement {
         return;
       }
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-trend-action]') : null;
-      if (button && !button.disabled) this.dispatchEvent(new CustomEvent('hmi-trend-action',{bubbles:true,composed:true,detail:{id:Number(button.dataset.trendAction)}}));
+      if (button && !button.disabled) {
+        this.dispatchEvent(new CustomEvent('hmi-trend-action',{bubbles:true,composed:true,detail:{id:Number(button.dataset.trendAction)}}));
+        return;
+      }
       const zoom = event.target instanceof Element
         ? event.target.closest<HTMLButtonElement>("[data-trend-zoom-command]") : null;
-      if (zoom && !zoom.disabled) this.toggleZoom(zoom.dataset.trendZoomCommand === "Original");
+      const command = zoom?.dataset.trendZoomCommand;
+      if (zoom && !zoom.disabled && isTrendZoomCommand(command)) {
+        this.toggleZoom(command);
+      } else if (event instanceof MouseEvent && event.isTrusted && event.button === 0 &&
+        (this.zoomMode === "Time" || this.zoomMode === "Value") && findTrendPlot(event)) {
+        this.stepAxisZoom(this.zoomMode, event.shiftKey);
+      }
     });
     const fraction = (event: PointerEvent): number | undefined => {
       const plot = event.target instanceof Element ? event.target.closest('.plot') : null;
@@ -258,8 +270,9 @@ export class HmiTrendControl extends HTMLElement {
     this.root.addEventListener?.("pointerdown", event => {
       if (!(event instanceof PointerEvent) || !event.isTrusted || !event.isPrimary || event.button !== 0 ||
         this.rulerDrag || this.statisticsDrag) return;
-      if (this.selectingZoom) {
-        this.startZoomDrag(event);
+      if (this.zoomMode || this.displayedInterval?.zoomSelecting) {
+        this.selectionStart = undefined;
+        if (this.zoomMode === "Area") this.startZoomDrag(event);
         return;
       }
       if (this.startStatisticsDrag(event) || !this.ruler?.enabled) return;
@@ -274,7 +287,7 @@ export class HmiTrendControl extends HTMLElement {
       this.updateRuler(false);
     }, true);
     this.root.addEventListener?.("pointerup", event => {
-      if (!(event instanceof PointerEvent) || event.button !== 0 || !this.ruler?.enabled || this.rulerDrag || this.statisticsDrag || this.selectingZoom) return;
+      if (!(event instanceof PointerEvent) || event.button !== 0 || !this.ruler?.enabled || this.rulerDrag || this.statisticsDrag || this.zoomMode) return;
       const target = this.getRulerTarget(event);
       if (!target) return;
       this.placeRuler(target, event.clientX);
@@ -317,7 +330,7 @@ export class HmiTrendControl extends HTMLElement {
     this.addEventListener?.("lostpointercapture", cancelRuler);
     this.root.addEventListener?.('pointerup', event => {
       const end = fraction(event as PointerEvent), start = this.selectionStart; this.selectionStart = undefined;
-      if (start === undefined || end === undefined || !this.hasAttribute('runtime-data')) return;
+      if (this.displayedInterval?.zoomSelecting || start === undefined || end === undefined || !this.hasAttribute('runtime-data')) return;
       this.dispatchEvent(new CustomEvent('hmi-trend-select',{bubbles:true,composed:true,detail:{start,end}}));
     });
     this.root.addEventListener?.('pointercancel', () => { this.selectionStart = undefined; });
@@ -386,37 +399,62 @@ export class HmiTrendControl extends HTMLElement {
     return true;
   }
 
-  private toggleZoom(original: boolean): void {
+  private toggleZoom(command: TrendZoomCommand): void {
     const wasPaused = this.pausedSnapshot !== undefined;
     const snapshot = this.pausedSnapshot ?? parseRuntimeData(this, false);
     if (!snapshot) return;
     this.cancelZoomDrag();
     const buttons = parseToolbarButtons(this).filter(isEnabledTrendButton);
-    if (original || ((this.selectingZoom || this.zoomArea) && !buttons.some(button => button.zoomCommand === "Original"))) {
+    const reset = command === "Original" ||
+      (this.zoomMode === command || (!this.zoomMode && this.zoomArea !== undefined)) &&
+      !buttons.some(button => button.zoomCommand === "Original");
+    if (reset) {
       if (this.zoomArea) this.scrollFrom = this.zoomArea.originalScrollFrom;
       this.zoomArea = undefined;
-      this.selectingZoom = false;
+      this.zoomMode = undefined;
     } else {
-      this.selectingZoom = !this.selectingZoom;
+      this.zoomMode = this.zoomMode === command ? undefined : command;
     }
-    if (this.selectingZoom && !wasPaused) {
+    if (this.zoomMode && !wasPaused) {
       this.pausedSnapshot = snapshot;
       this.pausedForZoom = true;
-    } else if (!this.selectingZoom && !this.zoomArea && this.pausedForZoom &&
+    } else if (!this.zoomMode && !this.zoomArea && this.pausedForZoom &&
       !this.statistics?.enabled && !buttons.some(button => button.togglesDisplayUpdate === true)) {
       this.pausedSnapshot = undefined;
       this.pausedForZoom = false;
     }
     this.renderPreservingWindowScroll();
-    const command = original ? "Original" : "Area";
     this.root.querySelector<HTMLButtonElement>(`[data-trend-zoom-command="${command}"]:not(:disabled)`)?.focus({ preventScroll: true });
     if (wasPaused !== (this.pausedSnapshot !== undefined)) this.notifyDisplayUpdate();
-    if (original) this.notifyZoom();
+    if (reset) this.notifyZoom();
+  }
+
+  private stepAxisZoom(mode: "Time" | "Value", zoomOut: boolean): void {
+    const interval = this.displayedInterval;
+    if (!interval) return;
+    const { from, to } = interval;
+    const before = this.zoomArea;
+    const reference = before?.zoomReference ?? { from, to };
+    const [top, bottom] = before?.zoomY ?? [0, 100];
+    const factor = zoomOut ? 2 : 0.5;
+    const timeCenter = (from + to) / 2;
+    const timeHalf = Math.min(reference.to - reference.from, (to - from) * factor) / 2;
+    const valueCenter = (top + bottom) / 2;
+    const valueHalf = Math.min(valueCenter, 100 - valueCenter, (bottom - top) * factor / 2);
+    const nextFrom = mode === "Time" ? timeCenter - timeHalf : from;
+    const nextTo = mode === "Time" ? timeCenter + timeHalf : to;
+    const nextY: [number, number] = mode === "Value" ? [valueCenter - valueHalf, valueCenter + valueHalf] : [top, bottom];
+    if (nextFrom === nextTo || nextY[0] === nextY[1] ||
+      (nextFrom === from && nextTo === to && nextY[0] === top && nextY[1] === bottom)) return;
+    this.zoomArea = { from: nextFrom, to: nextTo, zoomY: nextY, zoomReference: reference,
+      originalScrollFrom: before ? before.originalScrollFrom : this.scrollFrom };
+    this.scrollFrom = undefined;
+    this.render();
+    this.notifyZoom();
   }
 
   private startZoomDrag(event: PointerEvent): void {
-    const plot = event.composedPath().find((node): node is HTMLElement =>
-      node instanceof HTMLElement && node.matches(".plot:not(.window-layout)"));
+    const plot = findTrendPlot(event);
     const root = plot?.getRootNode();
     const control = root instanceof ShadowRoot ? root.host : undefined;
     if (!plot || !(control instanceof HmiTrendControl) || !control.displayedInterval || this.zoomDrag) return;
@@ -478,7 +516,7 @@ export class HmiTrendControl extends HTMLElement {
       originalScrollFrom: this.zoomArea ? this.zoomArea.originalScrollFrom : this.scrollFrom,
     };
     this.scrollFrom = undefined;
-    this.selectingZoom = false;
+    this.zoomMode = undefined;
     this.render();
     this.notifyZoom();
   }
@@ -595,7 +633,7 @@ export class HmiTrendControl extends HTMLElement {
     this.pausedSnapshot = undefined;
     this.resumeWhenStatisticsCloses = false;
     this.pausedForZoom = false;
-    this.selectingZoom = false;
+    this.zoomMode = undefined;
     this.zoomArea = undefined;
     this.cancelZoomDrag();
     this.resetRuntimeViewport();
@@ -692,8 +730,8 @@ export class HmiTrendControl extends HTMLElement {
 
   private render(): void {
     const sourceSnapshot = this.pausedSnapshot ?? parseRuntimeData(this);
-    const snapshot = sourceSnapshot && (this.zoomArea || this.selectingZoom)
-      ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.selectingZoom } : sourceSnapshot;
+    const snapshot = sourceSnapshot && (this.zoomArea || this.zoomMode)
+      ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.zoomMode !== undefined } : sourceSnapshot;
     const computed = getComputedStyle(this);
     const backgroundColor = normalizeTransparent(computed.backgroundColor, "#ffffff");
     const windowBackgroundColor = normalizeCssColor(this.getAttribute("window-background-color"), backgroundColor, true);
@@ -723,8 +761,11 @@ export class HmiTrendControl extends HTMLElement {
       ? { ...snapshot, from, to: from + scrollRange.duration }
       : undefined;
     const runtime = scrolled ?? snapshot;
-    this.displayedInterval = runtime && { from: runtime.from, to: runtime.to, selectionMode: runtime.selectionMode };
+    this.displayedInterval = runtime && {
+      from: runtime.from, to: runtime.to, selectionMode: runtime.selectionMode, zoomSelecting: runtime.zoomSelecting,
+    };
     const zoomY = runtime?.zoomY;
+    const verticalZoom = zoomY && (zoomY[0] !== 0 || zoomY[1] !== 100) ? zoomY : undefined;
     const automaticRanges = resolveAutomaticValueRanges(windowPens, runtime?.zoomReference && runtime
       ? { ...runtime, ...runtime.zoomReference } : runtime);
     const fallbackPen = savedPens.find(pen => pen.visible !== false) ?? savedPens[0];
@@ -733,8 +774,8 @@ export class HmiTrendControl extends HTMLElement {
     const applyRange = (pen: TrendPen): TrendPen => {
       const range = pen.valueAxisName && automaticRanges.get(pen.valueAxisName);
       const axis = range && pen.valueAxisAutoScale === true ? { ...pen, ...range, valueAxisAutoScale: false } : pen;
-      if (!zoomY || trendWindows.length) return axis;
-      return { ...axis, ...cropValueRange(axis.minimum ?? baseMinimum, axis.maximum ?? baseMaximum, axis.axisScaleType ?? 0, zoomY) };
+      if (!verticalZoom || trendWindows.length) return axis;
+      return { ...axis, ...cropValueRange(axis.minimum ?? baseMinimum, axis.maximum ?? baseMaximum, axis.axisScaleType ?? 0, verticalZoom) };
     };
     const configuredValueAxes = savedValueAxes.map(applyRange);
     const pens = savedPens.map(applyRange);
@@ -761,7 +802,7 @@ export class HmiTrendControl extends HTMLElement {
     const axisTrendColor = pens.length > 0 ? normalizePenColor(pens[0].color, 0) : undefined;
     const xAxisInTrendColor = readBooleanAttribute(timeSource, "x-axis-in-trend-color", false);
     const yAxisInTrendColor = readBooleanAttribute(this, "y-axis-in-trend-color", false);
-    const zoomedDefaultRange = zoomY && cropValueRange(baseMinimum, baseMaximum, firstPen?.axisScaleType ?? 0, zoomY);
+    const zoomedDefaultRange = verticalZoom && cropValueRange(baseMinimum, baseMaximum, firstPen?.axisScaleType ?? 0, verticalZoom);
     const minimumValue = zoomedDefaultRange ? firstPen?.minimum ?? zoomedDefaultRange.minimum
       : readNumberAttribute(this, "minimum-value", firstPen?.minimum ?? 0);
     const maximumCandidate = zoomedDefaultRange ? firstPen?.maximum ?? zoomedDefaultRange.maximum
@@ -885,7 +926,7 @@ export class HmiTrendControl extends HTMLElement {
     const toolbarScrollLeft = previousToolbar?.scrollLeft ?? 0;
     const focused = this.root.activeElement;
     const focusedIndex = previousToolbar && focused ? Array.from(previousToolbar.children).indexOf(focused) : -1;
-    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.selectingZoom : undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
+    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
     this.root.innerHTML = `
       <style>
         :host {
@@ -1444,7 +1485,7 @@ function isEnabledTrendButton(button: Record<string, unknown>): boolean {
   return button.visible !== false && button.enabled !== false && button.active !== false;
 }
 
-function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomSelecting: boolean | undefined): string {
+function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined): string {
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
   const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
@@ -1458,10 +1499,10 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
     const nativeEnabled = typeof button.enabled === "boolean" ? ` data-configured-enabled="${button.enabled}"` : "";
     const name = identity !== undefined ? ` data-button-source-type="${escapeHtml(identity)}"` : "";
     const id = typeof button.controlId === 'number' && Number.isInteger(button.controlId) ? button.controlId : undefined;
-    if (button.zoomCommand === "Area" || button.zoomCommand === "Original") {
-      const original = button.zoomCommand === "Original";
-      const disabled = zoomSelecting === undefined || !isEnabledTrendButton(button);
-      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-zoom-command="${button.zoomCommand}"${original ? "" : ` aria-pressed="${zoomSelecting === true}"`}${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${original ? "Original view" : "Zoom area"}</button>`;
+    const zoom = button.zoomCommand;
+    if (isTrendZoomCommand(zoom)) {
+      const disabled = zoomMode === undefined || !isEnabledTrendButton(button);
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-zoom-command="${zoom}"${zoom === "Original" ? "" : ` aria-pressed="${zoomMode === zoom}"`}${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${zoomLabels[zoom]}</button>`;
     }
     if (button.togglesRelativeAxis === true) {
       const disabled = relativeAxis === undefined || button.enabled === false || button.active === false;
@@ -1488,6 +1529,15 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
 
 function isArchiveNavigation(value: unknown): value is TrendArchiveNavigation {
   return value === "First" || value === "Previous" || value === "Next" || value === "Last";
+}
+
+function isTrendZoomCommand(value: unknown): value is TrendZoomCommand {
+  return typeof value === "string" && Object.hasOwn(zoomLabels, value);
+}
+
+function findTrendPlot(event: Event): HTMLElement | undefined {
+  return event.composedPath().find((node): node is HTMLElement =>
+    node instanceof HTMLElement && node.matches(".plot:not(.window-layout)"));
 }
 
 function renderStatusPanels(source: HTMLElement, fallback: string): string {
