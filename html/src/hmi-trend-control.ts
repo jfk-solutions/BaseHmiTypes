@@ -135,6 +135,11 @@ interface RuntimeTrendData {
   from: number; to: number; ruler?: number; rulerEnabled?: boolean;
   selectionMode?: string; statisticsArea?: number[]; running?: boolean;
 }
+interface TrendScrollRange {
+  first: number;
+  last: number;
+  duration: number;
+}
 const toolbarIds: Record<string, number> = {Ruler:6,ZoomArea:7,OriginalView:13,StartStop:19,DefineStatisticsArea:20,CalculateStatistics:21};
 
 export class HmiTrendControl extends HTMLElement {
@@ -146,6 +151,8 @@ export class HmiTrendControl extends HTMLElement {
   private _typeName = "Trend control";
   private readonly root = this.attachShadow({ mode: "open" });
   private selectionStart?: number;
+  private scrollFrom?: number;
+  private scrollRange?: TrendScrollRange;
   constructor() {
     super();
     this.root.addEventListener?.('click', event => {
@@ -166,6 +173,20 @@ export class HmiTrendControl extends HTMLElement {
       this.dispatchEvent(new CustomEvent('hmi-trend-select',{bubbles:true,composed:true,detail:{start,end}}));
     });
     this.root.addEventListener?.('pointercancel', () => { this.selectionStart = undefined; });
+    this.root.addEventListener("change", event => {
+      const input = event.target;
+      const range = this.scrollRange;
+      if (!(input instanceof HTMLInputElement) || !input.matches("[data-trend-time-scroll]") || !range) return;
+      const from = clamp(range.first + input.valueAsNumber, range.first, range.last);
+      if (!Number.isFinite(from)) return;
+      const hadFocus = this.root.activeElement === input;
+      this.scrollFrom = from;
+      this.render();
+      if (hadFocus) this.root.querySelector<HTMLInputElement>("[data-trend-time-scroll]")?.focus({ preventScroll: true });
+      this.dispatchEvent(new CustomEvent("hmi-trend-time-scroll", {
+        bubbles: true, composed: true, detail: { from, to: from + range.duration },
+      }));
+    });
   }
 
   get controlName(): string {
@@ -189,6 +210,7 @@ export class HmiTrendControl extends HTMLElement {
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue)
       return;
+    if (name === "runtime-data") this.scrollFrom = undefined;
 
     const propertyName = fromKebabCase(name) as TrendControlPropertyName;
     if (propertyName === "controlName" || propertyName === "typeName") {
@@ -209,7 +231,7 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private render(): void {
-    const runtime = parseRuntimeData(this);
+    const snapshot = parseRuntimeData(this);
     const computed = getComputedStyle(this);
     const backgroundColor = normalizeTransparent(computed.backgroundColor, "#ffffff");
     const windowBackgroundColor = normalizeCssColor(this.getAttribute("window-background-color"), backgroundColor, true);
@@ -226,8 +248,19 @@ export class HmiTrendControl extends HTMLElement {
     const trendWindows = parseTrendWindows(this.getAttribute("trend-windows"));
     const visibleTrendWindows = trendWindows.filter(window => window.visible);
     const windowsWithData = new Set(visibleTrendWindows.map(window => window.name));
-    const automaticRanges = resolveAutomaticValueRanges(trendWindows.length ? savedPens.filter(pen =>
-      windowsWithData.has(pen.renderWindowName ?? pen.trendWindowName ?? trendWindows[0]!.name)) : savedPens, runtime);
+    const windowPens = trendWindows.length ? savedPens.filter(pen =>
+      windowsWithData.has(pen.renderWindowName ?? pen.trendWindowName ?? trendWindows[0]!.name)) : savedPens;
+    const xyPlot = this.getAttribute("chart-style") === "XYPlot";
+    const scrollRange = !xyPlot && snapshot ? resolveTrendScrollRange(snapshot, windowPens) : undefined;
+    this.scrollRange = scrollRange;
+    const from = scrollRange && this.scrollFrom !== undefined
+      ? clamp(this.scrollFrom, scrollRange.first, scrollRange.last)
+      : snapshot?.from;
+    const scrolled = snapshot && from !== undefined && from !== snapshot.from && scrollRange
+      ? { ...snapshot, from, to: from + scrollRange.duration }
+      : undefined;
+    const runtime = scrolled ?? snapshot;
+    const automaticRanges = resolveAutomaticValueRanges(windowPens, runtime);
     const applyRange = (pen: TrendPen): TrendPen => {
       const range = pen.valueAxisName && automaticRanges.get(pen.valueAxisName);
       return range && pen.valueAxisAutoScale === true ? { ...pen, ...range, valueAxisAutoScale: false } : pen;
@@ -237,7 +270,6 @@ export class HmiTrendControl extends HTMLElement {
     const visiblePens = pens.filter(pen => pen.visible !== false);
     if (readBooleanAttribute(this, "reverse-trend-window-order", false)) visibleTrendWindows.reverse();
     const firstPen = visiblePens[0] ?? pens[0];
-    const xyPlot = this.getAttribute("chart-style") === "XYPlot";
     const xValueAxes = xyPlot ? parseXValueAxes(this.getAttribute("x-value-axes")) : [];
     const timeAxes = xyPlot ? [] : parseTimeAxes(this.getAttribute("time-axes"));
     const topTimeAxisCount = timeAxes.filter(axis => axis.attributes["x-axis-scale-visible"] !== "false" && axis.attributes["x-axis-alignment"]?.toLowerCase() === "top").length
@@ -285,10 +317,7 @@ export class HmiTrendControl extends HTMLElement {
       : 1;
     const scrollBarVisibility = readNumberAttribute(this, "scroll-bar-visibility", -1);
     const displayScrollMechanism = scrollBarVisibility === 0
-      ? !xyPlot && runtime !== undefined && runtime.series.some(series =>
-        visiblePens.some(pen => pen.number === series.number && (!trendWindows.length ||
-          trendWindows.some(window => window.visible && window.name === (pen.renderWindowName ?? pen.trendWindowName ?? trendWindows[0]?.name)))) &&
-        series.points.some(point => point.time < runtime.from || point.time > runtime.to))
+      ? scrollRange !== undefined
       : scrollBarVisibility === 1 || (scrollBarVisibility !== 2 && readBooleanAttribute(this, "display-scroll-mechanism", false));
     const chartLiveMode = readBooleanAttribute(this, "chart-live-mode", false);
     const autoScale = readBooleanAttribute(this, "auto-scale", false);
@@ -626,12 +655,38 @@ export class HmiTrendControl extends HTMLElement {
           border-radius: inherit;
           background: #858d98;
         }
+        .scrollbar input {
+          appearance: none;
+          -webkit-appearance: none;
+          display: block;
+          width: 100%;
+          height: 100%;
+          margin: 0;
+          border-radius: inherit;
+          background: transparent;
+          cursor: ew-resize;
+        }
+        .scrollbar input::-webkit-slider-thumb {
+          appearance: none;
+          -webkit-appearance: none;
+          width: var(--hmi-trend-scroll-thumb-width);
+          height: 8px;
+          border-radius: 4px;
+          background: #858d98;
+        }
+        .scrollbar input::-moz-range-thumb {
+          width: var(--hmi-trend-scroll-thumb-width);
+          height: 8px;
+          border: 0;
+          border-radius: 4px;
+          background: #858d98;
+        }
       </style>
       <div class="frame"${selectedTimeAxis ? ` data-time-axis="${escapeHtml(selectedTimeAxis.name)}"` : ""}>
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}
         ${showToolbar ? `<div class="toolbar">${renderToolbarButtons(this)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
-        ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name, pens, configuredValueAxes, backgroundColor, foregroundColor)}</div>` : `<div class="plot">
+        ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name, pens, configuredValueAxes, backgroundColor, foregroundColor, scrolled)}</div>` : `<div class="plot">
           ${curvesBeforeGrid && curves ? `<svg class="trend-curves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${curves}</svg>` : ""}
           ${rulerBehindGrid ? valueBar + statisticRulers : ""}
           <svg class="grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -655,7 +710,7 @@ export class HmiTrendControl extends HTMLElement {
           ${!timeAxes.length && xAxisVisible && xAxisLabel ? `<span class="axis-label x-axis-title">${escapeHtml(xAxisLabel)}</span>` : ""}
           ${yAxisVisible && yAxisLabel && !namedValueAxes.length ? `<span class="axis-label y-axis-title">${escapeHtml(yAxisLabel)}</span>` : ""}
         </div>`}
-        ${displayScrollMechanism ? `<div class="scrollbar"><div class="scroll-thumb"${xAxisFlipped && chartLiveMode ? ' style="margin-left: 0"' : ""}></div></div>` : ""}
+        ${displayScrollMechanism ? renderTrendScrollbar(scrollRange, runtime, xAxisFlipped, chartLiveMode) : ""}
       </div>`;
   }
 }
@@ -745,7 +800,7 @@ function parseTrendWindows(value: string | null): TrendWindow[] {
 
 function renderTrendWindows(
   parent: HmiTrendControl, windows: readonly TrendWindow[], defaultWindow: string, pens: readonly TrendPen[],
-  axes: readonly TrendPen[], backgroundColor: string, foregroundColor: string,
+  axes: readonly TrendPen[], backgroundColor: string, foregroundColor: string, scrolled?: RuntimeTrendData,
 ): string {
   const penWindow = (pen: TrendPen) => pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow;
   const timeAxes = parseTimeAxes(parent.getAttribute("time-axes"));
@@ -775,6 +830,7 @@ function renderTrendWindows(
       "time-axes": JSON.stringify(windowTimeAxes.map(axis => axis.configuration)),
       "x-value-axes": JSON.stringify(xValueAxes.filter(axis => (axis.trendWindowName ?? defaultWindow) === window.name)),
     });
+    if (scrolled) attributes["runtime-data"] = JSON.stringify(scrolled);
     if (window.backgroundColor) attributes["window-background-color"] = window.backgroundColor;
     if (axes.length && !windowAxes.length) attributes["y-axis-scale-visible"] = "false";
     if (timeAxes.length && !windowTimeAxes.length) attributes["x-axis-scale-visible"] = "false";
@@ -903,6 +959,40 @@ function resolveAutomaticValueRanges(pens: readonly TrendPen[], runtime: Runtime
       range.maximum = maximum;
   }
   return ranges;
+}
+
+function resolveTrendScrollRange(snapshot: RuntimeTrendData, pens: readonly TrendPen[]): TrendScrollRange | undefined {
+  const visible = new Set(pens.filter(pen => pen.visible !== false).map(pen => pen.number));
+  const duration = snapshot.to - snapshot.from;
+  let first = snapshot.from;
+  let end = snapshot.to;
+  for (const series of snapshot.series) {
+    if (!visible.has(series.number)) continue;
+    for (const point of series.points) {
+      first = Math.min(first, point.time);
+      end = Math.max(end, point.time);
+    }
+  }
+  const last = end - duration;
+  return Number.isFinite(end - first) && Number.isFinite(duration) && last > first
+    ? { first, last, duration }
+    : undefined;
+}
+
+function renderTrendScrollbar(range: TrendScrollRange | undefined, runtime: RuntimeTrendData | undefined,
+  flipped: boolean, live: boolean): string {
+  if (!range || !runtime) {
+    return `<div class="scrollbar" aria-hidden="true"><div class="scroll-thumb"${flipped && live ? ' style="margin-left: 0"' : ""}></div></div>`;
+  }
+  const travel = range.last - range.first;
+  const width = Math.max(3, 100 * range.duration / (travel + range.duration));
+  const start = new Date(runtime.from);
+  const end = new Date(runtime.to);
+  const label = Number.isFinite(start.getTime()) && Number.isFinite(end.getTime())
+    ? ` aria-valuetext="${start.toISOString()} to ${end.toISOString()}"` : "";
+  return `<div class="scrollbar"><input data-trend-time-scroll="" type="range" dir="${flipped ? "rtl" : "ltr"}"
+    aria-label="Displayed trend time"${label} min="0" max="${travel}" step="any"
+    value="${clamp(runtime.from - range.first, 0, travel)}" style="--hmi-trend-scroll-thumb-width: ${toCss(width)}%;"></div>`;
 }
 
 function scaledValue(value: number, scaleType: number): number {
