@@ -3439,6 +3439,7 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "data-header-border-color", ResolvePropertyPreview(alarmControl.HeaderBorderColor, context));
         AppendAttribute(html, "data-show-toolbar", ResolvePropertyPreview(alarmControl.ShowToolbar, context));
         AppendAttribute(html, "data-show-toolbar-tooltips", ResolvePropertyPreview(alarmControl.ShowToolbarTooltips, context));
+        AppendAttribute(html, "data-toolbar-alignment", ResolvePropertyPreview(alarmControl.ToolbarAlignment, context));
         AppendAttribute(html, "data-toolbar-background-color", ResolvePropertyPreview(alarmControl.ToolbarBackgroundColor, context));
         AppendAttribute(html, "data-use-toolbar-background-color", ResolvePropertyPreview(alarmControl.UseToolbarBackgroundColor, context));
         AppendAttribute(html, "data-toolbar-foreground-color", ResolvePropertyPreview(alarmControl.ToolbarForegroundColor, context));
@@ -3542,6 +3543,11 @@ public partial class HmiScreenToHtmlConverter
                 html.Append("<button type=\"button\" aria-label=\"Close\" disabled style=\"flex: 0 0 auto;\">×</button>");
             html.Append("</div>");
         }
+
+        var toolbarAtTop = ResolveStaticValue(alarmControl.ToolbarAlignment, context) == HmiVerticalAlignment.Top
+            && alarmControl.ToolbarAlignment is not null;
+        if (toolbarAtTop)
+            AppendAlarmToolbar(html, alarmControl, context, atTop: true);
 
         html.Append("<table class=\"hmi-alarm-table");
         var coloringMode = TryGetStaticValue(selectedSet?.ColoringMode, out var configuredColoringMode) ? configuredColoringMode : (int?)null;
@@ -3692,12 +3698,45 @@ public partial class HmiScreenToHtmlConverter
         html.Append("</tr></template>");
 
 
+        if (!toolbarAtTop)
+            AppendAlarmToolbar(html, alarmControl, context, atTop: false);
+        if (alarmControl.ShowStatusBar is not null && ResolveStaticValue(alarmControl.ShowStatusBar, context))
+        {
+            var statusStyle = new StringBuilder("flex: 0 0 auto; border-top: 1px solid currentColor; padding: 2px 4px;");
+            if (alarmControl.UseStatusBarBackgroundColor is null || ResolveStaticValue(alarmControl.UseStatusBarBackgroundColor, context))
+                AppendColorStyle(statusStyle, "background-color", alarmControl.StatusBarBackgroundColor);
+            AppendColorStyle(statusStyle, "color", alarmControl.StatusBarForegroundColor);
+            AppendFontStyle(statusStyle, alarmControl.StatusBarFont?.GetForCulture(context.CultureInfo?.LCID));
+            html.Append("<div class=\"hmi-alarm-status-bar\" role=\"status\" style=\"")
+                .Append(statusStyle).Append("\">");
+            if (alarmControl.StatusBarPanels.Count == 0)
+                html.Append(WebUtility.HtmlEncode(alarmControl.StatusBarText?.GetText(context.CultureInfo) ?? "Status"));
+            foreach (var panel in alarmControl.StatusBarPanels.Where(panel => panel.Visible is null || ResolveStaticValue(panel.Visible, context))
+                .OrderBy(panel => panel.Order is null ? int.MaxValue : ResolveStaticValue(panel.Order, context)))
+            {
+                html.Append("<span class=\"hmi-alarm-status-panel\" style=\"display:inline-block;");
+                if ((panel.AutoSize is null || !ResolveStaticValue(panel.AutoSize, context)) && panel.Width is not null && IsFinite(ResolveStaticValue(panel.Width, context)) && ResolveStaticValue(panel.Width, context) >= 0)
+                    html.Append("width: ").Append(ToCss(ResolveStaticValue(panel.Width, context))).Append("px;");
+                html.Append('"');
+                AppendAttribute(html, "data-panel-type", panel.SourceType ?? panel.Type.ToString());
+                if (alarmControl.ShowStatusBarTooltips is null || ResolveStaticValue(alarmControl.ShowStatusBarTooltips, context))
+                    AppendAttribute(html, "title", panel.Tooltip?.GetDisplayText(context.CultureInfo));
+                html.Append('>').Append(WebUtility.HtmlEncode(panel.Text?.GetDisplayText(context.CultureInfo) ?? panel.SourceType ?? panel.Type.ToString())).Append("</span>");
+            }
+            html.Append("</div>");
+        }
+        html.Append("</hmi-alarm-control>");
+    }
+
+    private static void AppendAlarmToolbar(StringBuilder html, HmiAlarmControl alarmControl, HmiHtmlConvertContext context, bool atTop)
+    {
         var showAcknowledgeButton = alarmControl.ShowAcknowledgeButton is not null && ResolveStaticValue(alarmControl.ShowAcknowledgeButton, context);
         var showHelpButton = alarmControl.ShowHelpButton is not null && ResolveStaticValue(alarmControl.ShowHelpButton, context);
         var showToolbar = alarmControl.ShowToolbar is not null && ResolveStaticValue(alarmControl.ShowToolbar, context);
         if (showToolbar || showAcknowledgeButton || showHelpButton)
         {
-            var toolbarStyle = new StringBuilder("flex: 0 0 auto; border-top: 1px solid currentColor; padding: 2px 4px;");
+            var toolbarStyle = new StringBuilder("flex: 0 0 auto; padding: 2px 4px;");
+            toolbarStyle.Append(atTop ? "border-bottom: 1px solid currentColor;" : "border-top: 1px solid currentColor;");
             if (alarmControl.UseToolbarBackgroundColor is null || ResolveStaticValue(alarmControl.UseToolbarBackgroundColor, context))
                 AppendColorStyle(toolbarStyle, "background-color", alarmControl.ToolbarBackgroundColor);
             AppendToolbarFontStyle(toolbarStyle, alarmControl.ToolbarFont?.GetForCulture(context.CultureInfo?.LCID));
@@ -3732,32 +3771,6 @@ public partial class HmiScreenToHtmlConverter
             }
             html.Append("</div>");
         }
-        if (alarmControl.ShowStatusBar is not null && ResolveStaticValue(alarmControl.ShowStatusBar, context))
-        {
-            var statusStyle = new StringBuilder("flex: 0 0 auto; border-top: 1px solid currentColor; padding: 2px 4px;");
-            if (alarmControl.UseStatusBarBackgroundColor is null || ResolveStaticValue(alarmControl.UseStatusBarBackgroundColor, context))
-                AppendColorStyle(statusStyle, "background-color", alarmControl.StatusBarBackgroundColor);
-            AppendColorStyle(statusStyle, "color", alarmControl.StatusBarForegroundColor);
-            AppendFontStyle(statusStyle, alarmControl.StatusBarFont?.GetForCulture(context.CultureInfo?.LCID));
-            html.Append("<div class=\"hmi-alarm-status-bar\" role=\"status\" style=\"")
-                .Append(statusStyle).Append("\">");
-            if (alarmControl.StatusBarPanels.Count == 0)
-                html.Append(WebUtility.HtmlEncode(alarmControl.StatusBarText?.GetText(context.CultureInfo) ?? "Status"));
-            foreach (var panel in alarmControl.StatusBarPanels.Where(panel => panel.Visible is null || ResolveStaticValue(panel.Visible, context))
-                .OrderBy(panel => panel.Order is null ? int.MaxValue : ResolveStaticValue(panel.Order, context)))
-            {
-                html.Append("<span class=\"hmi-alarm-status-panel\" style=\"display:inline-block;");
-                if ((panel.AutoSize is null || !ResolveStaticValue(panel.AutoSize, context)) && panel.Width is not null && IsFinite(ResolveStaticValue(panel.Width, context)) && ResolveStaticValue(panel.Width, context) >= 0)
-                    html.Append("width: ").Append(ToCss(ResolveStaticValue(panel.Width, context))).Append("px;");
-                html.Append('"');
-                AppendAttribute(html, "data-panel-type", panel.SourceType ?? panel.Type.ToString());
-                if (alarmControl.ShowStatusBarTooltips is null || ResolveStaticValue(alarmControl.ShowStatusBarTooltips, context))
-                    AppendAttribute(html, "title", panel.Tooltip?.GetDisplayText(context.CultureInfo));
-                html.Append('>').Append(WebUtility.HtmlEncode(panel.Text?.GetDisplayText(context.CultureInfo) ?? panel.SourceType ?? panel.Type.ToString())).Append("</span>");
-            }
-            html.Append("</div>");
-        }
-        html.Append("</hmi-alarm-control>");
     }
 
     private static void AppendRadarChartControl(StringBuilder html, HmiRadarChartControl radarChartControl, HmiHtmlConvertContext context)
