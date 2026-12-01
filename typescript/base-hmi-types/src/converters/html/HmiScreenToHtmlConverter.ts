@@ -4884,7 +4884,11 @@ async function appendSymbolicInput(
   appendSymbolicPaletteAttributes(html, symbolicIoField, context);
   const showDropDownList = context.effectiveProperties.resolve(symbolicIoField, "ShowDropDownList", symbolicIoField.showDropDownList);
   if (getStaticValue(showDropDownList) === false) {
-    const visibleRows = getStaticValue(symbolicIoField.visibleRowCount) ?? 0;
+    const visibleRows = resolveTagSnapshotValue(symbolicIoField.visibleRowCount, context, snapshot => {
+      if (typeof snapshot === "boolean") return undefined;
+      const count = tryConvertFaceplateDoubleValue(snapshot);
+      return count !== undefined && Number.isInteger(count) && count >= 1 && count <= 2147483647 ? count : undefined;
+    }) ?? 0;
     appendAttribute(html, "size", toCss(Math.max(2, visibleRows > 0 ? visibleRows : rows.length)));
   }
   if (getStaticValue(symbolicIoField.enabled) === false) appendAttribute(html, "disabled", "disabled");
