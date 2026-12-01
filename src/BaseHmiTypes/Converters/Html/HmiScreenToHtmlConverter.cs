@@ -4181,9 +4181,7 @@ public partial class HmiScreenToHtmlConverter
         {
             disabledForeground = ResolveStaticValue(disabledForegroundProperty, context);
         }
-        var textList = symbolicIoField.States.Count == 0
-            ? await ResolveSymbolicTextListAsync(symbolicIoField, project, context, cancellationToken).ConfigureAwait(false)
-            : null;
+        var textList = await ResolveSymbolicTextListAsync(symbolicIoField, project, context, cancellationToken).ConfigureAwait(false);
         var graphicListReference = ResolveTagSnapshotValue(symbolicIoField.GraphicListReference, context, allowTypeConversion: false);
         var graphicList = symbolicIoField.States.Count == 0 && textList is null && project is not null
             ? await ResolveProjectListAsync(graphicListReference, project,
@@ -4382,9 +4380,19 @@ public partial class HmiScreenToHtmlConverter
     private static async ValueTask<HmiTextList?> ResolveSymbolicTextListAsync(
         HmiSymbolicIOField field, IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
     {
+        var savedReference = ResolveStaticValue(field.ResourceList, context);
+        if (project is not null &&
+            TryResolveTagSnapshotValue(field.ResourceList, context, allowTypeConversion: false, out var reference) &&
+            !string.IsNullOrWhiteSpace(reference) && reference != savedReference &&
+            await ResolveProjectListAsync(reference, project, HmiProjectItemKind.TextList, project.GetTextListAsync, cancellationToken)
+                .ConfigureAwait(false) is { } previewList)
+            return previewList;
+
+        if (field.States.Count != 0)
+            return null;
         if (field.TextList is { } attached)
             return attached;
-        return project is null ? null : await ResolveProjectListAsync(ResolveStaticValue(field.ResourceList, context), project,
+        return project is null ? null : await ResolveProjectListAsync(savedReference, project,
             HmiProjectItemKind.TextList, project.GetTextListAsync, cancellationToken).ConfigureAwait(false);
     }
 
