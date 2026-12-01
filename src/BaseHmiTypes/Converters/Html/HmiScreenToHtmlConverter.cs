@@ -4595,6 +4595,7 @@ public partial class HmiScreenToHtmlConverter
         HmiHtmlConvertContext context,
         CancellationToken cancellationToken)
     {
+        var textRows = await ResolveSelectionGroupTextRowsAsync(selectionGroup, project, context, cancellationToken).ConfigureAwait(false);
         html.Append('<').Append(elementName);
         AppendCommonAttributes(html, selectionGroup, context);
         var surfaceBackground = context.EffectiveProperties.Resolve(selectionGroup,
@@ -4618,7 +4619,18 @@ public partial class HmiScreenToHtmlConverter
             HmiRadioButtonGroup radioBox => radioBox.SelectedFields,
             _ => null
         };
-        AppendAttribute(html, "selected-fields", FormatAttributeValue(ResolveSelectionMaskSnapshot(selectedFields, context) ?? selectedFields?.StaticValue));
+        var mask = ResolveSelectionMaskSnapshot(selectedFields, context) ?? selectedFields?.StaticValue;
+        if (textRows.Length != 0 && mask is uint nativeMask)
+        {
+            // The component indexes displayed rows, while a linked list assigns explicit bit numbers.
+            uint visibleMask = 0;
+            if (selectionGroup is not HmiRadioButtonGroup || System.Numerics.BitOperations.IsPow2(nativeMask))
+                for (var index = 0; index < textRows.Length; index++)
+                    if ((nativeMask & (1u << textRows[index].From)) != 0)
+                        visibleMask |= 1u << index;
+            mask = visibleMask;
+        }
+        AppendAttribute(html, "selected-fields", FormatAttributeValue(mask));
         var indicatorOnRight = selectionGroup switch
         {
             HmiCheckBoxGroup checkBox => checkBox.IndicatorOnRight,
@@ -4642,10 +4654,44 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticAttribute(html, "selection-border-width", selectionGroup.SelectionBorderWidth);
         html.Append('>');
 
-        foreach (var item in selectionGroup.Items)
-            await AppendSelectionGroupItemAsync(html, item, project, context, cancellationToken).ConfigureAwait(false);
+        if (textRows.Length != 0)
+        {
+            foreach (var row in textRows)
+            {
+                html.Append("<span slot=\"item\"");
+                AppendAttribute(html, "text", row.Text?.GetDisplayText(context.CultureInfo), preserveEmpty: true);
+                html.Append("></span>");
+            }
+        }
+        else
+        {
+            foreach (var item in selectionGroup.Items)
+                await AppendSelectionGroupItemAsync(html, item, project, context, cancellationToken).ConfigureAwait(false);
+        }
 
         html.Append("</").Append(elementName).Append('>');
+    }
+
+    private static async ValueTask<HmiTextListEntry[]> ResolveSelectionGroupTextRowsAsync(
+        HmiSelectionGroupBase selectionGroup, IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
+    {
+        if (project is null || selectionGroup.TextListReference is null)
+            return [];
+
+        var reference = ResolveTagSnapshotValue(selectionGroup.TextListReference, context, allowTypeConversion: false);
+        var list = await ResolveProjectListAsync(reference, project, HmiProjectItemKind.TextList, project.GetTextListAsync, cancellationToken).ConfigureAwait(false);
+        var limit = list?.RangeType switch
+        {
+            HmiListRangeType.Binary => 32,
+            HmiListRangeType.Bit => 2,
+            _ => 0
+        };
+        if (list is null || limit == 0)
+            return [];
+
+        return list.Entries.Where(entry => entry.From >= 0 && entry.From < limit && !entry.Default &&
+                entry.EntryType is null or HmiTextListEntryType.SingleValue)
+            .DistinctBy(entry => entry.From).OrderBy(entry => entry.From).ToArray();
     }
 
     private static void AppendListBox(StringBuilder html, HmiListBox listBox, HmiHtmlConvertContext context)
