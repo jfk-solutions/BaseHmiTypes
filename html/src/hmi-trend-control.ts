@@ -203,6 +203,8 @@ export class HmiTrendControl extends HTMLElement {
   private rulerDrag?: { pointerId: number; target: TrendRulerTarget; previous: TrendRulerState };
   private statistics?: TrendStatisticsState;
   private statisticsBounds?: [number, number];
+  private statisticsInput?: { bounds: [number, number]; data: RuntimeTrendData; pens: TrendPen[] };
+  private statisticsDialog?: HTMLDialogElement;
   private statisticsDrag?: { pointerId: number; target: TrendRulerTarget; handle: 0 | 1; area: [number, number] };
   private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode" | "zoomSelecting">;
   private pausedSnapshot?: RuntimeTrendData;
@@ -227,6 +229,12 @@ export class HmiTrendControl extends HTMLElement {
         ? event.target.closest<HTMLButtonElement>("[data-trend-toggle-statistics]") : null;
       if (statisticsButton && !statisticsButton.disabled) {
         this.toggleStatistics(statisticsButton.getAttribute("aria-pressed") !== "true");
+        return;
+      }
+      const calculateButton = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-trend-calculate-statistics]") : null;
+      if (calculateButton && !calculateButton.disabled) {
+        this.openStatisticsDialog();
         return;
       }
       const rulerButton = event.target instanceof Element
@@ -389,6 +397,51 @@ export class HmiTrendControl extends HTMLElement {
     this.timeRangeEditor = undefined;
     this.trendSelectionEditor?.remove();
     this.trendSelectionEditor = undefined;
+    this.statisticsDialog?.remove();
+    this.statisticsDialog = undefined;
+  }
+
+  private openStatisticsDialog(): void {
+    if (this.statisticsDialog) return;
+    const children = [...this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]")];
+    const results = (children.length ? children : [this]).flatMap(control => {
+      const input = control.statisticsInput;
+      if (!input) return [];
+      const [from, to] = input.bounds;
+      const series = new Map(input.data.series.map(trace => [trace.number, trace.points]));
+      return input.pens.map(pen => ({
+        number: pen.number, name: pen.name || `Trend ${pen.number}`, windowName: control.dataset.trendWindow,
+        from, to, ...summarizeTrendSamples(series.get(pen.number) ?? [], from, to),
+      }));
+    });
+    if (!results.length) return;
+    const dialog = this.ownerDocument.createElement("dialog");
+    dialog.className = "trend-editor trend-statistics-dialog";
+    dialog.setAttribute("aria-label", "Trend statistics");
+    const numberFormat = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 8 });
+    const format = (value: number | undefined) => value === undefined ? "—" : escapeHtml(numberFormat.format(value));
+    const rows = results.map(row => `<tr><th scope="row">${escapeHtml(row.name)}</th>
+      <td>${escapeHtml(row.windowName ?? "—")}</td><td>${format((row.to - row.from) / 1000)}</td>
+      <td>${format(row.count)}</td><td>${format(row.minimum)}</td><td>${format(row.maximum)}</td>
+      <td>${format(row.mean)}</td><td>${format(row.standardDeviation)}</td></tr>`).join("");
+    dialog.innerHTML = `<h2>Trend statistics</h2><table>
+      <thead><tr><th scope="col">Trend</th><th scope="col">Window</th><th scope="col">Duration (s)</th>
+      <th scope="col">Count</th><th scope="col">Minimum</th><th scope="col">Maximum</th>
+      <th scope="col">Average</th><th scope="col">Standard deviation</th></tr></thead>
+      <tbody>${rows}</tbody></table><form method="dialog"><footer><button autofocus>Close</button></footer></form>`;
+    dialog.addEventListener("close", () => {
+      if (this.statisticsDialog !== dialog) return;
+      this.statisticsDialog = undefined;
+      dialog.remove();
+      this.renderPreservingWindowScroll();
+      this.root.querySelector<HTMLButtonElement>("[data-trend-calculate-statistics]:not(:disabled)")?.focus({ preventScroll: true });
+    });
+    this.statisticsDialog = dialog;
+    this.root.append(dialog);
+    dialog.showModal();
+    this.dispatchEvent(new CustomEvent("hmi-trend-statistics-calculated", {
+      bubbles: true, composed: true, detail: { results },
+    }));
   }
 
   private openTrendSelectionEditor(): void {
@@ -1005,7 +1058,7 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private render(): void {
-    if (this.timeRangeEditor || this.trendSelectionEditor) return;
+    if (this.timeRangeEditor || this.trendSelectionEditor || this.statisticsDialog) return;
     const availableData = this.pausedSnapshot ?? parseRuntimeData(this, false);
     const data = availableData ?? parseRuntimeData(this);
     const computed = getComputedStyle(this);
@@ -1138,6 +1191,8 @@ export class HmiTrendControl extends HTMLElement {
     this.statisticsBounds = runtime && statisticsEnabled
       ? this.statistics?.area ?? suppliedArea ?? (nativeStatistics ? [runtime.from, runtime.to] : undefined)
       : undefined;
+    this.statisticsInput = availableData && runtime && !xyPlot && this.statisticsBounds && visiblePens.length
+      ? { bounds: this.statisticsBounds, data: runtime, pens: visiblePens } : undefined;
     const useGraphicStatisticRulers = readBooleanAttribute(this, "use-graphic-statistic-rulers", false);
     const statisticRulerColor = useGraphicStatisticRulers
       ? normalizeTransparent(this.getAttribute("statistic-ruler-color") ?? "", "#000000")
@@ -1240,7 +1295,8 @@ export class HmiTrendControl extends HTMLElement {
     const toolbarScrollLeft = previousToolbar?.scrollLeft ?? 0;
     const focused = this.root.activeElement;
     const focusedIndex = previousToolbar && focused ? Array.from(previousToolbar.children).indexOf(focused) : -1;
-    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable, this.foregroundWindow !== undefined, this.trendGroups.size > 0)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
+    const canCalculate = this.statisticsInput !== undefined && windowPens.some(pen => pen.visible !== false);
+    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable, this.foregroundWindow !== undefined, this.trendGroups.size > 0, canCalculate)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
     this.root.innerHTML = `
       <style>
         :host {
@@ -1342,6 +1398,9 @@ export class HmiTrendControl extends HTMLElement {
         .trend-editor footer { display: flex; justify-content: flex-end; gap: .5rem; }
         .trend-selection-editor fieldset { display: grid; min-width: 0; gap: .6rem; }
         .trend-selection-editor .trend-visibility label { display: flex; align-items: baseline; }
+        .trend-statistics-dialog { width: max-content; }
+        .trend-statistics-dialog table { border-collapse: collapse; margin-block: .8rem; }
+        .trend-statistics-dialog th, .trend-statistics-dialog td { padding: .3rem .55rem; border-bottom: 1px solid GrayText; text-align: start; }
 
         .pen-chip {
           flex: none;
@@ -1823,7 +1882,7 @@ function isEnabledTrendButton(button: Record<string, unknown>): boolean {
   return button.visible !== false && button.enabled !== false && button.active !== false;
 }
 
-function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined, timeRangeAvailable: boolean, foregroundAvailable: boolean, trendSelectionAvailable: boolean): string {
+function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined, timeRangeAvailable: boolean, foregroundAvailable: boolean, trendSelectionAvailable: boolean, statisticsAvailable: boolean): string {
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
   const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
@@ -1872,6 +1931,8 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-ruler="" aria-pressed="${rulerEnabled}"${button.enabled === false || button.active === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>Ruler</button>`;
     if (button.togglesStatisticsRulers === true)
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-statistics="" aria-pressed="${statisticsEnabled}"${button.enabled === false || button.active === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>Statistics area</button>`;
+    if (button.calculatesStatistics === true)
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-calculate-statistics="" aria-haspopup="dialog"${!statisticsAvailable || !isEnabledTrendButton(button) ? " disabled" : ""}${name}${nativeEnabled}${title}>Calculate statistics</button>`;
     if (source.hasAttribute('runtime-data') && id !== undefined && Object.values(toolbarIds).includes(id))
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-action="${id}"${button.enabled === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>${escapeHtml(Object.keys(toolbarIds).find(key => toolbarIds[key] === id) ?? identity ?? String(id))}</button>`;
     return `${separator}<button class="configured-toolbar-button" type="button" disabled data-preview="configuration"${name}${nativeEnabled}${title}>${escapeHtml(identity ?? "Configured toolbar button")}</button>`;
@@ -2449,6 +2510,37 @@ function rulerTimeAtPointer(target: TrendRulerTarget, clientX: number): number {
 function readStatisticsArea(value: number[] | undefined): [number, number] | undefined {
   if (!Array.isArray(value) || value.length !== 2 || !Number.isFinite(value[0]) || !Number.isFinite(value[1])) return undefined;
   return [Math.min(value[0]!, value[1]!), Math.max(value[0]!, value[1]!)];
+}
+
+function summarizeTrendSamples(points: RuntimeTrendData["series"][number]["points"], from: number, to: number):
+  { count: number; minimum?: number; maximum?: number; mean?: number; standardDeviation?: number } {
+  const values: number[] = [];
+  let minimum = Infinity;
+  let maximum = -Infinity;
+  for (const point of points) {
+    if (point.time < from || point.time > to || point.value === null || point.quality === "bad") continue;
+    values.push(point.value);
+    minimum = Math.min(minimum, point.value);
+    maximum = Math.max(maximum, point.value);
+  }
+  if (!values.length) return { count: 0 };
+  // Normalize before accumulating variance to keep very large finite samples representable.
+  const scale = Math.max(Math.abs(minimum), Math.abs(maximum)) || 1;
+  let mean = 0;
+  let squaredDeviations = 0;
+  for (const [index, value] of values.entries()) {
+    const normalized = value / scale;
+    const difference = normalized - mean;
+    mean += difference / (index + 1);
+    squaredDeviations += difference * (normalized - mean);
+  }
+  return {
+    count: values.length,
+    minimum,
+    maximum,
+    mean: mean * scale,
+    standardDeviation: Math.sqrt(clamp(squaredDeviations / values.length, 0, 1)) * scale,
+  };
 }
 
 function renderAlarmSymbols(

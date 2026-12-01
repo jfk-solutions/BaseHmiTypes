@@ -10,6 +10,7 @@ public sealed class HmiTrendToolbarButton
     public int? ControlId { get; set; }
     public bool TogglesValueRuler { get; set; }
     public bool TogglesStatisticsRulers { get; set; }
+    public bool CalculatesStatistics { get; set; }
     public bool TogglesDisplayUpdate { get; set; }
     public bool TogglesRelativeAxis { get; set; }
     public bool SelectsTimeRange { get; set; }
