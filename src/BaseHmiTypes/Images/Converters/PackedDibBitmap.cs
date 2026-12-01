@@ -12,10 +12,14 @@ public static class PackedDibBitmap
     {
         const int fileHeaderSize = 14;
         const int infoHeaderSize = 40;
+        const int v4HeaderSize = 108;
+        const int v5HeaderSize = 124;
         const uint rgb = 0;
         const uint bitFields = 3;
-        if (dib.Length < infoHeaderSize || dib.Length > int.MaxValue - fileHeaderSize ||
-            U32(dib, 0) != infoHeaderSize || U16(dib, 12) != 1)
+        if (dib.Length < infoHeaderSize || dib.Length > int.MaxValue - fileHeaderSize)
+            return null;
+        var headerSize = U32(dib, 0);
+        if (headerSize is not (infoHeaderSize or v4HeaderSize or v5HeaderSize) || headerSize > dib.Length || U16(dib, 12) != 1)
             return null;
 
         var width = BinaryPrimitives.ReadInt32LittleEndian(dib.AsSpan(4, 4));
@@ -28,9 +32,10 @@ public static class PackedDibBitmap
         var maskSize = 0;
         if (compression == bitFields)
         {
-            maskSize = 3 * sizeof(uint);
-            if (bitCount is not (16 or 32) || dib.Length < infoHeaderSize + maskSize ||
-                !HasValidRgbMasks(dib, infoHeaderSize, bitCount))
+            maskSize = headerSize == infoHeaderSize ? 3 * sizeof(uint) : 0;
+            var alpha = headerSize == infoHeaderSize ? 0u : U32(dib, 52);
+            if (bitCount is not (16 or 32) || dib.Length < headerSize + maskSize ||
+                !HasValidMasks(dib, infoHeaderSize, bitCount, alpha))
                 return null;
         }
         else if (compression != rgb)
@@ -46,13 +51,16 @@ public static class PackedDibBitmap
             if (colorsUsed == 0) colorsUsed = maximumColors;
         }
 
-        var pixelOffset = infoHeaderSize + maskSize + 4L * colorsUsed;
+        var pixelOffset = headerSize + maskSize + 4L * colorsUsed;
         var stride = ((long)width * bitCount + 31) / 32 * 4;
         var available = dib.Length - pixelOffset;
         if (available < stride || height > available / stride)
             return null;
         var declaredSize = U32(dib, 20);
-        if (declaredSize != 0 && declaredSize != stride * height)
+        var pixelSize = stride * height;
+        if (declaredSize != 0 && declaredSize != pixelSize)
+            return null;
+        if (headerSize == v5HeaderSize && !HasSupportedColorProfile(dib, pixelOffset + pixelSize))
             return null;
 
         var bmp = new byte[fileHeaderSize + dib.Length];
@@ -64,14 +72,28 @@ public static class PackedDibBitmap
         return bmp;
     }
 
-    private static bool HasValidRgbMasks(byte[] dib, int offset, int bitCount)
+    private static bool HasSupportedColorProfile(byte[] dib, long pixelEnd)
+    {
+        const uint profileLinked = 0x4C494E4B;
+        const uint profileEmbedded = 0x4D424544;
+        var colorSpace = U32(dib, 56);
+        if (colorSpace == profileLinked) return false;
+        if (colorSpace != profileEmbedded) return true;
+
+        var offset = U32(dib, 112);
+        var size = U32(dib, 116);
+        return offset >= pixelEnd && size > 0 && (long)offset + size <= dib.Length;
+    }
+
+    private static bool HasValidMasks(byte[] dib, int offset, int bitCount, uint alpha)
     {
         var red = U32(dib, offset);
         var green = U32(dib, offset + 4);
         var blue = U32(dib, offset + 8);
         var combined = red | green | blue;
-        return (bitCount == 32 || combined <= ushort.MaxValue) &&
+        return (bitCount == 32 || (combined | alpha) <= ushort.MaxValue) &&
             (red & green) == 0 && (red & blue) == 0 && (green & blue) == 0 &&
+            (alpha == 0 || (alpha & combined) == 0 && IsContiguous(alpha)) &&
             IsContiguous(red) && IsContiguous(green) && IsContiguous(blue);
     }
 
