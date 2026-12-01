@@ -24,6 +24,9 @@ public abstract class HmiSelectionGroupBase : HmiWidgetBase
 
     public HmiProperty<int>? SelectedIndex { get; set; }
 
+    /// <summary>The one-based row number supplied by a native selection binding.</summary>
+    public HmiProperty<double>? SelectedRowNumber { get; set; }
+
     public HmiProperty<int>? SelectionMode { get; set; }
 
     public HmiProperty<bool>? WrapAround { get; set; }

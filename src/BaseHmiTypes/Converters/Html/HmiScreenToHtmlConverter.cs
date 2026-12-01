@@ -4653,6 +4653,12 @@ public partial class HmiScreenToHtmlConverter
         var selectedIndex = selectionGroup.SelectedIndex is null
             ? -1
             : ResolveStaticValue(selectionGroup.SelectedIndex, context);
+        if (selectedFields is null && selectionGroup.SelectedRowNumber is { } rowNumber)
+        {
+            var row = ResolveFiniteTagSnapshotNumber(rowNumber, context);
+            if (row >= 1 && row <= selectionGroup.States.Count && row == Math.Truncate(row))
+                selectedIndex = (int)row - 1;
+        }
         var selectedState = selectionGroup.States.FirstOrDefault(candidate => selectedValue is not null && candidate.Value == selectedValue)
             ?? (selectedIndex >= 0 && selectedIndex < selectionGroup.States.Count ? selectionGroup.States[selectedIndex] : null)
             ?? selectionGroup.States.FirstOrDefault();
