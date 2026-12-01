@@ -13,6 +13,8 @@ public class HmiText : HmiSurfaceShapeBase
     public HmiProperty<HmiMultilingualText>? Text { get; set; }
 
     public HmiProperty<HmiMultilingualText>? AlternateText { get; set; }
+    /// <summary>Keeps the text opaque when its background and border are partially transparent.</summary>
+    public bool KeepTextOpaqueUnderPartialTransparency { get; set; }
 
     public HmiProperty<int>? TextWrapping { get; set; }
 

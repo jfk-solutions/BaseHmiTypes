@@ -4812,15 +4812,15 @@ public partial class HmiScreenToHtmlConverter
         html.Append("</div>");
     }
 
-    private static void AppendFillPatternStyle(StringBuilder html, HmiPaintedScreenItemBase item, HmiHtmlConvertContext context)
+    private static void AppendFillPatternStyle(StringBuilder html, HmiPaintedScreenItemBase item, HmiHtmlConvertContext context, double surfaceOpacity = 1d)
     {
         var pattern = GetFillPattern(item, context);
         if (pattern is null)
             return;
-        AppendFillPatternStyle(html, pattern.Value, GetPatternColor(item, context));
+        AppendFillPatternStyle(html, pattern.Value, GetPatternColor(item, context), surfaceOpacity);
     }
 
-    private static void AppendFillPatternStyle(StringBuilder html, HmiFillPattern pattern, HmiColor patternColor)
+    private static void AppendFillPatternStyle(StringBuilder html, HmiFillPattern pattern, HmiColor patternColor, double surfaceOpacity = 1d)
     {
         if (pattern == HmiFillPattern.Solid)
             return;
@@ -4830,7 +4830,7 @@ public partial class HmiScreenToHtmlConverter
             return;
         }
 
-        var color = ToCss(patternColor);
+        var color = WithSurfaceOpacity(ToCss(patternColor), surfaceOpacity);
         var image = pattern switch
         {
             HmiFillPattern.Checkers => $"conic-gradient({color} 25%, transparent 0 50%, {color} 0 75%, transparent 0)",
@@ -4961,14 +4961,14 @@ public partial class HmiScreenToHtmlConverter
         return new ColorGradient(direction?.StaticValue ?? HmiGradientDirection.HorizontalFromLeft, stops);
     }
 
-    private static void AppendColorGradientStyle(StringBuilder html, ColorGradient? gradient, string property = "background-image")
+    private static void AppendColorGradientStyle(StringBuilder html, ColorGradient? gradient, string property = "background-image", double surfaceOpacity = 1d)
     {
         if (gradient is not { } value)
             return;
 
         html.Append(property).Append(": linear-gradient(").Append(ToCss(value.Direction));
         foreach (var (color, offset) in value.Stops)
-            html.Append(", ").Append(ToCss(color)).Append(' ').Append(ToCss(offset)).Append('%');
+            html.Append(", ").Append(WithSurfaceOpacity(ToCss(color), surfaceOpacity)).Append(' ').Append(ToCss(offset)).Append('%');
         html.Append(");");
         if (property == "background-image")
             html.Append("background-size: 100% 100%;background-repeat: no-repeat;");
@@ -6778,6 +6778,15 @@ public partial class HmiScreenToHtmlConverter
 
     private static void AppendOpacity(StringBuilder html, HmiScreenItemBase item, HmiHtmlConvertContext context)
     {
+        var opacity = ResolveItemOpacity(item, context);
+        var engineeringOpacity = context.Options.IncludeInvisibleItems && item.Visible != null && !ResolveStaticValue(item.Visible, context) ? 0.5d : 1d;
+        if (HasPartialTextSurfaceOpacity(item, opacity)) opacity = null;
+        if (opacity.HasValue || engineeringOpacity != 1d)
+            html.Append("opacity: ").Append(ToCss(Clamp(opacity ?? 1d, 0d, 1d) * engineeringOpacity)).Append(';');
+    }
+
+    private static double? ResolveItemOpacity(HmiScreenItemBase item, HmiHtmlConvertContext context)
+    {
         var opacity = context.EffectiveProperties.Resolve(item, nameof(HmiScreenItemBase.Opacity), item.Opacity);
         var opacityValue = opacity?.StaticValue;
         if (item.TransparencyPercent is { } transparency)
@@ -6785,10 +6794,14 @@ public partial class HmiScreenToHtmlConverter
             var percent = ResolveFiniteTagSnapshotNumber(transparency, context);
             if (double.IsFinite(percent)) opacityValue = 1d - Clamp(percent, 0d, 100d) / 100d;
         }
-        var engineeringOpacity = context.Options.IncludeInvisibleItems && item.Visible != null && !ResolveStaticValue(item.Visible, context) ? 0.5d : 1d;
-        if (opacityValue.HasValue || engineeringOpacity != 1d)
-            html.Append("opacity: ").Append(ToCss(Clamp(opacityValue ?? 1d, 0d, 1d) * engineeringOpacity)).Append(';');
+        return opacityValue;
     }
+
+    private static bool HasPartialTextSurfaceOpacity(HmiScreenItemBase item, double? opacity) =>
+        item is HmiText { KeepTextOpaqueUnderPartialTransparency: true } && opacity is > 0d and < 1d;
+
+    private static string WithSurfaceOpacity(string color, double opacity) =>
+        opacity == 1d ? color : $"color-mix(in srgb, {color} {ToCss(opacity * 100)}%, transparent)";
 
     private static void AppendAdaptBorderToContentStyle(
         StringBuilder html,
@@ -6914,6 +6927,9 @@ public partial class HmiScreenToHtmlConverter
 
     private static void AppendStyle(StringBuilder html, HmiPaintedScreenItemBase item, HmiHtmlConvertContext context)
     {
+        var opacity = item is HmiText { KeepTextOpaqueUnderPartialTransparency: true } ? ResolveItemOpacity(item, context) : null;
+        var surfaceOpacity = opacity is > 0d and < 1d ? opacity.Value : 1d;
+        string Paint(HmiColor color) => WithSurfaceOpacity(ToCss(color), surfaceOpacity);
         var foregroundColor = context.EffectiveProperties.Resolve(item, nameof(HmiPaintedScreenItemBase.ForegroundColor), item.ForegroundColor);
         if (item is HmiBar bar && !bar.ShowScale.GetStaticValueOrDefault() && GetBarThresholdFillColor(bar, context) is { } thresholdColor)
             foregroundColor = thresholdColor;
@@ -6979,8 +6995,8 @@ public partial class HmiScreenToHtmlConverter
         }
         if (item is not HmiGauge && ResolveColorFlash(backgroundColor, context) is { } backgroundBlink)
         {
-            html.Append("--hmi-background-color-off: ").Append(ToCss(backgroundBlink.Primary)).Append(';')
-                .Append("--hmi-background-color-on: ").Append(ToCss(backgroundBlink.Alternate)).Append(';');
+            html.Append("--hmi-background-color-off: ").Append(Paint(backgroundBlink.Primary)).Append(';')
+                .Append("--hmi-background-color-on: ").Append(Paint(backgroundBlink.Alternate)).Append(';');
             var animation = item is HmiRectangle rectangle && TryGetFillPercentage(rectangle.FillAnimation, out _)
                 ? "hmi-level-fill-color-flash"
                 : "hmi-background-color-flash";
@@ -6988,19 +7004,19 @@ public partial class HmiScreenToHtmlConverter
         }
         else if (backgroundColor?.StaticValue != null && item is not HmiGauge)
         {
-            html.Append("background-color: ").Append(ToCss(ResolveStaticValue(backgroundColor, context))).Append(";");
+            html.Append("background-color: ").Append(Paint(ResolveStaticValue(backgroundColor, context))).Append(";");
         }
         if (item is HmiBar && backgroundColor is not null)
             html.Append("--hmi-bar-track-background: ").Append(ToCss(ResolveStaticValue(backgroundColor, context))).Append(';');
         if (ResolveColorFlash(borderColor, context) is { } borderBlink)
         {
-            html.Append("--hmi-border-color-off: ").Append(ToCss(borderBlink.Primary)).Append(';')
-                .Append("--hmi-border-color-on: ").Append(ToCss(borderBlink.Alternate)).Append(';');
+            html.Append("--hmi-border-color-off: ").Append(Paint(borderBlink.Primary)).Append(';')
+                .Append("--hmi-border-color-on: ").Append(Paint(borderBlink.Alternate)).Append(';');
             animations.Add($"{(centeredBorder ? "hmi-outline-color-flash" : "hmi-border-color-flash")} {borderBlink.Duration}s steps(1, end) infinite");
         }
         else if (borderColor?.StaticValue != null)
         {
-            html.Append("border-color: ").Append(ToCss(ResolveStaticValue(borderColor, context))).Append(";");
+            html.Append("border-color: ").Append(Paint(ResolveStaticValue(borderColor, context))).Append(";");
         }
         if (animations.Count > 0)
             html.Append("animation: ").Append(string.Join(", ", animations)).Append(';');
@@ -7014,23 +7030,29 @@ public partial class HmiScreenToHtmlConverter
                 html.Append("border-width: 0px;outline-style: ").Append(borderStyle)
                     .Append(";outline-width: ").Append(ToCss(borderWidth.StaticValue)).Append("px;")
                     .Append("outline-offset: ").Append(ToCss(-borderWidth.StaticValue / 2)).Append("px;")
-                    .Append("outline-color: ").Append(borderColor is not null ? ToCss(ResolveStaticValue(borderColor, context)) : "currentColor").Append(';');
+                    .Append("outline-color: ").Append(borderColor is not null ? Paint(ResolveStaticValue(borderColor, context)) : WithSurfaceOpacity("currentColor", surfaceOpacity)).Append(';');
             }
         }
 
         if (item is HmiShapeBase shape && !framedShapeBorder)
         {
             if (shape.LineColor != null)
-                html.Append("border-color: ").Append(ToCss(ResolveStaticValue(shape.LineColor, context))).Append(";");
+                html.Append("border-color: ").Append(Paint(ResolveStaticValue(shape.LineColor, context))).Append(";");
             if (shape.LineWidth != null)
             {
                 html.Append("border-style: ").Append(borderStyle).Append(";");
                 html.Append("border-width: ").Append(ToCss(shape.LineWidth.StaticValue)).Append("px;");
             }
         }
-        AppendFillPatternStyle(html, item, context);
+        if (surfaceOpacity != 1d && !centeredBorder)
+        {
+            html.Append("background-clip: padding-box;");
+            if (borderColor is null && (item as HmiShapeBase)?.LineColor is null)
+                html.Append("border-color: ").Append(WithSurfaceOpacity("currentColor", surfaceOpacity)).Append(';');
+        }
+        AppendFillPatternStyle(html, item, context, surfaceOpacity);
         var colorGradient = GetColorGradient(item);
-        AppendColorGradientStyle(html, colorGradient);
+        AppendColorGradientStyle(html, colorGradient, surfaceOpacity: surfaceOpacity);
         if (item is HmiBar)
             AppendColorGradientStyle(html, colorGradient, "--hmi-bar-track-background");
         if (item is HmiBar coloredTrackBar && context.EffectiveProperties.Resolve(
