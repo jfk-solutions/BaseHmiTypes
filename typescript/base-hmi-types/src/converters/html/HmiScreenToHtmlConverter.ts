@@ -324,6 +324,11 @@ export class HmiScreenToHtmlConverter {
     includeInspectionAttributes: boolean,
     signal?: AbortSignal,
   ): Promise<void> {
+    if (item.isNonVisual) {
+      reportItemDiagnostic(item, context, "NonVisual");
+      return;
+    }
+
     if (!context.options.includeInvisibleItems && resolveStaticValue(item.visible, context, tryConvertFaceplateBooleanValue) === false) {
       reportItemDiagnostic(item, context, "Hidden");
       return;

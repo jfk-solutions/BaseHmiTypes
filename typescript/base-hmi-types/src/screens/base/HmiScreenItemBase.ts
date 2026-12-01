@@ -17,6 +17,8 @@ import { HmiObjectConnection } from "./HmiObjectConnection.js";
 export abstract class HmiScreenItemBase extends HmiScreenModelBase {
   description?: string;
   isWallpaper?: boolean;
+  /** Indicates that this item stores screen data and has no visual representation. */
+  get isNonVisual(): boolean { return false; }
   isReferenceObject?: boolean;
   referenceObject?: HmiReferenceObjectSettings;
   /** Global-object parameter definitions declared by this base object. */
