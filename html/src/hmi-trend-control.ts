@@ -212,6 +212,8 @@ export class HmiTrendControl extends HTMLElement {
   private statistics?: TrendStatisticsState;
   private statisticsBounds?: [number, number];
   private statisticsInput?: { bounds: [number, number]; data: RuntimeTrendData; pens: TrendPen[] };
+  private rulerInput?: { time: number; data: RuntimeTrendData; pens: TrendPen[] };
+  private statisticResultRows: { values: Record<string, unknown> }[] = [];
   private statisticsDialog?: HTMLDialogElement;
   private exportInput?: { data: RuntimeTrendData; pens: TrendPen[] };
   private exportDialog?: HTMLDialogElement;
@@ -500,6 +502,10 @@ export class HmiTrendControl extends HTMLElement {
       }));
     });
     if (!results.length) return;
+    this.statisticResultRows = results.map(row => ({ values: {
+      1: row.name, 2: row.number, 4: true, 13: row.minimum, 15: row.maximum, 17: row.mean,
+      18: row.standardDeviation, 19: row.integral, 20: row.weightedMean, 21: (row.to - row.from) / 1000, 22: row.count,
+    } }));
     const dialog = this.ownerDocument.createElement("dialog");
     dialog.className = "trend-editor trend-statistics-dialog";
     dialog.setAttribute("aria-label", "Trend statistics");
@@ -529,6 +535,7 @@ export class HmiTrendControl extends HTMLElement {
     this.dispatchEvent(new CustomEvent("hmi-trend-statistics-calculated", {
       bubbles: true, composed: true, detail: { results },
     }));
+    this.dispatchEvent(new CustomEvent("hmi-trend-evaluation-change", { bubbles: true, composed: true }));
   }
 
   private openTrendSelectionEditor(): void {
@@ -998,6 +1005,32 @@ export class HmiTrendControl extends HTMLElement {
     }));
   }
 
+  readCompanionRows(mode: number): { values: Record<string, unknown> }[] {
+    if (mode === 2) return this.statisticResultRows;
+    if (mode !== 0 && mode !== 1) return [];
+    const windows = [...this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]")];
+    return (windows.length ? windows : [this]).flatMap(control => {
+      const input = mode === 0 ? control.rulerInput : control.statisticsInput;
+      if (!input) return [];
+      const traces = new Map(input.data.series.map(trace => [trace.number, trace.points]));
+      return input.pens.map(pen => {
+        const values: Record<string, unknown> = { 1: pen.name ?? `Trend ${pen.number}`, 2: pen.number, 3: pen.label, 4: true };
+        const points = traces.get(pen.number) ?? [];
+        if ("time" in input) {
+          values[7] = valueAtRuler(points, input.time, pen.lineType);
+          values[8] = rulerTimestamp(input.time);
+        } else {
+          const [lower, upper] = input.bounds;
+          values[9] = valueAtRuler(points, lower, pen.lineType);
+          values[10] = rulerTimestamp(lower);
+          values[11] = valueAtRuler(points, upper, pen.lineType);
+          values[12] = rulerTimestamp(upper);
+        }
+        return { values };
+      });
+    });
+  }
+
   private toggleDisplayUpdate(): void {
     let closedStatistics = false;
     if (this.pausedSnapshot) {
@@ -1263,6 +1296,8 @@ export class HmiTrendControl extends HTMLElement {
     const useTrendNameAsLabel = readBooleanAttribute(this, "use-trend-name-as-label", true);
     const displayValueBar = readBooleanAttribute(this, "display-value-bar", false);
     const rulerEnabled = this.ruler?.enabled ?? runtime?.rulerEnabled ?? displayValueBar;
+    this.rulerInput = rulerEnabled && availableData && runtime && !xyPlot
+      ? { time: this.ruler?.time ?? runtime.ruler ?? runtime.to, data: runtime, pens: visiblePens } : undefined;
     const useGraphicValueBar = readBooleanAttribute(this, "use-graphic-value-bar", false);
     const valueBarColor = useGraphicValueBar
       ? normalizeTransparent(this.getAttribute("value-bar-color") ?? "", "#000000")
@@ -1799,6 +1834,8 @@ export class HmiTrendControl extends HTMLElement {
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
       </div>`;
     const toolbar = this.root.querySelector?.<HTMLElement>(".toolbar");
+    if (this.isConnected && !this.hasAttribute("data-trend-window"))
+      this.dispatchEvent(new CustomEvent("hmi-trend-evaluation-change", { bubbles: true, composed: true }));
     if (toolbar && previousToolbar) {
       toolbar.scrollLeft = toolbarScrollLeft;
       if (focused === previousToolbar) {
@@ -2606,6 +2643,27 @@ function rulerTimeAtPointer(target: TrendRulerTarget, clientX: number): number {
 function readStatisticsArea(value: number[] | undefined): [number, number] | undefined {
   if (!Array.isArray(value) || value.length !== 2 || !Number.isFinite(value[0]) || !Number.isFinite(value[1])) return undefined;
   return [Math.min(value[0]!, value[1]!), Math.max(value[0]!, value[1]!)];
+}
+
+function rulerTimestamp(time: number): string | undefined {
+  const date = new Date(time);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+}
+
+function valueAtRuler(points: RuntimeTrendData["series"][number]["points"], time: number, lineType = 1): number | undefined {
+  let lower: (typeof points)[number] | undefined;
+  let upper: (typeof points)[number] | undefined;
+  for (const point of points) {
+    if (point.time <= time && (!lower || point.time >= lower.time)) lower = point;
+    if (point.time >= time && (!upper || point.time <= upper.time)) upper = point;
+  }
+  if (!lower || lower.value === null || lower.quality === "bad") return undefined;
+  if (lower.time === time) return lower.value;
+  if (!upper || upper.value === null || upper.quality === "bad") return undefined;
+  if (lineType === 2) return lower.value;
+  if (lineType !== 1) return undefined;
+  const fraction = (time - lower.time) / (upper.time - lower.time);
+  return lower.value * (1 - fraction) + upper.value * fraction;
 }
 
 function renderAlarmSymbols(
