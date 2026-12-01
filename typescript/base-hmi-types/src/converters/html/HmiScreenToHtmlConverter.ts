@@ -3763,6 +3763,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   appendAttribute(html, "data-list-mode", listMode);
   appendAttribute(html, "data-show-sort-icon", resolvePropertyPreview(alarmControl.showSortIcon));
   appendAttribute(html, "data-show-sort-index", resolvePropertyPreview(alarmControl.showSortIndex));
+  appendAttribute(html, "data-auto-complete-rows", resolvePropertyPreview(alarmControl.autoCompleteRows));
   appendAttribute(html, "data-time-base", resolvePropertyPreview(alarmControl.timeBase));
   appendAttribute(html, "data-shorten-cell-contents", resolvePropertyPreview(alarmControl.shortenCellContents));
   appendAttribute(html, "data-shorten-column-titles", resolvePropertyPreview(alarmControl.shortenColumnTitles));

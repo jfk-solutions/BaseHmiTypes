@@ -108,6 +108,7 @@ export class HmiAlarmControl extends HmiControlWindowBase {
   allowColumnResize?: HmiProperty<boolean>;
   showSortIcon?: HmiProperty<boolean>;
   showSortIndex?: HmiProperty<boolean>;
+  autoCompleteRows?: HmiProperty<boolean>;
   allowSortByColumn?: HmiProperty<boolean>;
   rowDoubleClickAction?: HmiProperty<HmiAlarmRowDoubleClickAction>;
   sendSelectedAlarmMessageIdToTag?: HmiProperty<boolean>;
