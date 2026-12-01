@@ -6781,7 +6781,7 @@ public partial class HmiScreenToHtmlConverter
         var opacity = ResolveItemOpacity(item, context);
         var engineeringOpacity = context.Options.IncludeInvisibleItems && item.Visible != null && !ResolveStaticValue(item.Visible, context) ? 0.5d : 1d;
         if (opacity is > 0d and < 1d && (item is HmiText { KeepTextOpaqueUnderPartialTransparency: true } or
-            HmiIOField { KeepFieldOpaqueUnderPartialTransparency: true }))
+            HmiTextWidgetBase { KeepFieldOpaqueUnderPartialTransparency: true }))
             opacity = null;
         if (opacity.HasValue || engineeringOpacity != 1d)
             html.Append("opacity: ").Append(ToCss(Clamp(opacity ?? 1d, 0d, 1d) * engineeringOpacity)).Append(';');
