@@ -75,6 +75,8 @@ export abstract class HmiTrendControlBase extends HmiControlWindowBase {
   allowScrolling?: HmiProperty<boolean>;
   scrollMode?: HmiProperty<HmiTrendScrollMode>;
   displayScrollMechanism?: HmiProperty<boolean>;
+  /** Scroll bar visibility: 0 automatic, 1 always visible, 2 hidden. */
+  scrollBarVisibility?: HmiProperty<number>;
   scrollMechanism?: HmiProperty<HmiTrendScrollMechanism>;
   bufferSizePerPen?: HmiProperty<number>;
   chartTitle?: string;

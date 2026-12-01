@@ -6323,6 +6323,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   appendStaticAttribute(html, "statistic-ruler-color", trendControl.statisticRulerColor);
   appendStaticAttribute(html, "statistic-ruler-width", trendControl.statisticRulerWidth);
   appendStaticBooleanValueAttribute(html, "display-scroll-mechanism", trendControl.displayScrollMechanism);
+  appendStaticAttribute(html, "scroll-bar-visibility", trendControl.scrollBarVisibility);
   appendStaticBooleanValueAttribute(html, "chart-live-mode", trendControl.chartLiveMode);
   appendStaticBooleanValueAttribute(html, "auto-scale", trendControl.autoScale);
   appendStaticBooleanValueAttribute(html, "x-axis-scale-visible", trendControl.xAxisScaleVisible);
