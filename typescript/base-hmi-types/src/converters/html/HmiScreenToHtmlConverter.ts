@@ -5227,7 +5227,13 @@ async function appendSelectionList(
   signal?: AbortSignal,
 ): Promise<void> {
   const list = await resolveSelectionTextList(selectionGroup, project, context, signal);
-  const hasLinkedRows = list?.rangeType === HmiListRangeType.Decimal && list.entries.length > 0;
+  const binaryList = list?.rangeType === HmiListRangeType.Binary;
+  let linkedRows = list === undefined ? [] : createTextListStates(list);
+  if (binaryList || list?.rangeType === HmiListRangeType.Bit) {
+    const lastIndex = binaryList ? 31 : 1;
+    linkedRows = linkedRows.filter(state => state.value !== undefined && Number.isInteger(state.value) && state.value >= 0 && state.value <= lastIndex);
+  }
+  const hasLinkedRows = linkedRows.length !== 0;
   const selectedFields = !hasLinkedRows && selectionGroup instanceof HmiListBox
     ? resolveSelectionMaskSnapshot(selectionGroup.selectedFields, context)
       ?? getStaticValue(selectionGroup.selectedFields)
@@ -5243,9 +5249,13 @@ async function appendSelectionList(
   let rows: readonly HmiState[];
   let selectedState: HmiState | undefined;
   if (hasLinkedRows) {
-    const linkedRows = createTextListStates(list);
     const output = resolveFiniteTagSnapshotNumber(selectionGroup.textListOutputValue, context);
-    selectedState = linkedRows.find(state => matchesStateValue(state, output)) ?? linkedRows.find(state => state.isDefault);
+    const bits = binaryList ? toSelectionMask(output) : undefined;
+    const matchValue = binaryList
+      ? bits !== undefined && bits !== 0 && (bits & (bits - 1)) === 0 ? 31 - Math.clz32(bits) : undefined
+      : output;
+    selectedState = linkedRows.find(state => matchValue !== undefined && matchesStateValue(state, matchValue))
+      ?? linkedRows.find(state => state.isDefault);
     const sort = resolveTagSnapshotValue(selectionGroup.textListSort, context, snapshot => {
       const mode = tryConvertFaceplateDoubleValue(snapshot);
       return mode === 0 || mode === 1 || mode === 2 ? mode as HmiTextListSort : undefined;
@@ -5270,7 +5280,7 @@ async function appendSelectionList(
   for (const [index, state] of rows.entries()) {
     html.push("<option");
     if (state.value !== undefined)
-      appendAttribute(html, "value", toCss(state.value));
+      appendAttribute(html, "value", toCss(hasLinkedRows && binaryList ? 2 ** state.value : state.value));
     appendAttribute(html, "style", createStateStyle(state) ?? undefined);
     appendAttribute(html, "data-image-name", state.imageName ?? state.image?.imageName);
     if (selectedFields !== undefined
