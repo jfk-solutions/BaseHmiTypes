@@ -20,6 +20,7 @@ public abstract class HmiTrendControlBase : HmiControlWindowBase
     public IList<HmiTrendWindow> TrendWindows { get; } = new List<HmiTrendWindow>();
     /// <summary>Stack the windows from last to first while retaining their configured order.</summary>
     public bool ReverseTrendWindowOrder { get; set; }
+    public HmiProperty<bool>? ConnectTrendWindows { get; set; }
     public HmiProperty<int>? TrendWindowDividerWidth { get; set; }
     public HmiProperty<HmiColor>? TrendWindowDividerColor { get; set; }
     public IList<HmiTrendTimeAxis> TimeAxes { get; } = new List<HmiTrendTimeAxis>();

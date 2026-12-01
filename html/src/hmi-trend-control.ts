@@ -9,6 +9,7 @@ const trendControlProperties = {
   valueAxes: String,
   xValueAxes: String,
   trendWindows: String,
+  connectTrendWindows: String,
   trendWindowDividerWidth: String,
   trendWindowDividerColor: String,
   reverseTrendWindowOrder: String,
@@ -186,7 +187,7 @@ export class HmiTrendControl extends HTMLElement {
       this.render();
       if (hadFocus) this.root.querySelector<HTMLInputElement>("[data-trend-time-scroll]")?.focus({ preventScroll: true });
       this.dispatchEvent(new CustomEvent("hmi-trend-time-scroll", {
-        bubbles: true, composed: true, detail: { from, to: from + range.duration },
+        bubbles: true, composed: true, detail: { from, to: from + range.duration, windowName: this.dataset.trendWindow },
       }));
     });
   }
@@ -248,12 +249,13 @@ export class HmiTrendControl extends HTMLElement {
       return axis ? { ...pen, ...axis, number: pen.number, trendWindowName: pen.trendWindowName, timeAxisName: pen.timeAxisName, renderWindowName: axis.trendWindowName ?? pen.trendWindowName } : pen;
     });
     const trendWindows = parseTrendWindows(this.getAttribute("trend-windows"));
+    const separateScrollbars = trendWindows.length > 1 && !readBooleanAttribute(this, "connect-trend-windows", true);
     const visibleTrendWindows = trendWindows.filter(window => window.visible);
     const windowsWithData = new Set(visibleTrendWindows.map(window => window.name));
     const windowPens = trendWindows.length ? savedPens.filter(pen =>
       windowsWithData.has(pen.renderWindowName ?? pen.trendWindowName ?? trendWindows[0]!.name)) : savedPens;
     const xyPlot = this.getAttribute("chart-style") === "XYPlot";
-    const scrollRange = !xyPlot && snapshot ? resolveTrendScrollRange(snapshot, windowPens) : undefined;
+    const scrollRange = !separateScrollbars && !xyPlot && snapshot ? resolveTrendScrollRange(snapshot, windowPens) : undefined;
     this.scrollRange = scrollRange;
     const from = scrollRange && this.scrollFrom !== undefined
       ? clamp(this.scrollFrom, scrollRange.first, scrollRange.last)
@@ -327,9 +329,9 @@ export class HmiTrendControl extends HTMLElement {
       ? Math.max(1, readNumberAttribute(this, "statistic-ruler-width", 1))
       : 1;
     const scrollBarVisibility = readNumberAttribute(this, "scroll-bar-visibility", -1);
-    const displayScrollMechanism = scrollBarVisibility === 0
+    const displayScrollMechanism = !separateScrollbars && (scrollBarVisibility === 0
       ? scrollRange !== undefined
-      : scrollBarVisibility === 1 || (scrollBarVisibility !== 2 && readBooleanAttribute(this, "display-scroll-mechanism", false));
+      : scrollBarVisibility === 1 || (scrollBarVisibility !== 2 && readBooleanAttribute(this, "display-scroll-mechanism", false)));
     const chartLiveMode = readBooleanAttribute(this, "chart-live-mode", false);
     const autoScale = readBooleanAttribute(this, "auto-scale", false);
     const xAxisVisible = readBooleanAttribute(timeSource, "x-axis-scale-visible", true);
@@ -697,7 +699,9 @@ export class HmiTrendControl extends HTMLElement {
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}
         ${showToolbar ? `<div class="toolbar">${renderToolbarButtons(this)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
-        ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name, pens, configuredValueAxes, backgroundColor, foregroundColor, scrolled, windowDivider)}</div>` : `<div class="plot">
+        ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name,
+          separateScrollbars ? savedPens : pens, separateScrollbars ? savedValueAxes : configuredValueAxes,
+          backgroundColor, foregroundColor, scrolled, windowDivider, separateScrollbars)}</div>` : `<div class="plot">
           ${curvesBeforeGrid && curves ? `<svg class="trend-curves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${curves}</svg>` : ""}
           ${rulerBehindGrid ? valueBar + statisticRulers : ""}
           <svg class="grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -812,7 +816,7 @@ function parseTrendWindows(value: string | null): TrendWindow[] {
 function renderTrendWindows(
   parent: HmiTrendControl, windows: readonly TrendWindow[], defaultWindow: string, pens: readonly TrendPen[],
   axes: readonly TrendPen[], backgroundColor: string, foregroundColor: string,
-  scrolled: RuntimeTrendData | undefined, windowDivider: string,
+  scrolled: RuntimeTrendData | undefined, windowDivider: string, separateScrollbars: boolean,
 ): string {
   const penWindow = (pen: TrendPen) => pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow;
   const timeAxes = parseTimeAxes(parent.getAttribute("time-axes"));
@@ -831,18 +835,22 @@ function renderTrendWindows(
     const attributes: Record<string, string> = {};
     for (const name of [...HmiTrendControl.observedAttributes, "lang"]) {
       const value = parent.getAttribute(name);
-      if (value !== null && name !== "trend-windows" && name !== "reverse-trend-window-order" && name !== "scroll-bar-visibility" &&
+      if (value !== null && name !== "trend-windows" && name !== "reverse-trend-window-order" && name !== "connect-trend-windows" &&
         name !== "trend-window-divider-width" && name !== "trend-window-divider-color")
         attributes[name] = value;
     }
     Object.assign(attributes, window.attributes, {
       "control-name": window.name, "show-toolbar": "false", "show-status-bar": "false",
-      "display-chart-title": "false", "display-scroll-mechanism": "false",
+      "display-chart-title": "false",
       pens: JSON.stringify(windowPens),
       "value-axes": JSON.stringify(windowAxes),
       "time-axes": JSON.stringify(windowTimeAxes.map(axis => axis.configuration)),
       "x-value-axes": JSON.stringify(xValueAxes.filter(axis => (axis.trendWindowName ?? defaultWindow) === window.name)),
     });
+    if (!separateScrollbars) {
+      delete attributes["scroll-bar-visibility"];
+      attributes["display-scroll-mechanism"] = "false";
+    }
     if (scrolled) attributes["runtime-data"] = JSON.stringify(scrolled);
     if (window.backgroundColor) attributes["window-background-color"] = window.backgroundColor;
     if (axes.length && !windowAxes.length) attributes["y-axis-scale-visible"] = "false";
