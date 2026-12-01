@@ -6350,6 +6350,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
     selectsTimeRange: button.selectsTimeRange ? true : undefined,
     zoomCommand: button.zoomCommand,
     archiveNavigation: button.archiveNavigation,
+    foregroundNavigation: button.foregroundNavigation,
     active: getStaticValue(button.active),
     sourceType:button.sourceType, visible:getStaticValue(button.visible), enabled:getStaticValue(button.enabled),
     order:getStaticValue(button.order), beginGroup:getStaticValue(button.beginGroup), tooltip:button.tooltip?.getText(context.options.cultureLcid),
