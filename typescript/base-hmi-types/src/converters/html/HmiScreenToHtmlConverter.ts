@@ -4026,6 +4026,9 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
   const showHelpButton = getStaticValue(alarmControl.showHelpButton) === true;
   const showToolbar = getStaticValue(alarmControl.showToolbar) === true;
   if (showToolbar || showAcknowledgeButton || showHelpButton) {
+    const buttonSize = getStaticValue(alarmControl.toolbarButtonSize);
+    const pixels = buttonSize === undefined ? undefined : toCss(Math.max(1, buttonSize === 0 ? 28 : buttonSize));
+    const buttonSizeStyle = pixels === undefined ? undefined : `min-width: ${pixels}px; min-height: ${pixels}px;`;
     const toolbarStyle = ["flex: 0 0 auto; ",
       atTop ? "border-bottom: 1px solid currentColor; " : "border-top: 1px solid currentColor; ",
       "padding: 2px 4px;"];
@@ -4040,6 +4043,7 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
         if (resolveStaticValue(button.beginGroup, context, tryConvertFaceplateBooleanValue) === true)
           html.push('<span class="hmi-toolbar-separator" aria-hidden="true" style="display: inline-block; height: 1.2em; border-inline-start: 1px solid currentColor; margin-inline: .35em; vertical-align: middle;"></span>');
         html.push('<button type="button" disabled');
+        appendAttribute(html, "style", buttonSizeStyle);
         appendAttribute(html, "data-button-type", button.type);
         if (button.type === HmiAlarmToolbarButtonType.AcknowledgeSelected) appendAttribute(html, "data-alarm-action", "acknowledge");
         appendAttribute(html, "data-enabled", resolvePropertyPreview(button.enabled));
@@ -4048,8 +4052,11 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
         html.push(">", escapeHtml(button.caption?.getDisplayText(context.options.cultureLcid) ?? button.sourceType ?? button.type), "</button>");
       }
     } else {
-      if (showAcknowledgeButton)
-        html.push('<button type="button" data-alarm-action="acknowledge" disabled>Acknowledge</button>');
+      if (showAcknowledgeButton) {
+        html.push('<button type="button" data-alarm-action="acknowledge" disabled');
+        appendAttribute(html, "style", buttonSizeStyle);
+        html.push('>Acknowledge</button>');
+      }
       if (showAcknowledgeButton && showHelpButton)
         html.push(" · ");
       if (showHelpButton)

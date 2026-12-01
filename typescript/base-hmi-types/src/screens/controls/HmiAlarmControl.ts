@@ -70,6 +70,7 @@ export class HmiAlarmControl extends HmiControlWindowBase {
   showToolbar?: HmiProperty<boolean>;
   showToolbarTooltips?: HmiProperty<boolean>;
   toolbarAlignment?: HmiProperty<HmiVerticalAlignment>;
+  toolbarButtonSize?: HmiProperty<number>;
   useToolbarBackgroundColor?: HmiProperty<boolean>;
   showDetailsButton?: HmiProperty<boolean>;
   showEnableDisableButtons?: HmiProperty<boolean>;
