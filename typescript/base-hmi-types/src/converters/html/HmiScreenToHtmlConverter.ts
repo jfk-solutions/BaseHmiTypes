@@ -6401,6 +6401,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   appendStaticBooleanValueAttribute(html, "minor-grid-visible", trendControl.minorGridVisible);
   appendStaticAttribute(html, "minor-grid-color", trendControl.minorGridColor);
   appendStaticBooleanValueAttribute(html, "grid-in-trend-color", trendControl.gridInTrendColor);
+  appendStaticBooleanValueAttribute(html, "foreground-trend-grid", trendControl.foregroundTrendGrid);
   appendStaticBooleanValueAttribute(html, "y-axis-scale-visible", trendControl.yAxisScaleVisible);
   appendStaticAttribute(html, "y-axis-color", trendControl.yAxisColor);
   appendStaticBooleanValueAttribute(html, "y-axis-in-trend-color", trendControl.yAxisInTrendColor);
@@ -6789,7 +6790,7 @@ function formatTrendWindows(windows: readonly HmiTrendWindow[]): string | undefi
   return JSON.stringify(windows.map(window => {
     const result: Record<string, string | number | boolean> = {};
     if (window.name !== undefined) result.name = window.name;
-    for (const key of ["visible", "xAxisGridVisible", "yAxisGridVisible", "majorGridVisible", "minorGridVisible", "gridInTrendColor", "useGraphicValueBar", "useGraphicStatisticRulers"] as const) {
+    for (const key of ["visible", "xAxisGridVisible", "yAxisGridVisible", "majorGridVisible", "minorGridVisible", "gridInTrendColor", "foregroundTrendGrid", "useGraphicValueBar", "useGraphicStatisticRulers"] as const) {
       const value = getStaticValue(window[key]);
       if (value !== undefined) result[key] = value;
     }

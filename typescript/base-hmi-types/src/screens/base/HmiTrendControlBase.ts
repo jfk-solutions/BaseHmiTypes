@@ -132,6 +132,7 @@ export abstract class HmiTrendControlBase extends HmiControlWindowBase {
   minorGridColor?: HmiProperty<HmiColor>;
   /** Whether the main grid uses the foreground pen color. */
   gridInTrendColor?: HmiProperty<boolean>;
+  foregroundTrendGrid?: HmiProperty<boolean>;
   xAxisMajorGridLineCount?: HmiProperty<number>;
   xAxisMinorGridLineCount?: HmiProperty<number>;
   xAxisGridColor?: HmiProperty<HmiColor>;
