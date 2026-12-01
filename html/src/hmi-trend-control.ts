@@ -138,17 +138,18 @@ interface RuntimeTrendData {
   series: {number: number; points: {time: number; value: number | null; quality?: string}[]}[];
   from: number; to: number; ruler?: number; rulerEnabled?: boolean;
   selectionMode?: string; statisticsArea?: number[]; statisticsEnabled?: boolean; running?: boolean;
-  zoomY?: [number, number]; zoomReference?: { from: number; to: number }; zoomSelecting?: boolean;
+  zoomY?: [number, number]; zoomReference?: { from: number; to: number }; zoomSelecting?: TrendZoomMode;
 }
 interface TrendZoomArea {
   from: number; to: number; zoomY: [number, number]; zoomReference: { from: number; to: number };
   originalScrollFrom?: number;
 }
 interface TrendZoomDrag {
-  pointerId: number; plot: HTMLElement; rect: DOMRect; box: HTMLElement; listeners: AbortController;
+  pointerId: number; capture: HTMLElement; rect: DOMRect; box?: HTMLElement; listeners: AbortController;
   from: number; to: number; flipped: boolean; x: number; y: number;
+  pan?: { before?: TrendZoomArea; scrollFrom?: number; frame?: number };
 }
-const zoomLabels = { Area: "Zoom area", Time: "Zoom time axis", Value: "Zoom value axis", Original: "Original view" } as const;
+const zoomLabels = { Area: "Zoom area", Time: "Zoom time axis", Value: "Zoom value axis", Move: "Move trend area", Original: "Original view" } as const;
 type TrendZoomCommand = keyof typeof zoomLabels;
 type TrendZoomMode = Exclude<TrendZoomCommand, "Original">;
 interface TrendScrollRange {
@@ -272,7 +273,7 @@ export class HmiTrendControl extends HTMLElement {
         this.rulerDrag || this.statisticsDrag) return;
       if (this.zoomMode || this.displayedInterval?.zoomSelecting) {
         this.selectionStart = undefined;
-        if (this.zoomMode === "Area") this.startZoomDrag(event);
+        if (this.zoomMode === "Area" || this.zoomMode === "Move") this.startZoomDrag(event, this.zoomMode === "Move");
         return;
       }
       if (this.startStatisticsDrag(event) || !this.ruler?.enabled) return;
@@ -405,7 +406,7 @@ export class HmiTrendControl extends HTMLElement {
     if (!snapshot) return;
     this.cancelZoomDrag();
     const buttons = parseToolbarButtons(this).filter(isEnabledTrendButton);
-    const reset = command === "Original" ||
+    const reset = command === "Original" || (command === "Move" && this.zoomMode === command) ||
       (this.zoomMode === command || (!this.zoomMode && this.zoomArea !== undefined)) &&
       !buttons.some(button => button.zoomCommand === "Original");
     if (reset) {
@@ -440,7 +441,8 @@ export class HmiTrendControl extends HTMLElement {
     const timeCenter = (from + to) / 2;
     const timeHalf = Math.min(reference.to - reference.from, (to - from) * factor) / 2;
     const valueCenter = (top + bottom) / 2;
-    const valueHalf = Math.min(valueCenter, 100 - valueCenter, (bottom - top) * factor / 2);
+    const valueLimit = top >= 0 && bottom <= 100 ? Math.min(valueCenter, 100 - valueCenter) : 50;
+    const valueHalf = Math.min(valueLimit, (bottom - top) * factor / 2);
     const nextFrom = mode === "Time" ? timeCenter - timeHalf : from;
     const nextTo = mode === "Time" ? timeCenter + timeHalf : to;
     const nextY: [number, number] = mode === "Value" ? [valueCenter - valueHalf, valueCenter + valueHalf] : [top, bottom];
@@ -453,27 +455,37 @@ export class HmiTrendControl extends HTMLElement {
     this.notifyZoom();
   }
 
-  private startZoomDrag(event: PointerEvent): void {
+  private startZoomDrag(event: PointerEvent, move: boolean): void {
     const plot = findTrendPlot(event);
     const root = plot?.getRootNode();
     const control = root instanceof ShadowRoot ? root.host : undefined;
     if (!plot || !(control instanceof HmiTrendControl) || !control.displayedInterval || this.zoomDrag) return;
     const rect = plot.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const box = document.createElement("div");
-    box.className = "zoom-box";
-    plot.append(box);
-    plot.setPointerCapture(event.pointerId);
+    const box = move ? undefined : this.ownerDocument.createElement("div");
+    if (box) {
+      box.className = "zoom-box";
+      plot.append(box);
+    }
+    const capture = move ? this : plot;
+    capture.setPointerCapture(event.pointerId);
     const x = clamp((event.clientX - rect.left) / rect.width, 0, 1);
     const y = clamp((event.clientY - rect.top) / rect.height, 0, 1);
     const { from, to } = control.displayedInterval;
     const listeners = new AbortController();
-    this.zoomDrag = { pointerId: event.pointerId, plot, rect, box, listeners, from, to, x, y,
+    const pan: TrendZoomDrag["pan"] = move ? { before: this.zoomArea, scrollFrom: this.scrollFrom } : undefined;
+    this.zoomDrag = { pointerId: event.pointerId, capture, rect, box, listeners, from, to, x, y, pan,
       flipped: readBooleanAttribute(control, "x-axis-flipped", false) };
     const options = { capture: true, signal: listeners.signal };
     // Keep tracking the rectangle when native scrollbars take pointer capture.
     this.ownerDocument.addEventListener("pointermove", pointer => {
-      if (pointer.pointerId === event.pointerId) this.drawZoomDrag(pointer);
+      if (pointer.pointerId !== event.pointerId) return;
+      if (pan) {
+        if (pan.frame !== undefined) cancelAnimationFrame(pan.frame);
+        pan.frame = requestAnimationFrame(() => this.moveTrendArea(pointer));
+      } else {
+        this.drawZoomDrag(pointer);
+      }
     }, options);
     this.ownerDocument.addEventListener("pointerup", pointer => {
       if (pointer.pointerId !== event.pointerId) return;
@@ -481,13 +493,13 @@ export class HmiTrendControl extends HTMLElement {
       pointer.stopPropagation();
     }, options);
     this.ownerDocument.addEventListener("pointercancel", pointer => {
-      if (pointer.pointerId === event.pointerId) this.cancelZoomDrag();
+      if (pointer.pointerId === event.pointerId) this.abortZoomDrag();
     }, options);
-    this.ownerDocument.defaultView?.addEventListener("blur", () => this.cancelZoomDrag(), options);
+    this.ownerDocument.defaultView?.addEventListener("blur", () => this.abortZoomDrag(), { signal: listeners.signal });
     this.selectionStart = undefined;
     event.preventDefault();
     event.stopPropagation();
-    this.drawZoomDrag(event);
+    if (!move) this.drawZoomDrag(event);
   }
 
   private drawZoomDrag(event: PointerEvent): [number, number, number, number] {
@@ -496,11 +508,17 @@ export class HmiTrendControl extends HTMLElement {
     const endY = clamp((event.clientY - rect.top) / rect.height, 0, 1);
     const bounds: [number, number, number, number] = [Math.min(x, endX), Math.max(x, endX), Math.min(y, endY), Math.max(y, endY)];
     const [left, right, top, bottom] = bounds;
-    box.style.inset = `${top * 100}% ${(1 - right) * 100}% ${(1 - bottom) * 100}% ${left * 100}%`;
+    if (box) box.style.inset = `${top * 100}% ${(1 - right) * 100}% ${(1 - bottom) * 100}% ${left * 100}%`;
     return bounds;
   }
 
   private finishZoomDrag(event: PointerEvent): void {
+    if (this.zoomDrag?.pan) {
+      const moved = this.moveTrendArea(event);
+      this.cancelZoomDrag();
+      if (moved) this.notifyZoom();
+      return;
+    }
     const { rect, from, to, flipped } = this.zoomDrag!;
     const [left, right, top, bottom] = this.drawZoomDrag(event);
     this.cancelZoomDrag();
@@ -521,12 +539,41 @@ export class HmiTrendControl extends HTMLElement {
     this.notifyZoom();
   }
 
+  private moveTrendArea(event: PointerEvent): boolean {
+    const drag = this.zoomDrag;
+    const pan = drag?.pan;
+    if (!pan || !drag) return false;
+    const { rect, from, to, x, y, flipped } = drag;
+    const horizontal = (event.clientX - rect.left) / rect.width - x;
+    const vertical = y - (event.clientY - rect.top) / rect.height;
+    const deltaTime = (to - from) * horizontal * (flipped ? 1 : -1);
+    const [top, bottom] = pan.before?.zoomY ?? [0, 100];
+    const deltaValue = (bottom - top) * vertical;
+    const moved = deltaTime !== 0 || deltaValue !== 0;
+    this.zoomArea = moved ? { from: from + deltaTime, to: to + deltaTime,
+      zoomY: [top + deltaValue, bottom + deltaValue], zoomReference: pan.before?.zoomReference ?? { from, to },
+      originalScrollFrom: pan.before ? pan.before.originalScrollFrom : pan.scrollFrom } : pan.before;
+    this.scrollFrom = moved ? undefined : pan.scrollFrom;
+    this.render();
+    return moved;
+  }
+
+  private abortZoomDrag(): void {
+    const pan = this.zoomDrag?.pan;
+    this.cancelZoomDrag();
+    if (!pan) return;
+    this.zoomArea = pan.before;
+    this.scrollFrom = pan.scrollFrom;
+    this.render();
+  }
+
   private cancelZoomDrag(): void {
     const drag = this.zoomDrag;
     this.zoomDrag = undefined;
     drag?.listeners.abort();
-    drag?.box.remove();
-    if (drag?.plot.hasPointerCapture(drag.pointerId)) drag.plot.releasePointerCapture(drag.pointerId);
+    if (drag?.pan?.frame !== undefined) cancelAnimationFrame(drag.pan.frame);
+    drag?.box?.remove();
+    if (drag?.capture.hasPointerCapture(drag.pointerId)) drag.capture.releasePointerCapture(drag.pointerId);
   }
 
   private notifyZoom(): void {
@@ -731,7 +778,7 @@ export class HmiTrendControl extends HTMLElement {
   private render(): void {
     const sourceSnapshot = this.pausedSnapshot ?? parseRuntimeData(this);
     const snapshot = sourceSnapshot && (this.zoomArea || this.zoomMode)
-      ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.zoomMode !== undefined } : sourceSnapshot;
+      ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.zoomMode } : sourceSnapshot;
     const computed = getComputedStyle(this);
     const backgroundColor = normalizeTransparent(computed.backgroundColor, "#ffffff");
     const windowBackgroundColor = normalizeCssColor(this.getAttribute("window-background-color"), backgroundColor, true);
@@ -1042,7 +1089,8 @@ export class HmiTrendControl extends HTMLElement {
 
         .plot {
           position: absolute;
-          ${this.ruler?.enabled || runtime?.zoomSelecting ? "touch-action: none; cursor: crosshair;" : ""}
+          ${this.ruler?.enabled || runtime?.zoomSelecting
+            ? `touch-action: none; cursor: ${runtime?.zoomSelecting === "Move" ? "grab" : "crosshair"};` : ""}
           background: ${escapeCss(windowBackgroundColor)};
           ${relativeAxis || namedValueAxes.length || timeAxes.length || xValueAxes.length ? "font-size: clamp(10px, 2vmin, 18px);" : ""}
           left: 10%;
