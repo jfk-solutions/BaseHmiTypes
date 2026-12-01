@@ -140,7 +140,10 @@ interface RuntimeTrendData {
   from: number; to: number; ruler?: number; rulerEnabled?: boolean;
   selectionMode?: string; statisticsArea?: number[]; statisticsEnabled?: boolean; running?: boolean;
   zoomY?: [number, number]; zoomReference?: { from: number; to: number }; zoomSelecting?: TrendZoomMode;
+  measurementPoints?: number;
+  measurementProgress?: { available: number; requested: number };
 }
+type TrendTimeSelection = { from: number; to: number } | { from: number; measurementPoints: number };
 interface TrendZoomArea {
   from: number; to: number; zoomY: [number, number]; zoomReference: { from: number; to: number };
   originalScrollFrom?: number;
@@ -207,7 +210,7 @@ export class HmiTrendControl extends HTMLElement {
   private zoomArea?: TrendZoomArea;
   private zoomDrag?: TrendZoomDrag;
   private pausedForZoom = false;
-  private selectedTimeRange?: { from: number; to: number };
+  private selectedTimeRange?: TrendTimeSelection;
   private timeRangeEditor?: { dialog: HTMLDialogElement; snapshot: RuntimeTrendData };
   constructor() {
     super();
@@ -373,27 +376,37 @@ export class HmiTrendControl extends HTMLElement {
     dialog.innerHTML = `<form>
       <h2>Select time range</h2>
       <label>Start time (UTC)<input name="from" type="datetime-local" step="0.001" required autofocus></label>
-      <label>Set range by<select name="mode"><option value="end">End time</option><option value="duration">Duration</option></select></label>
+      <label>Set range by<select name="mode">
+        <option value="end">End time</option><option value="duration">Duration</option><option value="points">Number of measurement points</option>
+      </select></label>
       <label>End time (UTC)<input name="to" type="datetime-local" step="0.001" required></label>
       <label hidden>Duration (seconds)<input name="duration" type="number" step="0.001" min="0.001" required disabled></label>
+      <label hidden>Measurement points<input name="points" type="number" step="1" min="1" required disabled></label>
       <p role="alert" hidden></p>
       <footer><button type="button">Cancel</button><button type="submit">Apply</button></footer>
     </form>`;
     const start = dialog.querySelector<HTMLInputElement>("[name=from]")!;
     const end = dialog.querySelector<HTMLInputElement>("[name=to]")!;
     const duration = dialog.querySelector<HTMLInputElement>("[name=duration]")!;
+    const points = dialog.querySelector<HTMLInputElement>("[name=points]")!;
     const mode = dialog.querySelector<HTMLSelectElement>("[name=mode]")!;
     const error = dialog.querySelector("[role=alert]") as HTMLElement;
     start.value = from.toISOString().slice(0, -1);
     end.value = to.toISOString().slice(0, -1);
     duration.value = String((interval.to - interval.from) / 1000);
-    mode.addEventListener("change", () => {
-      end.disabled = mode.value === "duration";
-      duration.disabled = !end.disabled;
-      end.parentElement!.hidden = end.disabled;
-      duration.parentElement!.hidden = duration.disabled;
+    const countSelection = this.selectedTimeRange && "measurementPoints" in this.selectedTimeRange ? this.selectedTimeRange : undefined;
+    const configuredPoints = parseTimeAxes(this.getAttribute("time-axes"))[0]?.configuration.measurementPoints;
+    points.value = String(countSelection?.measurementPoints ?? configuredPoints ?? 1);
+    if (countSelection) mode.value = "points";
+    const showModeFields = () => {
+      for (const [input, fieldMode] of [[end, "end"], [duration, "duration"], [points, "points"]] as const) {
+        input.disabled = mode.value !== fieldMode;
+        input.parentElement!.hidden = input.disabled;
+      }
       error.hidden = true;
-    });
+    };
+    mode.addEventListener("change", showModeFields);
+    showModeFields();
     dialog.querySelector('button[type="button"]')!.addEventListener("click", () => this.closeTimeRangeEditor());
     dialog.addEventListener("cancel", event => {
       event.preventDefault();
@@ -402,13 +415,23 @@ export class HmiTrendControl extends HTMLElement {
     dialog.querySelector("form")!.addEventListener("submit", event => {
       event.preventDefault();
       const startTime = start.valueAsNumber;
+      if (mode.value === "points") {
+        const measurementPoints = points.valueAsNumber;
+        if (Number.isFinite(new Date(startTime + 1).getTime()) && Number.isSafeInteger(measurementPoints) && measurementPoints > 0) {
+          this.applyTimeRange({ from: startTime, measurementPoints });
+          return;
+        }
+        error.textContent = "Enter a start time and a positive whole number of measurement points.";
+        error.hidden = false;
+        return;
+      }
       const endTime = mode.value === "duration" ? startTime + Math.round(duration.valueAsNumber * 1000) : end.valueAsNumber;
       if (!Number.isFinite(startTime) || !Number.isFinite(new Date(endTime).getTime()) || endTime <= startTime) {
         error.textContent = "Enter an end time after the start time.";
         error.hidden = false;
         return;
       }
-      this.applyTimeRange(startTime, endTime);
+      this.applyTimeRange({ from: startTime, to: endTime });
     });
     this.timeRangeEditor = { dialog, snapshot };
     this.root.append(dialog);
@@ -425,18 +448,18 @@ export class HmiTrendControl extends HTMLElement {
     this.root.querySelector<HTMLButtonElement>("[data-trend-select-time-range]:not(:disabled)")?.focus({ preventScroll: true });
   }
 
-  private applyTimeRange(from: number, to: number): void {
+  private applyTimeRange(selection: TrendTimeSelection): void {
     const snapshot = this.pausedSnapshot ?? parseRuntimeData(this, false) ?? this.timeRangeEditor?.snapshot;
     if (!snapshot) return;
     const wasPaused = this.pausedSnapshot !== undefined;
     this.resumeDisplayUpdate();
     this.pausedSnapshot = snapshot;
-    this.selectedTimeRange = { from, to };
+    this.selectedTimeRange = selection;
     if (this.statistics?.enabled) this.statistics = { enabled: true };
     this.closeTimeRangeEditor();
     if (!wasPaused) this.notifyDisplayUpdate();
     this.dispatchEvent(new CustomEvent("hmi-trend-time-range-change", {
-      bubbles: true, composed: true, detail: { from, to },
+      bubbles: true, composed: true, detail: { ...selection },
     }));
     if (this.statistics?.enabled) this.notifyStatistics();
   }
@@ -875,12 +898,6 @@ export class HmiTrendControl extends HTMLElement {
     if (this.timeRangeEditor) return;
     const availableData = this.pausedSnapshot ?? parseRuntimeData(this, false);
     const data = availableData ?? parseRuntimeData(this);
-    const range = this.selectedTimeRange;
-    const archive = range && parseRuntimeData(this, false, "archive-data");
-    const matchingArchive = range && archive && archive.from === range.from && archive.to === range.to ? archive : undefined;
-    const sourceSnapshot = range && data ? { ...(matchingArchive ?? data), ...range } : data;
-    const snapshot = sourceSnapshot && (this.zoomArea || this.zoomMode)
-      ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.zoomMode } : sourceSnapshot;
     const computed = getComputedStyle(this);
     const backgroundColor = normalizeTransparent(computed.backgroundColor, "#ffffff");
     const windowBackgroundColor = normalizeCssColor(this.getAttribute("window-background-color"), backgroundColor, true);
@@ -900,6 +917,11 @@ export class HmiTrendControl extends HTMLElement {
     const windowsWithData = new Set(visibleTrendWindows.map(window => window.name));
     const windowPens = trendWindows.length ? savedPens.filter(pen =>
       windowsWithData.has(pen.renderWindowName ?? pen.trendWindowName ?? trendWindows[0]!.name)) : savedPens;
+    const range = this.selectedTimeRange;
+    const archive = range && parseRuntimeData(this, false, "archive-data");
+    const sourceSnapshot = range && data ? resolveTimeSelection(range, data, archive, windowPens) : data;
+    const snapshot = sourceSnapshot && (this.zoomArea || this.zoomMode)
+      ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.zoomMode } : sourceSnapshot;
     const xyPlot = this.getAttribute("chart-style") === "XYPlot";
     const scrollRange = !separateScrollbars && !xyPlot && snapshot ? resolveTrendScrollRange(snapshot, windowPens) : undefined;
     this.scrollRange = scrollRange;
@@ -1476,7 +1498,10 @@ export class HmiTrendControl extends HTMLElement {
           ${statisticsHandles}
           ${xyPlot ? xValueAxes.length ? renderXValueAxes(xValueAxes, xAxisFlipped, foregroundColor) : `<span class="axis-label x-label" style="left:50%">X-axis range unavailable</span>` : timeAxes.length ? renderTimeAxes(timeAxes, pens, xAxisFlipped, locale, timeZone, unavailableTimeZoneText(this), runtime) : xAxisVisible ? timeZone === null ? `<span class="axis-label x-label" style="left:50%">${escapeHtml(unavailableTimeZoneText(this))}</span>` : renderXLabels(labels) : ""}
           ${xyPlot ? `<span class="axis-label" style="left:50%;top:50%">Function trend data not loaded</span>` : ""}
-          ${runtime && !runtime.series.some(series => series.points.some(point => point.quality !== 'bad' && point.value !== null)) ? '<span class="axis-label" style="left:50%;top:50%">No trend data</span>' : ''}
+          ${runtime?.measurementProgress && runtime.measurementProgress.available < runtime.measurementProgress.requested
+            ? `<span class="axis-label" role="status" style="right:.4em;top:.4em">${runtime.measurementProgress.available} of ${runtime.measurementProgress.requested} measurement points available</span>`
+            : runtime && !runtime.series.some(series => series.points.some(point => point.quality !== 'bad' && point.value !== null))
+              ? '<span class="axis-label" style="left:50%;top:50%">No trend data</span>' : ''}
           ${!timeAxes.length && xAxisVisible && xAxisLabel ? `<span class="axis-label x-axis-title">${escapeHtml(xAxisLabel)}</span>` : ""}
           ${yAxisVisible && yAxisLabel && !namedValueAxes.length ? `<span class="axis-label y-axis-title">${escapeHtml(yAxisLabel)}</span>` : ""}
         </div>`}
@@ -2021,7 +2046,7 @@ function renderTimeAxes(axes: readonly TimeAxis[], pens: readonly TrendPen[], fl
     const color = readBooleanAttribute(source, "x-axis-in-trend-color", false) && trendIndex >= 0 && pens[trendIndex]
       ? normalizePenColor(pens[trendIndex]!.color, trendIndex) : axis.color;
     const label = source.getAttribute("x-axis-label");
-    const measurementMode = source.getAttribute("rangeType") === "MeasurementPoints";
+    const measurementMode = !runtime && source.getAttribute("rangeType") === "MeasurementPoints";
     const rangeUnavailable = source.getAttribute("rangeType") === "StartEnd" && !fixedRange;
     const rangeLabels = measurementMode ? `<span class="axis-label x-label" style="left:50%">${escapeHtml(source.getAttribute("measurementPoints") ?? "Unknown")} measurement points (timestamps unavailable)</span>`
       : rangeUnavailable ? `<span class="axis-label x-label" style="left:50%">Time range unavailable</span>`
@@ -2212,6 +2237,33 @@ function renderPens(
     const alarms = renderAlarmSymbols(pen, points);
     return `<g data-pen-number="${pen.number}"${pen.trendWindowName ? ` data-trend-window="${escapeHtml(pen.trendWindowName)}"` : ""}${pen.timeAxisName ? ` data-time-axis="${escapeHtml(pen.timeAxisName)}"` : ""}>${area}${line}${markers}${alarms}</g>`;
   }).join("");
+}
+
+function resolveTimeSelection(range: TrendTimeSelection, live: RuntimeTrendData, archive: RuntimeTrendData | undefined, pens: readonly TrendPen[]): RuntimeTrendData {
+  const { from } = range;
+  if ("to" in range) {
+    const matching = archive?.from === from && archive.to === range.to ? archive : live;
+    return { ...matching, ...range };
+  }
+  const requested = range.measurementPoints;
+  const data = archive?.from === from && archive.measurementPoints === requested ? archive : live;
+  const visiblePens = new Set(pens.filter(pen => pen.visible !== false).map(pen => pen.number));
+  const times = new Set<number>();
+  for (const series of data.series) {
+    if (!visiblePens.has(series.number)) continue;
+    for (const point of series.points) {
+      if (point.time >= from && point.value !== null && point.quality !== "bad") times.add(point.time);
+    }
+  }
+  const available = Math.min(requested, times.size);
+  const last = [...times].sort((a, b) => a - b)[available - 1];
+  return {
+    ...data, from, to: Math.max(from + 1, last ?? from), measurementProgress: { requested, available },
+    series: data.series.map(series => ({
+      ...series,
+      points: last === undefined ? [] : series.points.filter(point => point.time >= from && point.time <= last),
+    })),
+  };
 }
 
 function parseRuntimeData(source: HTMLElement, useEmptyFallback = true, attribute = "runtime-data"): RuntimeTrendData | undefined {

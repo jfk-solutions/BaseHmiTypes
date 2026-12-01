@@ -267,6 +267,16 @@ test("time-axis range modes retain fixed endpoints and distinguish missing sampl
   assert.match(rows[4], /Time range unavailable/u);
   control.setAttribute("x-axis-flipped", "true");
   assert.match(control.shadowRoot.innerHTML, /left:0%">[^<]*<br>08:52:13/u);
+  control.setAttribute("runtime-data", JSON.stringify({
+    from: new Date(2018, 6, 19, 9, 4, 0).getTime(),
+    to: new Date(2018, 6, 19, 9, 5, 0).getTime(),
+    series: [],
+  }));
+  const measured = control.shadowRoot.innerHTML.match(/<div class="time-axis [^>]+data-axis-name="Samples"[^>]*>[\s\S]*?<\/div>/u)?.[0];
+  assert.ok(measured);
+  assert.match(measured, /9:04:00AM/u);
+  assert.match(measured, /9:05:00AM/u);
+  assert.doesNotMatch(measured, /timestamps unavailable/u);
 });
 
 test("UTC and resolved project zones control named time labels across date and DST boundaries", () => {
