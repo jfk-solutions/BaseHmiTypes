@@ -210,6 +210,9 @@ export class HmiTrendControl extends HTMLElement {
   private foregroundWindow?: string;
   private foregroundOptions = new Map<string, number[]>();
   private readonly foregroundPens = new Map<string, number>();
+  private readonly trendGroups = new Map<string, TrendPen[]>();
+  private readonly trendVisibility = new Map<number, boolean>();
+  private trendSelectionEditor?: HTMLDialogElement;
   private zoomMode?: TrendZoomMode;
   private zoomArea?: TrendZoomArea;
   private zoomDrag?: TrendZoomDrag;
@@ -243,6 +246,12 @@ export class HmiTrendControl extends HTMLElement {
         ? event.target.closest<HTMLButtonElement>("[data-trend-archive-navigation]") : null;
       if (archiveButton && !archiveButton.disabled) {
         this.navigateArchive(archiveButton.dataset.trendArchiveNavigation);
+        return;
+      }
+      const trendSelectionButton = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-trend-select-trends]") : null;
+      if (trendSelectionButton && !trendSelectionButton.disabled) {
+        this.openTrendSelectionEditor();
         return;
       }
       const foregroundButton = event.target instanceof Element
@@ -377,6 +386,74 @@ export class HmiTrendControl extends HTMLElement {
     this.cancelZoomDrag();
     this.timeRangeEditor?.dialog.remove();
     this.timeRangeEditor = undefined;
+    this.trendSelectionEditor?.remove();
+    this.trendSelectionEditor = undefined;
+  }
+
+  private openTrendSelectionEditor(): void {
+    if (!this.trendGroups.size || this.trendSelectionEditor || this.timeRangeEditor) return;
+    const dialog = this.ownerDocument.createElement("dialog");
+    dialog.className = "trend-editor trend-selection-editor";
+    dialog.setAttribute("aria-label", "Select trends");
+    dialog.innerHTML = `<form><h2>Select trends</h2>
+      <footer><button type="button">Cancel</button><button type="submit">Apply</button></footer></form>`;
+    const form = dialog.querySelector("form")!;
+    const footer = form.querySelector("footer")!;
+    const selections = [...this.trendGroups].map(([windowName, pens]) => {
+      const fieldset = this.ownerDocument.createElement("fieldset");
+      const caption = (pen: TrendPen) => escapeHtml(pen.name || `Trend ${pen.number}`);
+      fieldset.innerHTML = `${windowName ? `<legend>${escapeHtml(windowName)}</legend>` : ""}
+        <label>Trend in front<select>${pens.map(pen => `<option value="${pen.number}">${caption(pen)}</option>`).join("")}</select></label>
+        <div class="trend-visibility">${pens.map(pen => `<label><input type="checkbox" value="${pen.number}"${pen.visible !== false ? " checked" : ""}> ${caption(pen)}</label>`).join("")}</div>`;
+      const select = fieldset.querySelector("select")!;
+      const checks = Array.from(fieldset.querySelectorAll("input"));
+      const current = this.foregroundPens.get(windowName);
+      select.value = String(pens.find(pen => pen.number === current && pen.visible !== false)?.number
+        ?? pens.filter(pen => pen.visible !== false).at(-1)?.number ?? pens[0]!.number);
+      const protectForeground = () => {
+        for (const check of checks) {
+          check.disabled = check.value === select.value;
+          if (check.disabled) check.checked = true;
+        }
+      };
+      select.addEventListener("change", protectForeground);
+      protectForeground();
+      form.insertBefore(fieldset, footer);
+      return { windowName, pens, select, checks };
+    });
+    const close = () => {
+      this.trendSelectionEditor = undefined;
+      dialog.close();
+      dialog.remove();
+      this.renderPreservingWindowScroll();
+      this.root.querySelector<HTMLButtonElement>("[data-trend-select-trends]:not(:disabled)")?.focus({ preventScroll: true });
+    };
+    footer.querySelector('button[type="button"]')!.addEventListener("click", close);
+    dialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      close();
+    });
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const windows = selections.map(({windowName, pens, select, checks}) => {
+        const foreground = Number(select.value);
+        this.foregroundPens.set(windowName, foreground);
+        const visible: number[] = [];
+        for (const [index, check] of checks.entries()) {
+          const pen = pens[index]!;
+          if (check.checked !== (pen.visible !== false)) this.trendVisibility.set(pen.number, check.checked);
+          if (check.checked) visible.push(pen.number);
+        }
+        return { windowName: windowName || undefined, foreground, visible };
+      });
+      close();
+      this.dispatchEvent(new CustomEvent("hmi-trend-selection-change", {
+        bubbles: true, composed: true, detail: { windows },
+      }));
+    });
+    this.trendSelectionEditor = dialog;
+    this.root.append(dialog);
+    dialog.showModal();
   }
 
   private openTimeRangeEditor(): void {
@@ -386,7 +463,7 @@ export class HmiTrendControl extends HTMLElement {
     const from = new Date(interval.from), to = new Date(interval.to);
     if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime())) return;
     const dialog = this.ownerDocument.createElement("dialog");
-    dialog.className = "trend-time-range-editor";
+    dialog.className = "trend-editor trend-time-range-editor";
     dialog.setAttribute("aria-label", "Select time range");
     dialog.innerHTML = `<form>
       <h2>Select time range</h2>
@@ -927,7 +1004,7 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private render(): void {
-    if (this.timeRangeEditor) return;
+    if (this.timeRangeEditor || this.trendSelectionEditor) return;
     const availableData = this.pausedSnapshot ?? parseRuntimeData(this, false);
     const data = availableData ?? parseRuntimeData(this);
     const computed = getComputedStyle(this);
@@ -941,7 +1018,9 @@ export class HmiTrendControl extends HTMLElement {
     const axesByName = new Map(savedValueAxes.map(axis => [axis.valueAxisName, axis]));
     const savedPens = parsePens(this.getAttribute("pens")).map(pen => {
       const axis = pen.valueAxisName ? axesByName.get(pen.valueAxisName) : undefined;
-      return axis ? { ...pen, ...axis, number: pen.number, trendWindowName: pen.trendWindowName, timeAxisName: pen.timeAxisName, renderWindowName: axis.trendWindowName ?? pen.trendWindowName } : pen;
+      const configured = axis ? { ...pen, ...axis, number: pen.number, trendWindowName: pen.trendWindowName, timeAxisName: pen.timeAxisName, renderWindowName: axis.trendWindowName ?? pen.trendWindowName } : pen;
+      const visible = this.trendVisibility.get(pen.number);
+      return visible === undefined ? configured : { ...configured, visible };
     });
     const trendWindows = parseTrendWindows(this.getAttribute("trend-windows"));
     const separateScrollbars = trendWindows.length > 1 && !readBooleanAttribute(this, "connect-trend-windows", true);
@@ -986,9 +1065,12 @@ export class HmiTrendControl extends HTMLElement {
     const defaultWindow = trendWindows[0]?.name ?? "";
     const eligibleWindows = trendWindows.length ? visibleTrendWindows.map(window => window.name) : [""];
     this.foregroundOptions.clear();
+    this.trendGroups.clear();
     if (!xyPlot) for (const name of eligibleWindows) {
-      const options = [...new Set(visiblePens.filter(pen => !trendWindows.length ||
-        (pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow) === name).map(pen => pen.number))];
+      const members = pens.filter(pen => !trendWindows.length ||
+        (pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow) === name);
+      if (members.length) this.trendGroups.set(name, members);
+      const options = [...new Set(members.filter(pen => pen.visible !== false).map(pen => pen.number))];
       if (options.length > 1) this.foregroundOptions.set(name, options);
     }
     if (this.foregroundWindow === undefined || !this.foregroundOptions.has(this.foregroundWindow))
@@ -1143,7 +1225,7 @@ export class HmiTrendControl extends HTMLElement {
     const toolbarScrollLeft = previousToolbar?.scrollLeft ?? 0;
     const focused = this.root.activeElement;
     const focusedIndex = previousToolbar && focused ? Array.from(previousToolbar.children).indexOf(focused) : -1;
-    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable, this.foregroundWindow !== undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
+    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable, this.foregroundWindow !== undefined, this.trendGroups.size > 0)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
     this.root.innerHTML = `
       <style>
         :host {
@@ -1222,7 +1304,7 @@ export class HmiTrendControl extends HTMLElement {
         }
         .configured-toolbar-button[aria-pressed="true"] { border-style: inset; }
 
-        .trend-time-range-editor {
+        .trend-editor {
           width: min(24rem, calc(100vw - 2rem));
           border: 1px solid currentColor;
           border-radius: 6px;
@@ -1231,18 +1313,20 @@ export class HmiTrendControl extends HTMLElement {
           background: Canvas;
           font: 14px/1.4 system-ui, sans-serif;
         }
-        .trend-time-range-editor::backdrop { background: rgb(0 0 0 / 35%); }
-        .trend-time-range-editor form, .trend-time-range-editor label { display: grid; gap: .4rem; }
-        .trend-time-range-editor form { gap: .8rem; }
-        .trend-time-range-editor [hidden] { display: none; }
-        .trend-time-range-editor h2, .trend-time-range-editor p { margin: 0; }
-        .trend-time-range-editor h2 { font-size: 1.15rem; }
-        .trend-time-range-editor input, .trend-time-range-editor select, .trend-time-range-editor button {
+        .trend-editor::backdrop { background: rgb(0 0 0 / 35%); }
+        .trend-editor form, .trend-editor label { display: grid; gap: .4rem; }
+        .trend-editor form { gap: .8rem; }
+        .trend-editor [hidden] { display: none; }
+        .trend-editor h2, .trend-editor p { margin: 0; }
+        .trend-editor h2 { font-size: 1.15rem; }
+        .trend-editor input, .trend-editor select, .trend-editor button {
           min-width: 0;
           padding: .3rem .5rem;
           font: inherit;
         }
-        .trend-time-range-editor footer { display: flex; justify-content: flex-end; gap: .5rem; }
+        .trend-editor footer { display: flex; justify-content: flex-end; gap: .5rem; }
+        .trend-selection-editor fieldset { display: grid; min-width: 0; gap: .6rem; }
+        .trend-selection-editor .trend-visibility label { display: flex; align-items: baseline; }
 
         .pen-chip {
           flex: none;
@@ -1730,7 +1814,7 @@ function isEnabledTrendButton(button: Record<string, unknown>): boolean {
   return button.visible !== false && button.enabled !== false && button.active !== false;
 }
 
-function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined, timeRangeAvailable: boolean, foregroundAvailable: boolean): string {
+function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean, relativeAxis: boolean | undefined, zoomMode: TrendZoomMode | null | undefined, timeRangeAvailable: boolean, foregroundAvailable: boolean, trendSelectionAvailable: boolean): string {
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
   const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
@@ -1756,6 +1840,10 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
     if (button.selectsTimeRange === true) {
       const disabled = !timeRangeAvailable || !isEnabledTrendButton(button);
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-select-time-range="" aria-haspopup="dialog"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>Select time range</button>`;
+    }
+    if (button.selectsTrends === true) {
+      const disabled = !trendSelectionAvailable || !isEnabledTrendButton(button);
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-select-trends="" aria-haspopup="dialog"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>Select trends</button>`;
     }
     const navigation = button.archiveNavigation;
     if (isArchiveNavigation(navigation)) {

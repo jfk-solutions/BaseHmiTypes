@@ -6588,6 +6588,8 @@ public partial class HmiScreenToHtmlConverter
                 AddTrendJsonBoolean(properties, "togglesRelativeAxis", true);
             if (button.SelectsTimeRange)
                 AddTrendJsonBoolean(properties, "selectsTimeRange", true);
+            if (button.SelectsTrends)
+                AddTrendJsonBoolean(properties, "selectsTrends", true);
             AddTrendJsonString(properties, "zoomCommand", button.ZoomCommand?.ToString());
             AddTrendJsonString(properties, "archiveNavigation", button.ArchiveNavigation?.ToString());
             AddTrendJsonString(properties, "foregroundNavigation", button.ForegroundNavigation?.ToString());

@@ -13,6 +13,7 @@ public sealed class HmiTrendToolbarButton
     public bool TogglesDisplayUpdate { get; set; }
     public bool TogglesRelativeAxis { get; set; }
     public bool SelectsTimeRange { get; set; }
+    public bool SelectsTrends { get; set; }
     public HmiTrendZoomCommand? ZoomCommand { get; set; }
     public HmiTrendArchiveNavigation? ArchiveNavigation { get; set; }
     public HmiTrendForegroundNavigation? ForegroundNavigation { get; set; }
