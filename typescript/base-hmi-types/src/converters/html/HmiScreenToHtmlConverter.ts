@@ -6348,6 +6348,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
     togglesDisplayUpdate: button.togglesDisplayUpdate ? true : undefined,
     togglesRelativeAxis: button.togglesRelativeAxis ? true : undefined,
     selectsTimeRange: button.selectsTimeRange ? true : undefined,
+    selectsTrends: button.selectsTrends ? true : undefined,
     zoomCommand: button.zoomCommand,
     archiveNavigation: button.archiveNavigation,
     foregroundNavigation: button.foregroundNavigation,
