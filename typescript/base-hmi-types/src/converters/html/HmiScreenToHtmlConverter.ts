@@ -3736,6 +3736,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
     resolveStaticValue(alarmControl.enabled, context, tryConvertFaceplateBooleanValue) === true;
   const showSortIcon = resolveStaticValue(alarmControl.showSortIcon, context, tryConvertFaceplateBooleanValue) === true;
   const showSortIndex = resolveStaticValue(alarmControl.showSortIndex, context, tryConvertFaceplateBooleanValue) === true;
+  const showRowLabels = resolveStaticValue(alarmControl.showRowLabels, context, tryConvertFaceplateBooleanValue) === true &&
+    (visibleColumns.length > 0 || columns.length === 0);
 
   html.push("<hmi-alarm-control");
   appendCommonAttributes(
@@ -3765,6 +3767,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   appendAttribute(html, "data-show-sort-index", resolvePropertyPreview(alarmControl.showSortIndex));
   appendAttribute(html, "data-auto-complete-rows", resolvePropertyPreview(alarmControl.autoCompleteRows));
   appendAttribute(html, "data-auto-complete-columns", resolvePropertyPreview(alarmControl.autoCompleteColumns));
+  appendAttribute(html, "data-show-row-labels", resolvePropertyPreview(alarmControl.showRowLabels));
+  appendAttribute(html, "data-row-label-alignment", resolvePropertyPreview(alarmControl.rowLabelAlignment));
   appendAttribute(html, "data-time-base", resolvePropertyPreview(alarmControl.timeBase));
   appendAttribute(html, "data-shorten-cell-contents", resolvePropertyPreview(alarmControl.shortenCellContents));
   appendAttribute(html, "data-shorten-column-titles", resolvePropertyPreview(alarmControl.shortenColumnTitles));
@@ -3856,8 +3860,12 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   html.push('"');
   appendAlarmViewSettings(html, selectedSet, context);
   html.push(" style=\"", createAlarmTableStyle(alarmControl, selectedSet, context), "\">");
-  if (visibleColumns.length > 0) {
+  if (visibleColumns.length > 0 || showRowLabels) {
     html.push("<colgroup>");
+    if (showRowLabels) {
+      html.push('<col data-alarm-row-label="" style="width: 3em;">');
+      if (visibleColumns.length === 0) html.push("<col>");
+    }
     for (const column of visibleColumns) {
       html.push("<col");
       appendAttribute(html, "data-column-type", column.type);
@@ -3889,6 +3897,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   if (showHeader && columnHeaderType !== 0 && (visibleColumns.length > 0 || columns.length === 0)) {
     const headerCellStyle = createAlarmTableHeaderCellStyle(alarmControl, gridCellStyle, context, selectedSet);
     html.push("<thead><tr>");
+    if (showRowLabels) html.push('<th aria-hidden="true" style="', headerCellStyle, '"></th>');
     if (visibleColumns.length === 0)
       html.push("<th style=\"", headerCellStyle, "\">", escapeHtml(resolveAlarmViewLabel(alarmControl.viewKind)), "</th>");
     let headingIndex = 0;
@@ -3949,7 +3958,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
     html.push("</tr></thead>");
   }
   html.push("<tbody><tr><td");
-  appendAttribute(html, "colspan", Math.max(visibleColumns.length, 1).toString());
+  appendAttribute(html, "colspan", (Math.max(visibleColumns.length, 1) + (showRowLabels ? 1 : 0)).toString());
   html.push(" style=\"text-align: center;", gridCellStyle, createAlarmShorteningStyle(alarmControl.shortenCellContents));
   appendColorStyle(html, "background-color", alarmControl.selectionBackgroundColor);
   appendColorStyle(html, "color", alarmControl.selectionForegroundColor);
@@ -3961,6 +3970,11 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
     html.push(rowHeight === 0 ? "height: auto;" : `height: ${toCss(rowHeight)}px;`);
   html.push("\">Alarm data not loaded</td></tr></tbody></table>");
   html.push('<template data-hmi-alarm-row><tr>');
+  if (showRowLabels) {
+    const alignment = getStaticValue(alarmControl.rowLabelAlignment) ?? HmiHorizontalAlignment.Left;
+    html.push('<th scope="row" data-alarm-row-label="" style="', gridCellStyle,
+      'white-space: nowrap; overflow: hidden; text-align: ', horizontalAlignmentToCss(alignment), ';"></th>');
+  }
   const rowColumns = visibleColumns.length ? visibleColumns : columns.length ? [] : [Object.assign(new HmiAlarmColumn(), {type: HmiAlarmColumnType.Message})];
   for (const column of rowColumns) {
     html.push('<td'); appendAttribute(html, "data-column-type", column.type); appendAttribute(html, "data-column-source-type", column.sourceType);
