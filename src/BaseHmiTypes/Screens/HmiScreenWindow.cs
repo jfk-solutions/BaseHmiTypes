@@ -17,6 +17,8 @@ public class HmiScreenWindow : HmiWindowBase
     public bool? AllowScreenNameFallback { get; set; }
     /// <summary>Omits the window from the preview when it has no configured screen.</summary>
     public bool HideWhenScreenUnconfigured { get; set; }
+    /// <summary>Prefix applied to tag values read by the referenced screen.</summary>
+    public HmiProperty<string>? ScreenTagPrefix { get; set; }
 
     public HmiProperty<bool>? TabIntoWindow { get; set; }
 

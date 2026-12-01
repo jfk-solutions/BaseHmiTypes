@@ -913,10 +913,11 @@ public partial class HmiScreenToHtmlConverter
         }
         else
         {
+            var childContext = context.WithTagPrefix(ResolveTagSnapshotValue(screenWindow.ScreenTagPrefix, context, allowTypeConversion: false));
             var contentStyle = CreateScreenWindowContentStyle(screenWindow, resolved, context);
             if (contentStyle == null)
             {
-                html.Append(await ConvertCoreAsync(resolved, project, context, false, screenStack, cancellationToken).ConfigureAwait(false));
+                html.Append(await ConvertCoreAsync(resolved, project, childContext, false, screenStack, cancellationToken).ConfigureAwait(false));
             }
             else
             {
@@ -925,7 +926,7 @@ public partial class HmiScreenToHtmlConverter
                 html.Append("><div");
                 AppendAttribute(html, "style", CreateScreenWindowTransformStyle(screenWindow, resolved, context));
                 html.Append(">");
-                html.Append(await ConvertCoreAsync(resolved, project, context, false, screenStack, cancellationToken).ConfigureAwait(false));
+                html.Append(await ConvertCoreAsync(resolved, project, childContext, false, screenStack, cancellationToken).ConfigureAwait(false));
                 html.Append("</div></div>");
             }
         }
@@ -4481,7 +4482,7 @@ public partial class HmiScreenToHtmlConverter
         if (property is HmiTagProperty<T> tag &&
             tag.BindingSettings is null or { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: null } &&
             (tag.BindingSettings?.TagName ?? tag.TagName) is { } tagName &&
-            context.Options.TagValues?.TryGetValue(tagName, out var value) == true &&
+            context.TryGetTagValue(tagName, out var value) &&
             (allowTypeConversion || value is T) &&
             TryConvertPreviewValue(value, out T? converted))
         {
@@ -6421,7 +6422,7 @@ public partial class HmiScreenToHtmlConverter
         if (property is HmiDynamicProperty<T> dynamicProperty &&
             dynamicProperty.BindingSettings is { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: { MappingTable: { } table } converter } settings &&
             (settings.TagName ?? (property as HmiTagProperty<T>)?.TagName) is { } tagName &&
-            context.Options.TagValues?.TryGetValue(tagName, out var tagValue) == true &&
+            context.TryGetTagValue(tagName, out var tagValue) &&
             table.TryEvaluate(tagValue, context.Options.MultiBitSelection, out var entry))
             return (converter, entry);
 
@@ -7237,7 +7238,8 @@ public partial class HmiScreenToHtmlConverter
             HashSet<string> svgDefinitionKeys,
             double positionOffsetX = 0,
             double positionOffsetY = 0,
-            IReadOnlyDictionary<string, HmiFaceplateInterfaceValue>? faceplateInterfaceValues = null)
+            IReadOnlyDictionary<string, HmiFaceplateInterfaceValue>? faceplateInterfaceValues = null,
+            string? tagPrefix = null)
         {
             Options = options;
             EffectiveProperties = effectiveProperties;
@@ -7245,6 +7247,7 @@ public partial class HmiScreenToHtmlConverter
             PositionOffsetX = positionOffsetX;
             PositionOffsetY = positionOffsetY;
             FaceplateInterfaceValues = faceplateInterfaceValues ?? EmptyFaceplateInterfaceValues;
+            TagPrefix = tagPrefix;
         }
 
         public HmiHtmlConvertOptions Options { get; }
@@ -7259,6 +7262,30 @@ public partial class HmiScreenToHtmlConverter
         public double PositionOffsetY { get; }
 
         public IReadOnlyDictionary<string, HmiFaceplateInterfaceValue> FaceplateInterfaceValues { get; }
+        private string? TagPrefix { get; }
+
+        public HmiHtmlConvertContext WithTagPrefix(string? tagPrefix) =>
+            !string.IsNullOrEmpty(TagPrefix) || string.IsNullOrEmpty(tagPrefix) ? this :
+                new(Options, EffectiveProperties, SvgDefinitionKeys, PositionOffsetX, PositionOffsetY, FaceplateInterfaceValues, tagPrefix);
+
+        public bool TryGetTagValue(string name, out object? value)
+        {
+            value = null;
+            if (Options.TagValues is not { } tags) return false;
+            if (TagPrefix is null) return tags.TryGetValue(name, out value);
+
+            var separator = name.IndexOf("::", StringComparison.Ordinal);
+            if (separator < 0) return tags.TryGetValue(TagPrefix + name, out value);
+            var qualifier = name[..separator];
+            var localName = name[(separator + 2)..];
+            var scopedName = qualifier.ToUpperInvariant() switch
+            {
+                "@NOTP" or "@NOP" => localName,
+                "@NOSP" => TagPrefix + localName,
+                _ => name[..(separator + 2)] + TagPrefix + localName
+            };
+            return tags.TryGetValue(scopedName, out value);
+        }
 
         public string AllocateSvgDefinitionKey(HmiShapeBase item)
         {
@@ -7287,7 +7314,7 @@ public partial class HmiScreenToHtmlConverter
             };
             return profile is null || ReferenceEquals(profile, EffectiveProperties.DefaultProfile) ? this
                 : new HmiHtmlConvertContext(Options, new HmiEffectivePropertyResolver(profile),
-                    SvgDefinitionKeys, PositionOffsetX, PositionOffsetY, FaceplateInterfaceValues);
+                    SvgDefinitionKeys, PositionOffsetX, PositionOffsetY, FaceplateInterfaceValues, TagPrefix);
         }
 
         public HmiHtmlConvertContext WithPositionOffset(double offsetX, double offsetY)
@@ -7298,7 +7325,8 @@ public partial class HmiScreenToHtmlConverter
                 SvgDefinitionKeys,
                 PositionOffsetX + offsetX,
                 PositionOffsetY + offsetY,
-                FaceplateInterfaceValues);
+                FaceplateInterfaceValues,
+                TagPrefix);
         }
 
         public HmiHtmlConvertContext WithFaceplateInterfaceValues(
@@ -7327,7 +7355,8 @@ public partial class HmiScreenToHtmlConverter
                 SvgDefinitionKeys,
                 PositionOffsetX,
                 PositionOffsetY,
-                dictionary);
+                dictionary,
+                TagPrefix);
         }
 
         public bool TryGetFaceplateInterfaceValue(string? name, out object? value)
