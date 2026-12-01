@@ -3,6 +3,7 @@ import { HmiWidgetBase } from "./HmiWidgetBase.js";
 import { HmiState } from "./HmiState.js";
 import { HmiEnterHandshakeSettings } from "./HmiEnterHandshakeSettings.js";
 import { HmiStateTriggerMode } from "./HmiStateTriggerMode.js";
+import { HmiTextListSort } from "./HmiTextListSort.js";
 
 export interface HmiSelectionGroupItem {
   text?: string;
@@ -19,6 +20,8 @@ export abstract class HmiSelectionGroupBase extends HmiWidgetBase {
   indicator?: HmiProperty<number>;
   readonly items: HmiSelectionGroupItem[] = [];
   textListReference?: HmiProperty<string>;
+  textListOutputValue?: HmiProperty<number>;
+  textListSort?: HmiProperty<HmiTextListSort>;
   selectedIndex?: HmiProperty<number>;
   /** The one-based row number supplied by a native selection binding. */
   selectedRowNumber?: HmiProperty<number>;

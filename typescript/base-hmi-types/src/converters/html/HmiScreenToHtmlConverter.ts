@@ -367,10 +367,10 @@ export class HmiScreenToHtmlConverter {
       await appendSelectionGroup(html, "hmi-radio-button-group", item, project, context, signal);
     } else if (item instanceof HmiComboBox) {
       reportItemDiagnostic(item, context, "HmiComboBox", false);
-      appendComboBox(html, item, context);
+      await appendSelectionList(html, item, project, context, signal);
     } else if (item instanceof HmiListBox) {
       reportItemDiagnostic(item, context, "HmiListBox", false);
-      appendListBox(html, item, context);
+      await appendSelectionList(html, item, project, context, signal);
     } else if (item instanceof HmiButton) {
       reportItemDiagnostic(item, context, "HmiButton", false);
       await appendButton(html, item, project, context, signal);
@@ -5199,9 +5199,7 @@ function appendSelectionGroupCaption(html: string[], text: HmiMultilingualText |
 
 async function resolveSelectionGroupTextRows(selectionGroup: HmiSelectionGroupBase,
   project: IHmiProject | undefined, context: HmiHtmlConvertContext, signal?: AbortSignal): Promise<HmiTextListEntry[]> {
-  if (project === undefined || selectionGroup.textListReference === undefined) return [];
-  const reference = resolveTagSnapshotValue(selectionGroup.textListReference, context, value => typeof value === "string" ? value : undefined);
-  const list = await resolveProjectList(reference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
+  const list = await resolveSelectionTextList(selectionGroup, project, context, signal);
   const limit = list?.rangeType === HmiListRangeType.Binary ? 32 : list?.rangeType === HmiListRangeType.Bit ? 2 : 0;
   if (list === undefined || limit === 0) return [];
 
@@ -5214,20 +5212,23 @@ async function resolveSelectionGroupTextRows(selectionGroup: HmiSelectionGroupBa
   return [...byBit.values()].sort((left, right) => left.from - right.from);
 }
 
-function appendListBox(html: string[], listBox: HmiListBox, context: HmiHtmlConvertContext): void {
-  appendSelectionList(html, listBox, context);
+async function resolveSelectionTextList(selectionGroup: HmiSelectionGroupBase,
+  project: IHmiProject | undefined, context: HmiHtmlConvertContext, signal?: AbortSignal): Promise<HmiTextList | undefined> {
+  if (project === undefined || selectionGroup.textListReference === undefined) return undefined;
+  const reference = resolveTagSnapshotValue(selectionGroup.textListReference, context, value => typeof value === "string" ? value : undefined);
+  return resolveProjectList(reference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
 }
 
-function appendComboBox(html: string[], comboBox: HmiComboBox, context: HmiHtmlConvertContext): void {
-  appendSelectionList(html, comboBox, context);
-}
-
-function appendSelectionList(
+async function appendSelectionList(
   html: string[],
   selectionGroup: HmiSelectionGroupBase,
+  project: IHmiProject | undefined,
   context: HmiHtmlConvertContext,
-): void {
-  const selectedFields = selectionGroup instanceof HmiListBox
+  signal?: AbortSignal,
+): Promise<void> {
+  const list = await resolveSelectionTextList(selectionGroup, project, context, signal);
+  const hasLinkedRows = list?.rangeType === HmiListRangeType.Decimal && list.entries.length > 0;
+  const selectedFields = !hasLinkedRows && selectionGroup instanceof HmiListBox
     ? resolveSelectionMaskSnapshot(selectionGroup.selectedFields, context)
       ?? getStaticValue(selectionGroup.selectedFields)
     : undefined;
@@ -5239,9 +5240,23 @@ function appendSelectionList(
     const row = resolveFiniteTagSnapshotNumber(selectionGroup.selectedRowNumber, context);
     if (row >= 1 && row <= selectionGroup.states.length && Number.isInteger(row)) selectedIndex = row - 1;
   }
-  const selectedState = selectionGroup.states.find(candidate => selectedValue !== undefined && candidate.value === selectedValue)
-    ?? (selectedIndex >= 0 && selectedIndex < selectionGroup.states.length ? selectionGroup.states[selectedIndex] : undefined)
-    ?? selectionGroup.states[0];
+  let rows: readonly HmiState[];
+  let selectedState: HmiState | undefined;
+  if (hasLinkedRows) {
+    const linkedRows = createTextListStates(list);
+    const output = resolveFiniteTagSnapshotNumber(selectionGroup.textListOutputValue, context);
+    selectedState = linkedRows.find(state => matchesStateValue(state, output)) ?? linkedRows.find(state => state.isDefault);
+    const sort = resolveTagSnapshotValue(selectionGroup.textListSort, context, snapshot => {
+      const mode = tryConvertFaceplateDoubleValue(snapshot);
+      return mode === 0 || mode === 1 || mode === 2 ? mode as HmiTextListSort : undefined;
+    });
+    rows = getSortedTextListStates(linkedRows, sort, context);
+  } else {
+    rows = selectionGroup.states;
+    selectedState = rows.find(candidate => selectedValue !== undefined && candidate.value === selectedValue)
+      ?? (selectedIndex >= 0 && selectedIndex < rows.length ? rows[selectedIndex] : undefined)
+      ?? rows[0];
+  }
 
   html.push("<select");
   appendCommonAttributes(html, selectionGroup, context, true,
@@ -5250,8 +5265,9 @@ function appendSelectionList(
   if (selectedFields !== undefined) appendAttribute(html, "multiple", "multiple");
   if (getStaticValue(selectionGroup.enabled) === false) appendAttribute(html, "disabled", "disabled");
   html.push(">");
-  for (let index = 0; index < selectionGroup.states.length; index++) {
-    const state = selectionGroup.states[index]!;
+  if (hasLinkedRows && selectedState === undefined)
+    html.push('<option value="" disabled="disabled" hidden="hidden" selected="selected"></option>');
+  for (const [index, state] of rows.entries()) {
     html.push("<option");
     if (state.value !== undefined)
       appendAttribute(html, "value", toCss(state.value));
