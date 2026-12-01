@@ -9,6 +9,8 @@ const trendControlProperties = {
   valueAxes: String,
   xValueAxes: String,
   trendWindows: String,
+  trendWindowDividerWidth: String,
+  trendWindowDividerColor: String,
   reverseTrendWindowOrder: String,
   timeAxes: String,
   displayChartTitle: String,
@@ -269,6 +271,15 @@ export class HmiTrendControl extends HTMLElement {
     const pens = savedPens.map(applyRange);
     const visiblePens = pens.filter(pen => pen.visible !== false);
     if (readBooleanAttribute(this, "reverse-trend-window-order", false)) visibleTrendWindows.reverse();
+    const savedDividerWidth = readNumberAttribute(this, "trend-window-divider-width", 1);
+    const windowDividerWidth = savedDividerWidth >= 0 ? savedDividerWidth : 1;
+    const windowDividerColor = normalizeCssColor(this.getAttribute("trend-window-divider-color"), "", true);
+    const paintWindowDividers = windowDividerWidth > 0 && windowDividerColor !== "";
+    const windowTracks = visibleTrendWindows.map(window => `${toCss(window.spacePortion)}fr`)
+      .join(paintWindowDividers ? ` ${toCss(windowDividerWidth)}px ` : " ");
+    const windowDivider = paintWindowDividers
+      ? `<div class="trend-window-divider" aria-hidden="true" style="background-color:${escapeHtml(windowDividerColor)}"></div>`
+      : "";
     const firstPen = visiblePens[0] ?? pens[0];
     const xValueAxes = xyPlot ? parseXValueAxes(this.getAttribute("x-value-axes")) : [];
     const timeAxes = xyPlot ? [] : parseTimeAxes(this.getAttribute("time-axes"));
@@ -488,8 +499,8 @@ export class HmiTrendControl extends HTMLElement {
         .window-layout {
           left: 2.5%; right: 2.5%; display: grid;
           top: ${plotTop}%; bottom: ${plotBottom}%;
-          grid-template-rows: ${visibleTrendWindows.map(window => `${toCss(window.spacePortion)}fr`).join(" ") || "1fr"};
-          gap: 1px;
+          grid-template-rows: ${windowTracks || "1fr"};
+          row-gap: ${paintWindowDividers ? 0 : toCss(windowDividerWidth)}px;
         }
         .window-layout > hmi-trend-control { min-height: 0; min-width: 0; width: 100%; height: 100%; }
 
@@ -686,7 +697,7 @@ export class HmiTrendControl extends HTMLElement {
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}
         ${showToolbar ? `<div class="toolbar">${renderToolbarButtons(this)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
-        ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name, pens, configuredValueAxes, backgroundColor, foregroundColor, scrolled)}</div>` : `<div class="plot">
+        ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name, pens, configuredValueAxes, backgroundColor, foregroundColor, scrolled, windowDivider)}</div>` : `<div class="plot">
           ${curvesBeforeGrid && curves ? `<svg class="trend-curves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${curves}</svg>` : ""}
           ${rulerBehindGrid ? valueBar + statisticRulers : ""}
           <svg class="grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -800,7 +811,8 @@ function parseTrendWindows(value: string | null): TrendWindow[] {
 
 function renderTrendWindows(
   parent: HmiTrendControl, windows: readonly TrendWindow[], defaultWindow: string, pens: readonly TrendPen[],
-  axes: readonly TrendPen[], backgroundColor: string, foregroundColor: string, scrolled?: RuntimeTrendData,
+  axes: readonly TrendPen[], backgroundColor: string, foregroundColor: string,
+  scrolled: RuntimeTrendData | undefined, windowDivider: string,
 ): string {
   const penWindow = (pen: TrendPen) => pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow;
   const timeAxes = parseTimeAxes(parent.getAttribute("time-axes"));
@@ -819,7 +831,8 @@ function renderTrendWindows(
     const attributes: Record<string, string> = {};
     for (const name of [...HmiTrendControl.observedAttributes, "lang"]) {
       const value = parent.getAttribute(name);
-      if (value !== null && name !== "trend-windows" && name !== "reverse-trend-window-order" && name !== "scroll-bar-visibility")
+      if (value !== null && name !== "trend-windows" && name !== "reverse-trend-window-order" && name !== "scroll-bar-visibility" &&
+        name !== "trend-window-divider-width" && name !== "trend-window-divider-color")
         attributes[name] = value;
     }
     Object.assign(attributes, window.attributes, {
@@ -837,7 +850,7 @@ function renderTrendWindows(
     const css = Object.entries(window.colors).map(([name, color]) => `--hmi-trend-${name}:${color};`).join("");
     const attributeText = Object.entries(attributes).map(([name, value]) => `${name}="${escapeHtml(value)}"`).join(" ");
     return `<hmi-trend-control data-trend-window="${escapeHtml(window.name)}" style="position:relative;display:block;background:${escapeHtml(window.backgroundColor || backgroundColor)};color:${escapeHtml(foregroundColor)};${css}" ${attributeText}></hmi-trend-control>`;
-  }).join("");
+  }).join(windowDivider);
 }
 
 function renderToolbarButtons(source: HTMLElement): string {

@@ -5968,6 +5968,8 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "value-axes", FormatTrendValueAxes(trendControl.ValueAxes, context.CultureInfo));
         AppendAttribute(html, "x-value-axes", FormatTrendXValueAxes(trendControl.XValueAxes));
         AppendAttribute(html, "trend-windows", FormatTrendWindows(trendControl.TrendWindows));
+        AppendStaticAttribute(html, "trend-window-divider-width", trendControl.TrendWindowDividerWidth);
+        AppendStaticAttribute(html, "trend-window-divider-color", trendControl.TrendWindowDividerColor);
         if (trendControl.ReverseTrendWindowOrder)
             AppendAttribute(html, "reverse-trend-window-order", "true");
         AppendAttribute(html, "time-axes", FormatTrendTimeAxes(trendControl.TimeAxes, context.CultureInfo));
