@@ -3475,6 +3475,8 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "data-show-vertical-grid-lines", ResolvePropertyPreview(alarmControl.ShowVerticalGridLines, context));
         AppendAttribute(html, "data-show-horizontal-scrollbar", ResolvePropertyPreview(alarmControl.ShowHorizontalScrollbar, context));
         AppendAttribute(html, "data-show-vertical-scrollbar", ResolvePropertyPreview(alarmControl.ShowVerticalScrollbar, context));
+        AppendAttribute(html, "data-horizontal-scrollbar-visibility", ResolvePropertyPreview(alarmControl.HorizontalScrollBarVisibility, context));
+        AppendAttribute(html, "data-vertical-scrollbar-visibility", ResolvePropertyPreview(alarmControl.VerticalScrollBarVisibility, context));
         AppendAttribute(html, "data-table-background-color", ResolvePropertyPreview(alarmControl.TableBackgroundColor, context));
         AppendAttribute(html, "data-table-foreground-color", ResolvePropertyPreview(alarmControl.TableForegroundColor, context));
         AppendAttribute(html, "data-use-alternating-row-colors", ResolvePropertyPreview(alarmControl.UseAlternatingRowColors, context));
@@ -5944,8 +5946,10 @@ public partial class HmiScreenToHtmlConverter
             ResolveStaticValue(alarmControl.ShowHorizontalScrollbar, context) ? "auto" : "hidden";
         var verticalOverflow = alarmControl.ShowVerticalScrollbar is not null &&
             ResolveStaticValue(alarmControl.ShowVerticalScrollbar, context) ? "auto" : "hidden";
-        horizontalOverflow = ScrollBarOverflow(set?.HorizontalScrollBarVisibility, horizontalOverflow);
-        verticalOverflow = ScrollBarOverflow(set?.VerticalScrollBarVisibility, verticalOverflow);
+        horizontalOverflow = ScrollBarOverflow(set?.HorizontalScrollBarVisibility,
+            ScrollBarOverflow(alarmControl.HorizontalScrollBarVisibility, horizontalOverflow));
+        verticalOverflow = ScrollBarOverflow(set?.VerticalScrollBarVisibility,
+            ScrollBarOverflow(alarmControl.VerticalScrollBarVisibility, verticalOverflow));
         style.Append("overflow-x: ").Append(horizontalOverflow).Append(';')
             .Append("overflow-y: ").Append(verticalOverflow).Append(';');
         if (alarmControl.GridLineColor is not null)

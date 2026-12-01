@@ -190,6 +190,10 @@ public class HmiAlarmControl : HmiControlWindowBase
     public HmiProperty<bool>? ShowHorizontalScrollbar { get; set; }
 
     public HmiProperty<bool>? ShowVerticalScrollbar { get; set; }
+    /// <summary>Horizontal scroll bar visibility: 0 automatic, 1 always visible, 2 hidden.</summary>
+    public HmiProperty<int>? HorizontalScrollBarVisibility { get; set; }
+    /// <summary>Vertical scroll bar visibility: 0 automatic, 1 always visible, 2 hidden.</summary>
+    public HmiProperty<int>? VerticalScrollBarVisibility { get; set; }
 
     public HmiProperty<bool>? ShowOutOfServiceAlarms { get; set; }
 
