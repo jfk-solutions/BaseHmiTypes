@@ -4750,12 +4750,6 @@ public partial class HmiScreenToHtmlConverter
         var selectedIndex = selectionGroup.SelectedIndex is null
             ? -1
             : ResolveStaticValue(selectionGroup.SelectedIndex, context);
-        if (selectedFields is null && selectionGroup.SelectedRowNumber is { } rowNumber)
-        {
-            var row = ResolveFiniteTagSnapshotNumber(rowNumber, context);
-            if (row >= 1 && row <= selectionGroup.States.Count && row == Math.Truncate(row))
-                selectedIndex = (int)row - 1;
-        }
         IList<HmiState> rows;
         HmiState? selectedState;
         if (hasLinkedRows)
@@ -4771,7 +4765,13 @@ public partial class HmiScreenToHtmlConverter
         }
         else
         {
-            rows = selectionGroup.States;
+            rows = GetInlineSelectionRows(selectionGroup, context);
+            if (selectedFields is null && selectionGroup.SelectedRowNumber is { } rowNumber)
+            {
+                var row = ResolveFiniteTagSnapshotNumber(rowNumber, context);
+                if (row >= 1 && row <= rows.Count && row == Math.Truncate(row))
+                    selectedIndex = (int)row - 1;
+            }
             selectedState = rows.FirstOrDefault(candidate => selectedValue is not null && candidate.Value == selectedValue)
                 ?? (selectedIndex >= 0 && selectedIndex < rows.Count ? rows[selectedIndex] : null)
                 ?? rows.FirstOrDefault();
@@ -4803,6 +4803,18 @@ public partial class HmiScreenToHtmlConverter
             html.Append("</option>");
         }
         html.Append("</select>");
+    }
+
+    private static IList<HmiState> GetInlineSelectionRows(HmiSelectionGroupBase selectionGroup, HmiHtmlConvertContext context)
+    {
+        var states = selectionGroup.States;
+        if (!TryGetDirectTagSnapshot(selectionGroup.ConfiguredStateCount, context, out var snapshot) ||
+            snapshot is bool || !TryConvertPreviewValue<double>(snapshot, out var count) ||
+            count is not (>= 1 and <= 32000) || count != Math.Truncate(count) || count == states.Count)
+            return states;
+
+        return Enumerable.Range(0, (int)count)
+            .Select(index => index < states.Count ? states[index] : new HmiState { Value = index }).ToArray();
     }
 
     private static async ValueTask AppendSelectionGroupItemAsync(
