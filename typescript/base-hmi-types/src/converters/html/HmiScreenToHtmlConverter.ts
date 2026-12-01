@@ -6344,6 +6344,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   if (trendControl.toolbarButtons.length > 0) appendAttribute(html, "toolbar-buttons", JSON.stringify(trendControl.toolbarButtons.map(button=>({
     controlId: button.controlId,
     togglesValueRuler: button.togglesValueRuler ? true : undefined,
+    togglesStatisticsRulers: button.togglesStatisticsRulers ? true : undefined,
     active: getStaticValue(button.active),
     sourceType:button.sourceType, visible:getStaticValue(button.visible), enabled:getStaticValue(button.enabled),
     order:getStaticValue(button.order), beginGroup:getStaticValue(button.beginGroup), tooltip:button.tooltip?.getText(context.options.cultureLcid),

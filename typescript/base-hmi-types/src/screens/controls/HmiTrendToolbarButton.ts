@@ -6,6 +6,7 @@ export class HmiTrendToolbarButton {
   /** Native toolbar command ID, distinct from an opaque source type. */
   controlId?: number;
   togglesValueRuler = false;
+  togglesStatisticsRulers = false;
   sourceType?: string;
   visible?: HmiProperty<boolean>;
   enabled?: HmiProperty<boolean>;
