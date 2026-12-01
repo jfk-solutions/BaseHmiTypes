@@ -79,6 +79,7 @@ public class HmiAlarmControl : HmiControlWindowBase
 
     public HmiProperty<bool>? ShowToolbarTooltips { get; set; }
     public HmiProperty<HmiVerticalAlignment>? ToolbarAlignment { get; set; }
+    public HmiProperty<int>? ToolbarButtonSize { get; set; }
 
     public HmiProperty<bool>? UseToolbarBackgroundColor { get; set; }
 

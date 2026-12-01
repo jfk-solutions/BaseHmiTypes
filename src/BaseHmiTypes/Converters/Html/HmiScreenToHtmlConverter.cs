@@ -3735,6 +3735,13 @@ public partial class HmiScreenToHtmlConverter
         var showToolbar = alarmControl.ShowToolbar is not null && ResolveStaticValue(alarmControl.ShowToolbar, context);
         if (showToolbar || showAcknowledgeButton || showHelpButton)
         {
+            string? buttonSizeStyle = null;
+            if (alarmControl.ToolbarButtonSize is not null)
+            {
+                var buttonSize = ResolveStaticValue(alarmControl.ToolbarButtonSize, context);
+                var pixels = ToCss(Math.Max(1, buttonSize == 0 ? 28 : buttonSize));
+                buttonSizeStyle = $"min-width: {pixels}px; min-height: {pixels}px;";
+            }
             var toolbarStyle = new StringBuilder("flex: 0 0 auto; ");
             toolbarStyle.Append(atTop ? "border-bottom: 1px solid currentColor; " : "border-top: 1px solid currentColor; ");
             toolbarStyle.Append("padding: 2px 4px;");
@@ -3751,6 +3758,7 @@ public partial class HmiScreenToHtmlConverter
                     if (ResolveStaticValue(button.BeginGroup, context))
                         html.Append("<span class=\"hmi-toolbar-separator\" aria-hidden=\"true\" style=\"display: inline-block; height: 1.2em; border-inline-start: 1px solid currentColor; margin-inline: .35em; vertical-align: middle;\"></span>");
                     html.Append("<button type=\"button\" disabled");
+                    AppendAttribute(html, "style", buttonSizeStyle);
                     AppendAttribute(html, "data-button-type", button.Type.ToString());
                     if (button.Type == HmiAlarmToolbarButtonType.AcknowledgeSelected) AppendAttribute(html, "data-alarm-action", "acknowledge");
                     AppendAttribute(html, "data-enabled", ResolvePropertyPreview(button.Enabled, context));
@@ -3762,7 +3770,11 @@ public partial class HmiScreenToHtmlConverter
             else
             {
                 if (showAcknowledgeButton)
-                    html.Append("<button type=\"button\" data-alarm-action=\"acknowledge\" disabled>Acknowledge</button>");
+                {
+                    html.Append("<button type=\"button\" data-alarm-action=\"acknowledge\" disabled");
+                    AppendAttribute(html, "style", buttonSizeStyle);
+                    html.Append(">Acknowledge</button>");
+                }
                 if (showAcknowledgeButton && showHelpButton)
                     html.Append(" · ");
                 if (showHelpButton)
