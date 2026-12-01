@@ -3,6 +3,8 @@ import type { HmiAlarmDisplayData } from "../../typescript/base-hmi-types/dist/s
 /** Presentation only: the host owns filtering, acquisition, alarm state and acknowledgement. */
 export class HmiAlarmControlElement extends HTMLElement {
   private snapshot?: HmiAlarmDisplayData;
+  private unloadedRow?: HTMLTableRowElement;
+  private rowResizeObserver?: ResizeObserver;
   constructor() {
     super();
     this.addEventListener("pointerdown", event => {
@@ -49,25 +51,33 @@ export class HmiAlarmControlElement extends HTMLElement {
   setAlarmData(data: HmiAlarmDisplayData): void { this.alarmData = data; }
   connectedCallback(): void {
     queueMicrotask(() => {
+      if (!this.isConnected) return;
       this.refresh();
+      if (this.dataset.autoCompleteRows === "true") {
+        this.rowResizeObserver ??= new ResizeObserver(() => this.refresh());
+        this.rowResizeObserver.observe(this);
+      }
       for (const handle of this.querySelectorAll<HTMLElement>("[data-alarm-column-resize]"))
         handle.setAttribute("aria-valuenow", String(handle.closest("th")?.offsetWidth ?? 0));
     });
   }
+  disconnectedCallback(): void { this.rowResizeObserver?.disconnect(); }
   /** Reapply the process image after a host updates static layout or binding properties. */
   refresh(): void {
     const table = this.querySelector<HTMLTableElement>("table.hmi-alarm-table");
     const template = this.querySelector<HTMLTemplateElement>("template[data-hmi-alarm-row]");
-    const body = table?.tBodies[0]; if (!body || !template) return;
-    const height = Number(table!.dataset.viewRowHeight);
-    if (!this.snapshot && !(height > 0)) return;
-    const nodes = (this.snapshot?.rows ?? []).map(alarm => {
+    const body = table?.tBodies[0]; if (!table || !body || !template) return;
+    const height = Number(table.dataset.viewRowHeight);
+    const completeRows = this.dataset.autoCompleteRows;
+    if (completeRows !== undefined) this.unloadedRow ??= body.rows[0];
+    if (!this.snapshot && !(height > 0) && completeRows === undefined) return;
+    const nodes: Node[] = (this.snapshot?.rows ?? []).map(alarm => {
       const fragment = template.content.cloneNode(true) as DocumentFragment;
       const row = fragment.querySelector<HTMLTableRowElement>("tr")!;
       row.dataset.alarmKey = alarm.key; row.dataset.alarmActive = String(alarm.active); row.dataset.alarmAcknowledged = String(alarm.acknowledged);
       const selected = this.snapshot!.selectedKeys?.includes(alarm.key) ?? false;
       row.setAttribute("aria-selected", String(selected));
-      const height = Number(table!.dataset.viewRowHeight); if (Number.isFinite(height) && height > 0) row.style.height = `${height}px`;
+      if (Number.isFinite(height) && height > 0) row.style.height = `${height}px`;
       if (selected) {
         row.style.backgroundColor = table!.dataset.viewSelectionBackgroundColor ?? this.dataset.selectionBackgroundColor ?? "Highlight";
         row.style.color = table!.dataset.viewSelectionForegroundColor ?? this.dataset.selectionForegroundColor ?? "HighlightText";
@@ -78,22 +88,48 @@ export class HmiAlarmControlElement extends HTMLElement {
       }
       return fragment;
     });
+    if (!this.snapshot && completeRows !== undefined && this.unloadedRow) nodes.push(this.unloadedRow);
     // Blank presentation rows preserve the configured grid without inventing alarm records.
-    if (Number.isFinite(height) && height > 0) {
-      const available = Math.max(0, this.clientHeight - (table!.tHead?.offsetHeight ?? 0)
-        - [...this.children].filter(child => child !== table && child instanceof HTMLElement).reduce((sum, child) => sum + (child as HTMLElement).offsetHeight, 0));
-      const count = Math.min(1000, Math.ceil(available / height));
-      for (let index = nodes.length; index < count; index++) {
-        const fragment = template.content.cloneNode(true) as DocumentFragment;
-        const row = fragment.querySelector<HTMLTableRowElement>('tr')!;
-        row.setAttribute('aria-hidden', 'true'); row.dataset.alarmPlaceholder = 'true'; row.style.height = `${height}px`;
-        nodes.push(fragment);
-      }
+    if (completeRows === undefined && Number.isFinite(height) && height > 0) {
+      const count = Math.min(1000, Math.ceil(this.availableRowHeight(table) / height));
+      for (let index = nodes.length; index < count; index++) nodes.push(emptyAlarmRow(template, height));
     }
     body.replaceChildren(...nodes);
+    if (completeRows === "true")
+      this.completeEmptyRows(table, body, template, height);
     for (const button of this.querySelectorAll<HTMLButtonElement>('button[data-alarm-action="acknowledge"]'))
       button.disabled = button.dataset.enabled === "false" || this.dataset.readOnlyMode === "true" || !(this.snapshot?.rows ?? []).some(row => this.snapshot!.selectedKeys?.includes(row.key) && row.canAcknowledge);
   }
+
+  private availableRowHeight(table: HTMLTableElement): number {
+    let remaining = this.clientHeight - (table.tHead?.offsetHeight ?? 0);
+    for (const child of this.children)
+      if (child !== table && child instanceof HTMLElement) remaining -= child.offsetHeight;
+    return Math.max(0, remaining);
+  }
+
+  private completeEmptyRows(table: HTMLTableElement, body: HTMLTableSectionElement, template: HTMLTemplateElement, height: number): void {
+    const remaining = this.availableRowHeight(table) - body.offsetHeight;
+    if (remaining <= 0) return;
+    const blank = emptyAlarmRow(template, height);
+    if (blank.cells.length === 0) return;
+    for (const cell of blank.cells) cell.textContent = "\u00a0";
+    body.append(blank);
+    const rowHeight = blank.offsetHeight;
+    if (rowHeight <= 0) { blank.remove(); return; }
+    const count = Math.min(1000, Math.ceil(remaining / rowHeight));
+    const otherRows = document.createDocumentFragment();
+    for (let index = 1; index < count; index++) otherRows.append(blank.cloneNode(true));
+    body.append(otherRows);
+  }
+}
+
+function emptyAlarmRow(template: HTMLTemplateElement, height: number): HTMLTableRowElement {
+  const row = template.content.querySelector<HTMLTableRowElement>("tr")!.cloneNode(true) as HTMLTableRowElement;
+  row.setAttribute("aria-hidden", "true");
+  row.dataset.alarmPlaceholder = "true";
+  if (Number.isFinite(height) && height > 0) row.style.height = `${height}px`;
+  return row;
 }
 
 function getColumnResizeHandle(event: Event): HTMLElement | null {

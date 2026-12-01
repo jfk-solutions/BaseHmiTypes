@@ -3448,6 +3448,7 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "data-list-mode", listMode.ToString());
         AppendAttribute(html, "data-show-sort-icon", ResolvePropertyPreview(alarmControl.ShowSortIcon, context));
         AppendAttribute(html, "data-show-sort-index", ResolvePropertyPreview(alarmControl.ShowSortIndex, context));
+        AppendAttribute(html, "data-auto-complete-rows", ResolvePropertyPreview(alarmControl.AutoCompleteRows, context));
         AppendAttribute(html, "data-time-base", ResolvePropertyPreview(alarmControl.TimeBase, context));
         AppendAttribute(html, "data-shorten-cell-contents", ResolvePropertyPreview(alarmControl.ShortenCellContents, context));
         AppendAttribute(html, "data-shorten-column-titles", ResolvePropertyPreview(alarmControl.ShortenColumnTitles, context));
