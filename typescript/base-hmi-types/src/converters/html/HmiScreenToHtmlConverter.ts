@@ -6407,6 +6407,8 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   appendAttribute(html, "value-axes", formatTrendValueAxes(trendControl.valueAxes, context.options.cultureLcid));
   appendAttribute(html, "x-value-axes", formatTrendXValueAxes(trendControl.xValueAxes));
   appendAttribute(html, "trend-windows", formatTrendWindows(trendControl.trendWindows));
+  if (trendControl.reverseTrendWindowOrder)
+    appendAttribute(html, "reverse-trend-window-order", "true");
   appendAttribute(html, "time-axes", formatTrendTimeAxes(trendControl.timeAxes, context.options.cultureLcid));
   appendAttribute(html, "data-table-header-background-color", resolvePropertyPreview(trendControl.headerBackgroundColor));
   appendAttribute(html, "data-table-header-foreground-color", resolvePropertyPreview(trendControl.headerForegroundColor));
