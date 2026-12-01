@@ -12,6 +12,7 @@ public sealed class HmiTrendToolbarButton
     public bool TogglesStatisticsRulers { get; set; }
     public bool TogglesDisplayUpdate { get; set; }
     public bool TogglesRelativeAxis { get; set; }
+    public HmiTrendZoomCommand? ZoomCommand { get; set; }
     public HmiTrendArchiveNavigation? ArchiveNavigation { get; set; }
     public string? SourceType { get; set; }
     public HmiProperty<bool>? Visible { get; set; }
@@ -20,6 +21,12 @@ public sealed class HmiTrendToolbarButton
     public HmiProperty<bool>? BeginGroup { get; set; }
     public HmiProperty<int>? Order { get; set; }
     public HmiMultilingualText? Tooltip { get; set; }
+}
+
+public enum HmiTrendZoomCommand
+{
+    Area,
+    Original
 }
 
 public enum HmiTrendArchiveNavigation
