@@ -3732,6 +3732,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   const visibleColumns = columns.filter(
     (column) => column.visible === undefined || getStaticValue(column.visible) === true,
   ).sort((left, right) => (getStaticValue(left.order) ?? 2147483647) - (getStaticValue(right.order) ?? 2147483647));
+  const allowColumnResize = resolveStaticValue(selectedSet?.allowColumnResize ?? alarmControl.allowColumnResize, context, tryConvertFaceplateBooleanValue) === true &&
+    resolveStaticValue(alarmControl.enabled, context, tryConvertFaceplateBooleanValue) === true;
 
   html.push("<hmi-alarm-control");
   appendCommonAttributes(
@@ -3887,6 +3889,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
       headingIndex++;
       html.push("<th style=\"", headerCellStyle, alarmControl.shortenColumnTitles === undefined
         ? "overflow: hidden; text-overflow: ellipsis;" : "");
+      if (allowColumnResize) html.push("position: relative;");
       const width = getStaticValue(column.width);
       if (getStaticValue(column.autoSize) !== true && width !== undefined && Number.isFinite(width) && width >= 0)
         html.push(`width: ${toCss(width)}px;`);
@@ -3923,7 +3926,14 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
       appendAttribute(html, "data-show-date", resolvePropertyPreview(column.showDate));
       appendAttribute(html, "data-symbol", column.symbol);
       html.push(">");
-      appendGridHeaderText(html, columnHeaderType === 1 ? headingIndex.toString() : column.headerText?.getDisplayText(context.options.cultureLcid) ?? column.sourceType ?? column.type, column.headerTextTrimming);
+      const heading = columnHeaderType === 1 ? headingIndex.toString()
+        : column.headerText?.getDisplayText(context.options.cultureLcid) ?? column.sourceType ?? column.type;
+      appendGridHeaderText(html, heading, column.headerTextTrimming);
+      if (allowColumnResize) {
+        html.push('<span data-alarm-column-resize="" role="separator" aria-orientation="vertical" tabindex="0"');
+        appendAttribute(html, "aria-label", `Resize column ${heading}`);
+        html.push(' style="position: absolute; inset-block: 0; inset-inline-end: 0; width: 7px; cursor: col-resize; touch-action: none;"></span>');
+      }
       html.push("</th>");
     }
     html.push("</tr></thead>");
