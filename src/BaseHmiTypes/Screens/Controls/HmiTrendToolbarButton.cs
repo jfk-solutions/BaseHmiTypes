@@ -29,6 +29,7 @@ public enum HmiTrendZoomCommand
     Time,
     Value,
     Move,
+    MoveValue,
     Original
 }
 
