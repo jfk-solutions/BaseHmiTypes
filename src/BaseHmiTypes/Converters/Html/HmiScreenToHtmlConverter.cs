@@ -3735,8 +3735,9 @@ public partial class HmiScreenToHtmlConverter
         var showToolbar = alarmControl.ShowToolbar is not null && ResolveStaticValue(alarmControl.ShowToolbar, context);
         if (showToolbar || showAcknowledgeButton || showHelpButton)
         {
-            var toolbarStyle = new StringBuilder("flex: 0 0 auto; padding: 2px 4px;");
-            toolbarStyle.Append(atTop ? "border-bottom: 1px solid currentColor;" : "border-top: 1px solid currentColor;");
+            var toolbarStyle = new StringBuilder("flex: 0 0 auto; ");
+            toolbarStyle.Append(atTop ? "border-bottom: 1px solid currentColor; " : "border-top: 1px solid currentColor; ");
+            toolbarStyle.Append("padding: 2px 4px;");
             if (alarmControl.UseToolbarBackgroundColor is null || ResolveStaticValue(alarmControl.UseToolbarBackgroundColor, context))
                 AppendColorStyle(toolbarStyle, "background-color", alarmControl.ToolbarBackgroundColor);
             AppendToolbarFontStyle(toolbarStyle, alarmControl.ToolbarFont?.GetForCulture(context.CultureInfo?.LCID));
