@@ -3734,6 +3734,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   ).sort((left, right) => (getStaticValue(left.order) ?? 2147483647) - (getStaticValue(right.order) ?? 2147483647));
   const allowColumnResize = resolveStaticValue(selectedSet?.allowColumnResize ?? alarmControl.allowColumnResize, context, tryConvertFaceplateBooleanValue) === true &&
     resolveStaticValue(alarmControl.enabled, context, tryConvertFaceplateBooleanValue) === true;
+  const showSortIcon = resolveStaticValue(alarmControl.showSortIcon, context, tryConvertFaceplateBooleanValue) === true;
+  const showSortIndex = resolveStaticValue(alarmControl.showSortIndex, context, tryConvertFaceplateBooleanValue) === true;
 
   html.push("<hmi-alarm-control");
   appendCommonAttributes(
@@ -3759,6 +3761,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   appendAttribute(html, "data-default-column-set", alarmControl.defaultColumnSet);
   appendAttribute(html, "data-alarm-source-type", alarmSource === undefined ? undefined : HmiAlarmSourceType[alarmSource] ?? String(alarmSource));
   appendAttribute(html, "data-list-mode", listMode);
+  appendAttribute(html, "data-show-sort-icon", resolvePropertyPreview(alarmControl.showSortIcon));
+  appendAttribute(html, "data-show-sort-index", resolvePropertyPreview(alarmControl.showSortIndex));
   appendAttribute(html, "data-time-base", resolvePropertyPreview(alarmControl.timeBase));
   appendAttribute(html, "data-shorten-cell-contents", resolvePropertyPreview(alarmControl.shortenCellContents));
   appendAttribute(html, "data-shorten-column-titles", resolvePropertyPreview(alarmControl.shortenColumnTitles));
@@ -3929,7 +3933,10 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
       html.push(">");
       const heading = columnHeaderType === 1 ? headingIndex.toString()
         : column.headerText?.getDisplayText(context.options.cultureLcid) ?? column.sourceType ?? column.type;
-      appendGridHeaderText(html, heading, column.headerTextTrimming);
+      if (showSortIcon || showSortIndex)
+        appendAlarmSortingHeading(html, column, context, heading, showSortIcon, showSortIndex, allowColumnResize);
+      else
+        appendGridHeaderText(html, heading, column.headerTextTrimming);
       if (allowColumnResize) {
         html.push('<span data-alarm-column-resize="" role="separator" aria-orientation="vertical" tabindex="0"');
         appendAttribute(html, "aria-label", `Resize column ${heading}`);
@@ -6371,6 +6378,29 @@ function createAlarmControlStyle(alarmControl: HmiAlarmControl, context: HmiHtml
   function scrollBarOverflow(property: HmiProperty<number> | undefined, fallback: string): string {
     switch (getStaticValue(property)) { case 0: return "auto"; case 1: return "scroll"; case 2: return "hidden"; default: return fallback; }
   }
+}
+
+function appendAlarmSortingHeading(html: string[], column: HmiAlarmColumn, context: HmiHtmlConvertContext,
+  heading: string, showIcon: boolean, showIndex: boolean, allowResize: boolean): void {
+  const mode = resolveStaticValue(column.sortMode, context, tryConvertFaceplateDoubleValue);
+  const index = resolveStaticValue(column.sortIndex, context, tryConvertFaceplateDoubleValue);
+  if ((mode !== 1 && mode !== 2) || index === undefined || index <= 0) {
+    appendGridHeaderText(html, heading, column.headerTextTrimming);
+    return;
+  }
+
+  const priority = index.toString();
+  const direction = mode === 1 ? "Ascending" : "Descending";
+  html.push('<span style="display: flex; align-items: center; gap: 0.25em;');
+  if (allowResize) html.push("padding-inline-end: 7px;");
+  html.push('"><span style="flex: 1 1 auto; min-width: 0; overflow: hidden;">');
+  appendGridHeaderText(html, heading, column.headerTextTrimming);
+  html.push('</span><span class="hmi-alarm-sort-indicator" role="img" style="flex: none; white-space: nowrap;"');
+  appendAttribute(html, "aria-label", `Configured sort: ${direction}, priority ${priority}`);
+  html.push(">");
+  if (showIcon) html.push(mode === 1 ? "▲" : "▼");
+  if (showIndex) html.push(priority);
+  html.push("</span></span>");
 }
 
 function appendAlarmViewSettings(html: string[], set: HmiAlarmColumnSet | undefined, context: HmiHtmlConvertContext): void {
