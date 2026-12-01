@@ -19,7 +19,7 @@ test("configured trend toolbar retains identities and flags without executing co
  const control=new HmiTrendControl();control.setAttribute("show-toolbar","true");
  const buttons=[{sourceType:'Command "<A>',tooltip:'Inspect "<A> & B',enabled:true,order:2},{sourceType:'Command "<A>',tooltip:'',enabled:false,order:1},{sourceType:'Hidden command',visible:false,order:0},{order:3}];
  control.setAttribute("toolbar-buttons",JSON.stringify(buttons));control.connectedCallback();
- const body=()=>/<div class="toolbar">(.*?)<\/div>/su.exec(control.shadowRoot.innerHTML)?.[1];
+ const body=()=>/<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">(.*?)<\/div>/su.exec(control.shadowRoot.innerHTML)?.[1];
  let rendered=body();assert.equal((rendered.match(/<button /gu)??[]).length,3);assert.equal((rendered.match(/ disabled /gu)??[]).length,3);
  assert.ok(rendered.includes('data-button-source-type="Command &quot;&lt;A&gt;"'));assert.ok(rendered.includes('title="Inspect &quot;&lt;A&gt; &amp; B"'));assert.ok(rendered.includes('title=""'));assert.ok(rendered.includes('data-preview="configuration"'));assert.ok(rendered.includes('Configured toolbar button'));
  assert.ok(rendered.indexOf('data-configured-enabled="false"')<rendered.indexOf('data-configured-enabled="true"'));assert.ok(!rendered.includes('Hidden command'));assert.ok(!rendered.includes('onclick='));assert.deepEqual(JSON.parse(control.getAttribute("toolbar-buttons")),buttons);

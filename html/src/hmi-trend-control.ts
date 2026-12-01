@@ -640,6 +640,10 @@ export class HmiTrendControl extends HTMLElement {
       statisticRulers = '<div class="statistic-ruler start" title="Statistics range start"></div><div class="statistic-ruler end" title="Statistics range end"></div>';
     }
 
+    const previousToolbar = this.root.querySelector?.<HTMLElement>(".toolbar");
+    const toolbarScrollLeft = previousToolbar?.scrollLeft ?? 0;
+    const focused = this.root.activeElement;
+    const focusedIndex = previousToolbar && focused ? Array.from(previousToolbar.children).indexOf(focused) : -1;
     this.root.innerHTML = `
       <style>
         :host {
@@ -693,6 +697,7 @@ export class HmiTrendControl extends HTMLElement {
 
         .toolbar {
           position: absolute;
+          z-index: 1;
           top: ${toolbarAtBottom ? "auto" : `${displayChartTitle ? 11 : 3}%`};
           bottom: ${toolbarAtBottom ? `${showStatusBar ? 10 : 3}%` : "auto"};
           left: 10%;
@@ -701,7 +706,9 @@ export class HmiTrendControl extends HTMLElement {
           display: flex;
           align-items: center;
           gap: 6px;
-          overflow: hidden;
+          overflow-x: auto;
+          overflow-y: hidden;
+          scrollbar-width: thin;
           color: var(--hmi-trend-toolbar-foreground, #20242a);
           background: var(--hmi-trend-toolbar-background, transparent);
           font-family: var(--hmi-trend-toolbar-font-family, inherit);
@@ -712,12 +719,14 @@ export class HmiTrendControl extends HTMLElement {
         }
 
         .configured-toolbar-button {
+          flex: none;
           font: inherit;
           min-height: var(--hmi-trend-toolbar-button-size, ${toCss(toolbarButtonSize)}px);
         }
         .configured-toolbar-button[aria-pressed="true"] { border-style: inset; }
 
         .pen-chip {
+          flex: none;
           min-width: 0;
           max-width: 220px;
           display: flex;
@@ -978,7 +987,7 @@ export class HmiTrendControl extends HTMLElement {
       </style>
       <div class="frame"${selectedTimeAxis ? ` data-time-axis="${escapeHtml(selectedTimeAxis.name)}"` : ""}>
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}
-        ${showToolbar ? `<div class="toolbar">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
+        ${showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
         ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name,
           separateScrollbars ? savedPens : pens, separateScrollbars ? savedValueAxes : configuredValueAxes,
@@ -1010,6 +1019,19 @@ export class HmiTrendControl extends HTMLElement {
         </div>`}
         ${displayScrollMechanism ? renderTrendScrollbar(scrollRange, runtime, xAxisFlipped, chartLiveMode) : ""}
       </div>`;
+    const toolbar = this.root.querySelector?.<HTMLElement>(".toolbar");
+    if (toolbar && previousToolbar) {
+      toolbar.scrollLeft = toolbarScrollLeft;
+      if (focused === previousToolbar) {
+        toolbar.focus({ preventScroll: true });
+      } else if (focusedIndex >= 0 && focused instanceof HTMLButtonElement) {
+        const button = toolbar.children[focusedIndex];
+        if (button instanceof HTMLButtonElement && !button.disabled &&
+          button.dataset.buttonSourceType === focused.dataset.buttonSourceType &&
+          button.dataset.trendAction === focused.dataset.trendAction)
+          button.focus({ preventScroll: true });
+      }
+    }
   }
 }
 
