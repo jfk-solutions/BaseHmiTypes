@@ -5000,17 +5000,22 @@ function getSymbolicStateValue(field: HmiSymbolicIOField, triggerMode: HmiStateT
     return value;
   }
 
-  if (!Number.isInteger(value) || value < -0x80000000 || value > 0xffffffff) {
+  const mask = toSelectionMask(value);
+  if (mask === undefined) {
     return undefined;
   }
 
-  const mask = value >>> 0;
   if (triggerMode === HmiStateTriggerMode.SingleSetBit) {
     return mask !== 0 && (mask & (mask - 1)) === 0 ? 31 - Math.clz32(mask) : undefined;
   }
 
   const bit = resolveTagSnapshotValue(field.stateBitNumber, context, tryConvertFaceplateInt32Value) ?? 0;
   return Number.isInteger(bit) && bit >= 0 && bit <= 31 ? (mask >>> bit) & 1 : undefined;
+}
+
+function toSelectionMask(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isInteger(value) && value >= -0x80000000 && value <= 0xffffffff
+    ? value >>> 0 : undefined;
 }
 
 function resolveTagSnapshotValue<T>(
@@ -5177,7 +5182,9 @@ function appendSelectionList(
   context: HmiHtmlConvertContext,
 ): void {
   const selectedFields = selectionGroup instanceof HmiListBox
-    ? getStaticValue(selectionGroup.selectedFields) : undefined;
+    ? tryResolveTagSnapshotValue(selectionGroup.selectedFields, context, value => toSelectionMask(tryConvertFaceplateDoubleValue(value)))
+      ?? getStaticValue(selectionGroup.selectedFields)
+    : undefined;
   const selectedValue = selectionGroup.indicator !== undefined
     ? getStaticValue(selectionGroup.indicator)
     : getStaticValue(selectionGroup.value);
