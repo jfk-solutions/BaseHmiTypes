@@ -142,7 +142,10 @@ interface TrendScrollRange {
   first: number;
   last: number;
   duration: number;
+  archiveFirst?: number;
+  archiveLast?: number;
 }
+type TrendArchiveNavigation = "First" | "Previous" | "Next" | "Last";
 interface TrendRulerState {
   enabled: boolean;
   time?: number;
@@ -209,6 +212,12 @@ export class HmiTrendControl extends HTMLElement {
         ? event.target.closest<HTMLButtonElement>("[data-trend-toggle-update]") : null;
       if (updateButton && !updateButton.disabled) {
         this.toggleDisplayUpdate();
+        return;
+      }
+      const archiveButton = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-trend-archive-navigation]") : null;
+      if (archiveButton && !archiveButton.disabled) {
+        this.navigateArchive(archiveButton.dataset.trendArchiveNavigation);
         return;
       }
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-trend-action]') : null;
@@ -290,13 +299,7 @@ export class HmiTrendControl extends HTMLElement {
       if (!(input instanceof HTMLInputElement) || !input.matches("[data-trend-time-scroll]") || !range) return;
       const from = clamp(range.first + input.valueAsNumber, range.first, range.last);
       if (!Number.isFinite(from)) return;
-      const hadFocus = this.root.activeElement === input;
-      this.scrollFrom = from;
-      this.render();
-      if (hadFocus) this.root.querySelector<HTMLInputElement>("[data-trend-time-scroll]")?.focus({ preventScroll: true });
-      this.dispatchEvent(new CustomEvent("hmi-trend-time-scroll", {
-        bubbles: true, composed: true, detail: { from, to: from + range.duration, windowName: this.dataset.trendWindow },
-      }));
+      this.setDisplayedTime(from, range.duration, this.root.activeElement === input);
     });
   }
 
@@ -410,6 +413,28 @@ export class HmiTrendControl extends HTMLElement {
     this.root.querySelector<HTMLButtonElement>("[data-trend-toggle-update]")?.focus({ preventScroll: true });
     this.dispatchEvent(new CustomEvent("hmi-trend-display-update-change", {
       bubbles: true, composed: true, detail: { running: this.pausedSnapshot === undefined },
+    }));
+  }
+
+  private navigateArchive(command: string | undefined): void {
+    const range = this.scrollRange;
+    const current = this.displayedInterval?.from;
+    if (!this.pausedSnapshot || !range || range.archiveFirst === undefined || range.archiveLast === undefined || current === undefined) return;
+    const { archiveFirst, archiveLast, duration } = range;
+    const from = command === "First" ? archiveFirst
+      : command === "Last" ? archiveLast
+      : command === "Previous" && current > archiveFirst ? clamp(current - duration, archiveFirst, archiveLast)
+      : command === "Next" && current < archiveLast ? clamp(current + duration, archiveFirst, archiveLast)
+      : current;
+    if (from !== current) this.setDisplayedTime(from, duration);
+  }
+
+  private setDisplayedTime(from: number, duration: number, focusScrollbar = false): void {
+    this.scrollFrom = from;
+    this.render();
+    if (focusScrollbar) this.root.querySelector<HTMLInputElement>("[data-trend-time-scroll]")?.focus({ preventScroll: true });
+    this.dispatchEvent(new CustomEvent("hmi-trend-time-scroll", {
+      bubbles: true, composed: true, detail: { from, to: from + duration, windowName: this.dataset.trendWindow },
     }));
   }
 
@@ -987,7 +1012,7 @@ export class HmiTrendControl extends HTMLElement {
       </style>
       <div class="frame"${selectedTimeAxis ? ` data-time-axis="${escapeHtml(selectedTimeAxis.name)}"` : ""}>
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}
-        ${showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
+        ${showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
         ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name,
           separateScrollbars ? savedPens : pens, separateScrollbars ? savedValueAxes : configuredValueAxes,
@@ -1187,7 +1212,7 @@ function parseToolbarButtons(source: HTMLElement): Record<string, unknown>[] {
   return [];
 }
 
-function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean): string {
+function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unknown>[], rulerEnabled: boolean, statisticsEnabled: boolean, paused: boolean, hasArchive: boolean): string {
   if (!source.hasAttribute('toolbar-buttons') && source.hasAttribute('runtime-data'))
     buttons = Object.entries(toolbarIds).map(([name,id]) => ({sourceType:name,controlId:id}));
   const tooltips = readBooleanAttribute(source, "show-toolbar-tooltips", true);
@@ -1201,6 +1226,11 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
     const nativeEnabled = typeof button.enabled === "boolean" ? ` data-configured-enabled="${button.enabled}"` : "";
     const name = identity !== undefined ? ` data-button-source-type="${escapeHtml(identity)}"` : "";
     const id = typeof button.controlId === 'number' && Number.isInteger(button.controlId) ? button.controlId : undefined;
+    const navigation = button.archiveNavigation;
+    if (isArchiveNavigation(navigation)) {
+      const disabled = !paused || !hasArchive || button.enabled === false || button.active === false;
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-archive-navigation="${navigation}" aria-label="${navigation} archived period"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${navigation}</button>`;
+    }
     if (button.togglesDisplayUpdate === true) {
       const disabled = button.enabled === false || button.active === false || (!paused && !source.hasAttribute("runtime-data"));
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-update="" aria-label="Pause updates" aria-pressed="${paused}"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${paused ? "Resume" : "Pause"}</button>`;
@@ -1213,6 +1243,10 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-action="${id}"${button.enabled === false ? ' disabled' : ''}${name}${nativeEnabled}${title}>${escapeHtml(Object.keys(toolbarIds).find(key => toolbarIds[key] === id) ?? identity ?? String(id))}</button>`;
     return `${separator}<button class="configured-toolbar-button" type="button" disabled data-preview="configuration"${name}${nativeEnabled}${title}>${escapeHtml(identity ?? "Configured toolbar button")}</button>`;
   }).join("");
+}
+
+function isArchiveNavigation(value: unknown): value is TrendArchiveNavigation {
+  return value === "First" || value === "Previous" || value === "Next" || value === "Last";
 }
 
 function renderStatusPanels(source: HTMLElement, fallback: string): string {
@@ -1313,19 +1347,22 @@ function resolveAutomaticValueRanges(pens: readonly TrendPen[], runtime: Runtime
 function resolveTrendScrollRange(snapshot: RuntimeTrendData, pens: readonly TrendPen[]): TrendScrollRange | undefined {
   const visible = new Set(pens.filter(pen => pen.visible !== false).map(pen => pen.number));
   const duration = snapshot.to - snapshot.from;
-  let first = snapshot.from;
-  let end = snapshot.to;
+  let firstSample = Infinity;
+  let lastSample = -Infinity;
   for (const series of snapshot.series) {
     if (!visible.has(series.number)) continue;
     for (const point of series.points) {
-      first = Math.min(first, point.time);
-      end = Math.max(end, point.time);
+      firstSample = Math.min(firstSample, point.time);
+      lastSample = Math.max(lastSample, point.time);
     }
   }
+  const first = Math.min(snapshot.from, firstSample);
+  const end = Math.max(snapshot.to, lastSample);
   const last = end - duration;
-  return Number.isFinite(end - first) && Number.isFinite(duration) && last > first
-    ? { first, last, duration }
-    : undefined;
+  if (!Number.isFinite(end - first) || !Number.isFinite(duration) || last <= first) return undefined;
+  if (!Number.isFinite(firstSample)) return { first, last, duration };
+  const archiveFirst = Math.min(firstSample, last);
+  return { first, last, duration, archiveFirst, archiveLast: Math.max(archiveFirst, lastSample - duration) };
 }
 
 function renderTrendScrollbar(range: TrendScrollRange | undefined, runtime: RuntimeTrendData | undefined,
