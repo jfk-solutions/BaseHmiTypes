@@ -12,6 +12,8 @@ export class HmiScreenWindow extends HmiWindowBase {
   screenName?: HmiProperty<string>;
   /** Set to false to keep an unresolved screen ID from falling back to the display name. */
   allowScreenNameFallback?: boolean;
+  /** Omits the window from the preview when it has no configured screen. */
+  hideWhenScreenUnconfigured?: boolean;
   tabIntoWindow?: HmiProperty<boolean>;
   startupPosition?: HmiProperty<number>;
   windowState?: HmiProperty<number>;

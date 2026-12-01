@@ -828,6 +828,9 @@ export class HmiScreenToHtmlConverter {
     const resolved = context.options.screenWindowResolver
       ? await context.options.screenWindowResolver(screenWindow, signal)
       : await resolveScreenWindowTarget(project, screenStack, screenId, fallbackName, signal);
+    if (resolved === undefined && screenWindow.hideWhenScreenUnconfigured && !screenId?.trim() && !screenName?.trim()) {
+      return;
+    }
     html.push("<div");
     appendStaticAttribute(html, "data-fit-screen-to-window", screenWindow.fitScreenToWindow);
     appendStaticAttribute(html, "data-fit-window-to-screen", screenWindow.fitWindowToScreen);
