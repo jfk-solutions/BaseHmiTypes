@@ -4638,7 +4638,7 @@ public partial class HmiScreenToHtmlConverter
             _ => null
         };
         if (indicatorOnRight is not null)
-            AppendAttribute(html, "indicator-on-right", ResolveStaticValue(indicatorOnRight, context) ? "true" : "false");
+            AppendAttribute(html, "indicator-on-right", ResolveTagSnapshotValue(indicatorOnRight, context) ? "true" : "false");
         var drawInsideFrame = selectionGroup switch
         {
             HmiCheckBoxGroup checkBox => checkBox.DrawStrokeInsideFrame,
