@@ -937,7 +937,7 @@ public partial class HmiScreenToHtmlConverter
         void AppendNumber(string attribute, HmiProperty<double>? property)
         {
             if (property is not null)
-                AppendAttribute(html, attribute, ToCss(ResolveScreenWindowNumber(property, context)));
+                AppendAttribute(html, attribute, ToCss(ResolveFiniteTagSnapshotNumber(property, context)));
         }
 
         ValueTask<HmiScreenBase?> GetReferencedScreenAsync(string id) =>
@@ -1019,8 +1019,8 @@ public partial class HmiScreenToHtmlConverter
         var scaleY = fitScreen && screenHeight > 0d
             ? screenWindow.Height.GetStaticValueOrDefault() / screenHeight
             : GetScreenWindowZoom(screenWindow, context);
-        var offsetX = Clamp(ResolveScreenWindowNumber(screenWindow.OffsetLeft, context), 0d, resolved.Width.GetStaticValueOrDefault());
-        var offsetY = Clamp(ResolveScreenWindowNumber(screenWindow.OffsetTop, context), 0d, resolved.Height.GetStaticValueOrDefault());
+        var offsetX = Clamp(ResolveFiniteTagSnapshotNumber(screenWindow.OffsetLeft, context), 0d, resolved.Width.GetStaticValueOrDefault());
+        var offsetY = Clamp(ResolveFiniteTagSnapshotNumber(screenWindow.OffsetTop, context), 0d, resolved.Height.GetStaticValueOrDefault());
         return "position: absolute; left: " + ToCss(-offsetX * scaleX) + "px; top: " +
             ToCss(-offsetY * scaleY) + "px; transform-origin: top left; transform: scale(" +
             ToCss(scaleX) + ", " + ToCss(scaleY) + ");";
@@ -1028,7 +1028,7 @@ public partial class HmiScreenToHtmlConverter
 
     private static double GetScreenWindowZoom(HmiScreenWindow screenWindow, HmiHtmlConvertContext context)
     {
-        var zoomPercent = ResolveScreenWindowNumber(screenWindow.ZoomPercent, context);
+        var zoomPercent = ResolveFiniteTagSnapshotNumber(screenWindow.ZoomPercent, context);
         return zoomPercent > 0d ? zoomPercent / 100d : 1d;
     }
 
@@ -1036,9 +1036,9 @@ public partial class HmiScreenToHtmlConverter
         double screenExtent,
         HmiProperty<double>? offset,
         HmiHtmlConvertContext context) =>
-        Math.Max(0d, screenExtent - Clamp(ResolveScreenWindowNumber(offset, context), 0d, screenExtent));
+        Math.Max(0d, screenExtent - Clamp(ResolveFiniteTagSnapshotNumber(offset, context), 0d, screenExtent));
 
-    private static double ResolveScreenWindowNumber(HmiProperty<double>? property, HmiHtmlConvertContext context)
+    private static double ResolveFiniteTagSnapshotNumber(HmiProperty<double>? property, HmiHtmlConvertContext context)
     {
         var value = ResolveTagSnapshotValue(property, context);
         return double.IsFinite(value) ? value : ResolveStaticValue(property, context);
@@ -1054,8 +1054,8 @@ public partial class HmiScreenToHtmlConverter
             || ResolveStaticValue(screenWindow.FitWindowToScreen, context))
             return;
 
-        var scrollLeft = Math.Max(0d, ResolveScreenWindowNumber(screenWindow.ScrollPositionLeft, context));
-        var scrollTop = Math.Max(0d, ResolveScreenWindowNumber(screenWindow.ScrollPositionTop, context));
+        var scrollLeft = Math.Max(0d, ResolveFiniteTagSnapshotNumber(screenWindow.ScrollPositionLeft, context));
+        var scrollTop = Math.Max(0d, ResolveFiniteTagSnapshotNumber(screenWindow.ScrollPositionTop, context));
         if (scrollLeft == 0d && scrollTop == 0d)
             return;
 
@@ -4479,17 +4479,21 @@ public partial class HmiScreenToHtmlConverter
 
     private static T? ResolveTagSnapshotValue<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, bool allowTypeConversion = true)
     {
-        if (property is HmiTagProperty<T> tag &&
+        return TryResolveTagSnapshotValue(property, context, allowTypeConversion, out var value)
+            ? value
+            : ResolveStaticValue(property, context);
+    }
+
+    private static bool TryResolveTagSnapshotValue<T>(HmiProperty<T>? property, HmiHtmlConvertContext context,
+        bool allowTypeConversion, out T? converted)
+    {
+        converted = default;
+        return property is HmiTagProperty<T> tag &&
             tag.BindingSettings is null or { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: null } &&
             (tag.BindingSettings?.TagName ?? tag.TagName) is { } tagName &&
             context.TryGetTagValue(tagName, out var value) &&
             (allowTypeConversion || value is T) &&
-            TryConvertPreviewValue(value, out T? converted))
-        {
-            return converted;
-        }
-
-        return ResolveStaticValue(property, context);
+            TryConvertPreviewValue(value, out converted);
     }
 
     private static bool MatchesStateValue(HmiState state, double value)
@@ -4802,7 +4806,7 @@ public partial class HmiScreenToHtmlConverter
         AppendRectangleRadius(html, rectangle, context);
         if (rectangle.BorderColor == null && rectangle.BorderWidth == null && rectangle.LineColor == null && rectangle.LineWidth == null)
             html.Append("border: 1px solid #000000;");
-        AppendItemTransform(html, rectangle);
+        AppendItemTransform(html, rectangle, context);
         html.Append("\"");
         html.Append(">");
         html.Append("</div>");
@@ -6680,22 +6684,23 @@ public partial class HmiScreenToHtmlConverter
             html.Append(additionalStyle);
         if (hasFocusColor) html.Append("--hmi-focus-color: ").Append(ToCss(configuredFocusColor)).Append(';');
         if (hasFocusWidth) html.Append("--hmi-focus-width: ").Append(ToCss(configuredFocusWidth)).Append("px;");
-        AppendItemTransform(html, item);
+        AppendItemTransform(html, item, context);
         html.Append("\"");
     }
 
-    private static void AppendItemTransform(StringBuilder html, HmiScreenItemBase item)
+    private static void AppendItemTransform(StringBuilder html, HmiScreenItemBase item, HmiHtmlConvertContext context)
     {
         if (item.RotationAngle == null)
             return;
 
-        html.Append("transform: rotate(").Append(ToCss(item.RotationAngle.GetStaticValueOrDefault())).Append("deg);");
-        if (item.RotationCenterX != null || item.RotationCenterY != null)
+        html.Append("transform: rotate(").Append(ToCss(ResolveFiniteTagSnapshotNumber(item.RotationAngle, context))).Append("deg);");
+        if (item.RotationCenterX != null || item.RotationCenterY != null ||
+            item.RotationCenterXPercent != null || item.RotationCenterYPercent != null)
         {
             var placement = item.RotationCenterPlacement.GetStaticValueOrDefault(string.Empty);
             html.Append("transform-origin: ")
-                .Append(GetTransformOriginCoordinate(item.RotationCenterX, item.X, placement)).Append(' ')
-                .Append(GetTransformOriginCoordinate(item.RotationCenterY, item.Y, placement)).Append(';');
+                .Append(GetTransformOriginCoordinate(item.RotationCenterX, item.RotationCenterXPercent, item.X, placement, context)).Append(' ')
+                .Append(GetTransformOriginCoordinate(item.RotationCenterY, item.RotationCenterYPercent, item.Y, placement, context)).Append(';');
         }
         else
         {
@@ -6703,10 +6708,13 @@ public partial class HmiScreenToHtmlConverter
         }
     }
 
-    private static string GetTransformOriginCoordinate(HmiProperty<double>? coordinate, HmiProperty<double>? position, string placement)
+    private static string GetTransformOriginCoordinate(HmiProperty<double>? coordinate, HmiProperty<double>? percentage,
+        HmiProperty<double>? position, string placement, HmiHtmlConvertContext context)
     {
+        if (TryResolveTagSnapshotValue(percentage, context, allowTypeConversion: true, out var percent) && double.IsFinite(percent))
+            return ToCss(percent) + "%";
         if (coordinate is null)
-            return "50%";
+            return percentage is null ? "50%" : ToCss(percentage.StaticValue) + "%";
 
         var value = coordinate.GetStaticValueOrDefault();
         return placement switch

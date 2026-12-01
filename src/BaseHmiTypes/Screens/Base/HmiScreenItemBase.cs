@@ -58,6 +58,10 @@ public abstract class HmiScreenItemBase : HmiScreenModelBase
     public HmiProperty<double>? RotationCenterX { get; set; }
 
     public HmiProperty<double>? RotationCenterY { get; set; }
+    /// <summary>Horizontal pivot binding measured from the left edge in percent.</summary>
+    public HmiProperty<double>? RotationCenterXPercent { get; set; }
+    /// <summary>Vertical pivot binding measured from the top edge in percent.</summary>
+    public HmiProperty<double>? RotationCenterYPercent { get; set; }
 
     public HmiRangeAnimation? HorizontalPositionAnimation { get; set; }
 
