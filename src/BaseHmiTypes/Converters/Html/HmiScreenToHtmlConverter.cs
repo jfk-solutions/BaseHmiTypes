@@ -3595,10 +3595,11 @@ public partial class HmiScreenToHtmlConverter
             html.Append("</colgroup>");
         }
         var gridCellStyle = CreateAlarmGridCellStyle(alarmControl, context, selectedSet);
+        var headerShadingStyle = CreateAlarmHeaderShadingStyle(alarmControl, context);
         var columnHeaderType = TryGetStaticValue(selectedSet?.ColumnHeaderType, out var configuredHeaderType) ? configuredHeaderType : (int?)null;
         if (showHeader && columnHeaderType != 0 && (visibleColumns.Length > 0 || columns.Count == 0))
         {
-            var headerCellStyle = CreateAlarmTableHeaderCellStyle(alarmControl, context, gridCellStyle, selectedSet);
+            var headerCellStyle = CreateAlarmTableHeaderCellStyle(alarmControl, context, gridCellStyle, selectedSet) + headerShadingStyle;
             html.Append("<thead><tr>");
             if (showRowLabels) html.Append("<th aria-hidden=\"true\" style=\"").Append(headerCellStyle).Append("\"></th>");
             if (visibleColumns.Length == 0)
@@ -3685,6 +3686,7 @@ public partial class HmiScreenToHtmlConverter
         {
             var alignment = alarmControl.RowLabelAlignment is null ? HmiHorizontalAlignment.Left : ResolveStaticValue(alarmControl.RowLabelAlignment, context);
             html.Append("<th scope=\"row\" data-alarm-row-label=\"\" style=\"").Append(gridCellStyle)
+                .Append(headerShadingStyle)
                 .Append("white-space: nowrap; overflow: hidden; text-align: ").Append(ToCss(alignment)).Append(";\"></th>");
         }
         var rowColumns = visibleColumns.Length > 0 ? visibleColumns : columns.Count > 0 ? Array.Empty<HmiAlarmColumn>() : new[] { new HmiAlarmColumn { Type = HmiAlarmColumnType.Message } };
@@ -6208,6 +6210,19 @@ public partial class HmiScreenToHtmlConverter
         if (ellipsis) html.Append("<span style=\"display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\">");
         html.Append(WebUtility.HtmlEncode(text));
         if (ellipsis) html.Append("</span>");
+    }
+
+    private static string CreateAlarmHeaderShadingStyle(HmiAlarmControl alarmControl, HmiHtmlConvertContext context)
+    {
+        if (!ResolveStaticValue(alarmControl.UseTableHeaderShading, context))
+            return string.Empty;
+
+        var shadows = new List<string>(2);
+        if (alarmControl.TableHeaderLightShadowColor is { } light)
+            shadows.Add("inset 1px 1px 0 " + ToCss(ResolveStaticValue(light, context)));
+        if (alarmControl.TableHeaderDarkShadowColor is { } dark)
+            shadows.Add("inset -1px -1px 0 " + ToCss(ResolveStaticValue(dark, context)));
+        return shadows.Count > 0 ? $"box-shadow: {string.Join(", ", shadows)};" : string.Empty;
     }
 
     private static string CreateAlarmTableHeaderCellStyle(

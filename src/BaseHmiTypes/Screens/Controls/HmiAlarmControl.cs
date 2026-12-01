@@ -307,6 +307,12 @@ public class HmiAlarmControl : HmiControlWindowBase
 
     public HmiProperty<HmiColor>? TableHeaderForegroundColor { get; set; }
 
+    public HmiProperty<bool>? UseTableHeaderShading { get; set; }
+
+    public HmiProperty<HmiColor>? TableHeaderLightShadowColor { get; set; }
+
+    public HmiProperty<HmiColor>? TableHeaderDarkShadowColor { get; set; }
+
     public HmiProperty<HmiHorizontalAlignment>? TableHeaderHorizontalAlignment { get; set; }
 
     public HmiProperty<HmiColor>? TableHeaderBorderBackgroundColor { get; set; }
