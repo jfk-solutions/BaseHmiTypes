@@ -18,6 +18,7 @@ export abstract class HmiSelectionGroupBase extends HmiWidgetBase {
   /** Read-only runtime value that selects a state while remotely operated. */
   indicator?: HmiProperty<number>;
   readonly items: HmiSelectionGroupItem[] = [];
+  textListReference?: HmiProperty<string>;
   selectedIndex?: HmiProperty<number>;
   /** The one-based row number supplied by a native selection binding. */
   selectedRowNumber?: HmiProperty<number>;

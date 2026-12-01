@@ -5,7 +5,7 @@ import { formatScaleLabel } from "./format-scale-label.js";
 import { nativeBarSigmaRampFactors } from "./bar-sigma-ramp.generated.js";
 import { IHmiProject } from "../../projects/IHmiProject.js";
 import { HmiProjectItemKind } from "../../projects/HmiProjectItemKind.js";
-import { HmiListRangeType, HmiTextList, HmiTextListEntryType } from "../../text-graphic-lists/HmiTextList.js";
+import { HmiListRangeType, HmiTextList, HmiTextListEntry, HmiTextListEntryType } from "../../text-graphic-lists/HmiTextList.js";
 import { HmiGraphicList } from "../../text-graphic-lists/HmiGraphicList.js";
 import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiImage } from "../../images/HmiImage.js";
@@ -5133,6 +5133,7 @@ async function appendSelectionGroup(
   context: HmiHtmlConvertContext,
   signal?: AbortSignal,
 ): Promise<void> {
+  const textRows = await resolveSelectionGroupTextRows(selectionGroup, project, context, signal);
   html.push(`<${elementName}`);
   appendCommonAttributes(html, selectionGroup, context);
   const background = context.effectiveProperties.resolve(selectionGroup, "BackgroundColor", selectionGroup.backgroundColor);
@@ -5157,7 +5158,17 @@ async function appendSelectionGroup(
   if ((selectionGroup instanceof HmiCheckBoxGroup || selectionGroup instanceof HmiRadioButtonGroup) && selectionGroup.indicatorOnRight !== undefined)
     appendAttribute(html, "indicator-on-right", getStaticValue(selectionGroup.indicatorOnRight) ? "true" : "false");
   if (selectionGroup instanceof HmiCheckBoxGroup || selectionGroup instanceof HmiRadioButtonGroup) {
-    const mask = resolveSelectionMaskSnapshot(selectionGroup.selectedFields, context) ?? getStaticValue(selectionGroup.selectedFields);
+    let mask = resolveSelectionMaskSnapshot(selectionGroup.selectedFields, context) ?? getStaticValue(selectionGroup.selectedFields);
+    if (textRows.length !== 0 && mask !== undefined) {
+      // The component indexes displayed rows, while a linked list assigns explicit bit numbers.
+      let visibleMask = 0;
+      if (!(selectionGroup instanceof HmiRadioButtonGroup) || (mask & (mask - 1)) === 0) {
+        for (const [index, row] of textRows.entries()) {
+          if ((mask & (1 << row.from)) !== 0) visibleMask |= 1 << index;
+        }
+      }
+      mask = visibleMask >>> 0;
+    }
     appendAttribute(html, "selected-fields", mask?.toString());
   }
   if ((selectionGroup instanceof HmiCheckBoxGroup || selectionGroup instanceof HmiRadioButtonGroup) && selectionGroup.drawStrokeInsideFrame !== undefined)
@@ -5168,10 +5179,35 @@ async function appendSelectionGroup(
   appendStaticAttribute(html, "selection-border-color", selectionGroup.selectionBorderColor);
   appendStaticAttribute(html, "selection-border-width", selectionGroup.selectionBorderWidth);
   html.push(">");
-  for (const item of selectionGroup.items) {
-    await appendSelectionGroupItem(html, item, project, context, signal);
+  if (textRows.length !== 0) {
+    for (const row of textRows) {
+      html.push('<span slot="item"');
+      appendAttribute(html, "text", row.text?.getDisplayText(context.options.cultureLcid), true);
+      html.push("></span>");
+    }
+  } else {
+    for (const item of selectionGroup.items) {
+      await appendSelectionGroupItem(html, item, project, context, signal);
+    }
   }
   html.push(`</${elementName}>`);
+}
+
+async function resolveSelectionGroupTextRows(selectionGroup: HmiSelectionGroupBase,
+  project: IHmiProject | undefined, context: HmiHtmlConvertContext, signal?: AbortSignal): Promise<HmiTextListEntry[]> {
+  if (project === undefined || selectionGroup.textListReference === undefined) return [];
+  const reference = resolveTagSnapshotValue(selectionGroup.textListReference, context, value => typeof value === "string" ? value : undefined);
+  const list = await resolveProjectList(reference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
+  const limit = list?.rangeType === HmiListRangeType.Binary ? 32 : list?.rangeType === HmiListRangeType.Bit ? 2 : 0;
+  if (list === undefined || limit === 0) return [];
+
+  const byBit = new Map<number, HmiTextListEntry>();
+  for (const entry of list.entries) {
+    if (Number.isInteger(entry.from) && entry.from >= 0 && entry.from < limit && !entry.default &&
+      (entry.entryType === undefined || entry.entryType === HmiTextListEntryType.SingleValue) && !byBit.has(entry.from))
+      byBit.set(entry.from, entry);
+  }
+  return [...byBit.values()].sort((left, right) => left.from - right.from);
 }
 
 function appendListBox(html: string[], listBox: HmiListBox, context: HmiHtmlConvertContext): void {
