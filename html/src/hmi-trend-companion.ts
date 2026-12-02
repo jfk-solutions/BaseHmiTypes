@@ -32,11 +32,13 @@ export class HmiTrendCompanion extends HTMLElement {
       "show-toolbar", "show-toolbar-tooltips", "toolbar-alignment", "export-format-name", "export-selection", "export-show-dialog",
       "show-row-labels", "row-label-alignment", "show-column-headers", "column-header-alignment",
       "column-header-sort-trigger", "show-sort-icon", "show-sort-index",
+      "auto-complete-rows", "auto-complete-columns",
       "shorten-cell-contents", ...tableLengthAttributes, ...tableColorAttributes];
   }
   private readonly root = this.attachShadow({mode: 'open'});
   private modeDialog?: HTMLDialogElement;
   private exportDialog?: HTMLDialogElement;
+  private layoutObserver?: ResizeObserver;
   private readonly sortByMode = new Map<number, CompanionSort[]>();
   private readonly refreshLinked = (event: Event): void => {
     if (!this.hasAttribute("values") && event.target === this.sourceTrend()) this.render();
@@ -71,6 +73,7 @@ export class HmiTrendCompanion extends HTMLElement {
   }
   connectedCallback(): void {
     this.ownerDocument.addEventListener("hmi-trend-evaluation-change", this.refreshLinked);
+    this.observeTableLayout();
     this.render();
     queueMicrotask(() => { if (this.isConnected && !this.hasAttribute("values")) this.render(); });
   }
@@ -80,9 +83,12 @@ export class HmiTrendCompanion extends HTMLElement {
     this.modeDialog = undefined;
     this.exportDialog?.remove();
     this.exportDialog = undefined;
+    this.layoutObserver?.disconnect();
+    this.layoutObserver = undefined;
   }
   attributeChangedCallback(name: string): void {
     if (name === "columns" || name === "source-control-name" || name === "source-control-id") this.sortByMode.clear();
+    if (name === "auto-complete-rows" || name === "auto-complete-columns") this.observeTableLayout();
     this.render();
   }
 
@@ -147,7 +153,7 @@ export class HmiTrendCompanion extends HTMLElement {
     const selection = this.getAttribute("export-selection") === "1";
     const rows = [...this.root.querySelectorAll("tbody > tr[data-evaluation-row]")]
       .filter(row => !selection || row.querySelector("[data-companion-row]:checked"))
-      .map(row => [...row.querySelectorAll("td:not(.selection)")].map(cell => cell.textContent ?? ""));
+      .map(row => [...row.querySelectorAll("td:not(.selection):not([data-empty-column])")].map(cell => cell.textContent ?? ""));
     const csv = formatTableCsv(headings, rows);
     if (!csv) return;
     const savedName = this.getAttribute("export-file-name") || "@OBJECTNAME";
@@ -195,6 +201,64 @@ export class HmiTrendCompanion extends HTMLElement {
 
   private currentSort(mode: number, columns: CompanionColumn[]): CompanionSort[] {
     return this.sortByMode.get(mode) ?? savedSort(columns);
+  }
+
+  private observeTableLayout(): void {
+    if (!this.isConnected || typeof ResizeObserver === "undefined") return;
+    if (this.getAttribute("auto-complete-rows") === "true" || this.getAttribute("auto-complete-columns") === "true") {
+      this.layoutObserver ??= new ResizeObserver(() => this.completeTable());
+      this.layoutObserver.observe(this);
+    } else {
+      this.layoutObserver?.disconnect();
+      this.layoutObserver = undefined;
+    }
+  }
+
+  private completeTable(): void {
+    const columnCompletion = this.getAttribute("auto-complete-columns");
+    const rowCompletion = this.getAttribute("auto-complete-rows") === "true";
+    if (columnCompletion === null && !rowCompletion) return;
+    const table = this.root.querySelector?.("table");
+    const body = table?.tBodies[0];
+    const heading = table?.tHead?.rows[0];
+    if (!table || !body || !heading || !this.clientWidth || !this.clientHeight) return;
+    for (const placeholder of table.querySelectorAll("[data-empty-row],[data-empty-column]")) placeholder.remove();
+    const status = body.querySelector<HTMLTableCellElement>("td.empty");
+    const columnCount = Math.max(1, heading.cells.length);
+    if (status) status.colSpan = columnCount;
+    if (columnCompletion !== null) {
+      // When shortening is enabled, unspecified widths are allocated by the table layout.
+      const autoSized = Array.from(heading.querySelectorAll<HTMLTableCellElement>(".heading")).some(cell => !cell.style.width);
+      const shortening = this.getAttribute("shorten-cell-contents") === "true" || this.getAttribute("shorten-column-titles") === "true";
+      table.style.width = autoSized && shortening ? "100%" : "max-content";
+      const spare = this.clientWidth - table.offsetWidth;
+      if (columnCompletion === "true" && heading.cells.length > 0 && spare > 1) {
+        const filler = this.ownerDocument.createElement("th");
+        filler.dataset.emptyColumn = "";
+        filler.setAttribute("aria-hidden", "true");
+        filler.style.width = spare + "px";
+        heading.append(filler);
+        for (const row of body.querySelectorAll<HTMLTableRowElement>("[data-evaluation-row]")) {
+          const cell = row.insertCell();
+          cell.dataset.emptyColumn = "";
+          cell.setAttribute("aria-hidden", "true");
+        }
+        if (status) status.colSpan = columnCount + 1;
+        table.style.width = "100%";
+      }
+    }
+    if (!rowCompletion) return;
+    const toolbarHeight = this.root.querySelector<HTMLElement>(".toolbar")?.offsetHeight ?? 0;
+    const available = this.clientHeight - toolbarHeight - table.offsetHeight;
+    if (available <= 0) return;
+    const row = body.insertRow();
+    row.dataset.emptyRow = "";
+    row.setAttribute("aria-hidden", "true");
+    for (let index = 0; index < Math.max(1, heading.cells.length); index++) row.insertCell().textContent = "\u00a0";
+    const height = row.offsetHeight;
+    const count = height > 0 ? Math.min(1000, Math.floor(available / height)) : 0;
+    if (count === 0) row.remove();
+    else for (let index = 1; index < count; index++) body.append(row.cloneNode(true));
   }
 
   private activateSort(column: number): void {
@@ -307,7 +371,7 @@ export class HmiTrendCompanion extends HTMLElement {
       th{background:var(--header-background-color,#8882);color:var(--header-foreground-color,inherit);
         border-color:var(--header-grid-line-color,var(--grid-line-color,#888))}
       tbody td{background:var(--row-background-color,transparent);color:var(--row-foreground-color,inherit)}
-      :host([use-alternating-row-colors="true"]) tbody tr[data-evaluation-row]:nth-child(even) td{
+      :host([use-alternating-row-colors="true"]) tbody tr:is([data-evaluation-row],[data-empty-row]):nth-child(even) td{
         background:var(--alternating-row-background-color,var(--row-background-color,transparent));
         color:var(--alternating-row-foreground-color,var(--row-foreground-color,inherit))}
       :host([show-horizontal-grid-lines="false"]) :is(th,td){border-block-width:0}
@@ -320,6 +384,7 @@ export class HmiTrendCompanion extends HTMLElement {
       .heading-layout .heading-text{flex:1}
       :host([shorten-column-titles="true"]) .heading-layout .heading-text{min-inline-size:0}
       .sort-mark{font-size:.75em}
+      th[data-empty-column]{box-sizing:border-box}
       :host([show-column-headers="false"]) thead th{padding-block:0;border-block-width:0}
       :host([show-column-headers="false"]) thead th>span{
         position:absolute;inline-size:1px;min-inline-size:0;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -343,6 +408,7 @@ export class HmiTrendCompanion extends HTMLElement {
         if (length) table.style.setProperty("--" + name, length);
       }
     }
+    this.completeTable();
   }
 }
 const timestampBlocks = new Set([8, 10, 12, 14, 16, 29]);

@@ -9,6 +9,8 @@ public class HmiTrendCompanion : HmiCompanionBase
     /// <summary>0: ruler, 1: statistics area, 2: statistics result.</summary>
     public HmiProperty<int>? Mode { get; set; }
     public IList<HmiTrendCompanionColumn> Columns { get; } = new List<HmiTrendCompanionColumn>();
+    public HmiProperty<bool>? AutoCompleteRows { get; set; }
+    public HmiProperty<bool>? AutoCompleteColumns { get; set; }
     public HmiProperty<bool>? ShowRowLabels { get; set; }
     public HmiProperty<HmiHorizontalAlignment>? RowLabelAlignment { get; set; }
     public HmiProperty<bool>? ShowColumnHeaders { get; set; }

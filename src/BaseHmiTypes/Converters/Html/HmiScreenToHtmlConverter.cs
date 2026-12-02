@@ -5899,6 +5899,8 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticAttribute(html, "grid-line-width", companion.GridLineWidth);
         AppendStaticAttribute(html, "grid-line-color", companion.GridLineColor);
         AppendStaticAttribute(html, "header-grid-line-color", companion.ColumnHeaderGridLineColor);
+        AppendStaticBooleanValueAttribute(html, "auto-complete-rows", companion.AutoCompleteRows);
+        AppendStaticBooleanValueAttribute(html, "auto-complete-columns", companion.AutoCompleteColumns);
         AppendStaticBooleanValueAttribute(html, "show-row-labels", companion.ShowRowLabels);
         AppendStaticAttribute(html, "row-label-alignment", companion.RowLabelAlignment);
         AppendStaticBooleanValueAttribute(html, "show-column-headers", companion.ShowColumnHeaders);
