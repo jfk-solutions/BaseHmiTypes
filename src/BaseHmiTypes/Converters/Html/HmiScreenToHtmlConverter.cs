@@ -1158,6 +1158,8 @@ public partial class HmiScreenToHtmlConverter
             HmiLineJoin.Miter => "miter",
             _ => null,
         });
+        if (shape.LineJoin is HmiLineJoin.Miter && shape.StrokeMiterLimit is double limit && double.IsFinite(limit) && limit >= 1)
+            AppendSvgAttribute(html, "stroke-miterlimit", limit);
         AppendStrokeAttributes(html, shape, fill ? GetFillColor(shape, context) : null, svgKey, context);
         html.Append("></").Append(elementName).Append('>');
         AppendSvgFillDefinition(html, shape, fill ? GetFillColor(shape, context) : null, svgKey, context);
