@@ -13,6 +13,9 @@ export class HmiIOField extends HmiTextWidgetBase {
     return undefined;
   }
 
+  /** Apply a supplied limit state for the output tag to the field background. */
+  useTagLimitBackground?: HmiProperty<boolean>;
+
   /** Engineering unit caption, independent of displayed value and format. */
   engineeringUnitText?: HmiProperty<HmiMultilingualText>;
   hotKey?: HmiProperty<string>;

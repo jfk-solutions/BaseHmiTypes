@@ -137,7 +137,7 @@ import { HmiTextWidgetBase } from "../../screens/widgets/HmiTextWidgetBase.js";
 import { HmiDefaultProfiles } from "../../screens/defaults/HmiDefaultProfiles.js";
 import { HmiEffectivePropertyResolver } from "../../screens/defaults/HmiEffectivePropertyResolver.js";
 import { HmiDefaultProfile } from "../../screens/defaults/HmiDefaultProfile.js";
-import { HmiHtmlConvertOptions, HmiHtmlItemDiagnostic } from "./HmiHtmlConvertOptions.js";
+import { HmiHtmlConvertOptions, HmiHtmlItemDiagnostic, HmiTagLimitState } from "./HmiHtmlConvertOptions.js";
 import { hmiHtmlCommonStyle } from "./HmiHtmlCommonStyle.generated.js";
 import { hmiHtmlRuntimeModuleScript } from "./HmiHtmlRuntimeModule.generated.js";
 import { HmiTrendControl } from "../../screens/controls/HmiTrendControl.js";
@@ -5962,15 +5962,16 @@ function resolveTagSnapshotValue<T>(
 function tryResolveTagSnapshotValue<T>(
   property: HmiProperty<T> | undefined, context: HmiHtmlConvertContext, convert: (value: unknown) => T | undefined,
 ): T | undefined {
-  if (property?.kind === HmiPropertyKind.Tag) {
-    const tag = property as HmiTagProperty<T>;
-    const settings = tag.bindingSettings;
-    const tagName = settings?.tagName ?? tag.tagName;
-    if (tagName !== undefined && settings?.useIndirectAddressing !== true && settings?.resourceList == null && settings?.valueConverter == null) {
-      return convert(context.options.tagValues?.get(context.scopeTagName(tagName)));
-    }
-  }
-  return undefined;
+  const tagName = getDirectTagName(property);
+  return tagName === undefined ? undefined : convert(context.options.tagValues?.get(context.scopeTagName(tagName)));
+}
+
+function getDirectTagName<T>(property: HmiProperty<T> | undefined): string | undefined {
+  if (property?.kind !== HmiPropertyKind.Tag) return undefined;
+  const tag = property as HmiTagProperty<T>;
+  const settings = tag.bindingSettings;
+  return settings?.useIndirectAddressing !== true && settings?.resourceList == null && settings?.valueConverter == null
+    ? settings?.tagName ?? tag.tagName : undefined;
 }
 
 function findPrecedingInlineState(rows: readonly HmiState[], value: number): HmiState | undefined {
@@ -8427,6 +8428,19 @@ function hasThicknessEdges(value: unknown): value is {
   );
 }
 
+function resolveIoFieldLimitBackground(field: HmiIOField, context: HmiHtmlConvertContext): HmiColor | undefined {
+  const states = context.options.tagLimitStates;
+  if (states === undefined ||
+      resolveTagSnapshotValue(field.useTagLimitBackground, context, value => typeof value === "boolean" ? value : undefined) !== true)
+    return undefined;
+  const tagName = getDirectTagName(field.processValue) ?? getDirectTagName(field.text);
+  if (tagName === undefined) return undefined;
+  const state = states.get(context.scopeTagName(tagName));
+  const color = state === HmiTagLimitState.AboveUpperLimit ? field.aboveUpperLimitColor
+    : state === HmiTagLimitState.BelowLowerLimit ? field.belowLowerLimitColor : undefined;
+  return resolveTagSnapshotValue(color, context, tryConvertFaceplateColorValue);
+}
+
 function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: HmiHtmlConvertContext): void {
   const opacity = item instanceof HmiText && item.keepTextOpaqueUnderPartialTransparency ? resolveItemOpacity(item, context) : undefined;
   const surfaceOpacity = opacity !== undefined && opacity > 0 && opacity < 1 ? opacity : 1;
@@ -8470,6 +8484,9 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
       ? undefined : context.effectiveProperties.resolve(item, "BackgroundColor", item.backgroundColor);
     const backgroundBlink = resolveColorFlash(backgroundColor, context);
     if (backgroundBlink) {
+      // Native browser input styling needs a background declaration to paint animated colors.
+      if (item instanceof HmiIOField)
+        html.push(`background-color: ${withSurfaceOpacity(colorToCss(backgroundBlink.primary), surfaceOpacity)};`);
       html.push(`--hmi-background-color-off: ${withSurfaceOpacity(colorToCss(backgroundBlink.primary), surfaceOpacity)};`);
       html.push(`--hmi-background-color-on: ${withSurfaceOpacity(colorToCss(backgroundBlink.alternate), surfaceOpacity)};`);
       const animation = item instanceof HmiRectangle && tryGetFillPercentage(item.fillAnimation, context) !== undefined
@@ -8477,7 +8494,11 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
         : "hmi-background-color-flash";
       animations.push(`${animation} ${backgroundBlink.duration}s steps(1, end) infinite`);
     } else {
-      appendColorStyle(html, "background-color", backgroundColor, context, surfaceOpacity);
+      const limitBackground = item instanceof HmiIOField ? resolveIoFieldLimitBackground(item, context) : undefined;
+      if (limitBackground === undefined)
+        appendColorStyle(html, "background-color", backgroundColor, context, surfaceOpacity);
+      else
+        html.push(`background-color: ${withSurfaceOpacity(colorToCss(limitBackground), surfaceOpacity)};`);
     }
     const barTrackColor = resolveStaticValue(backgroundColor, context, tryConvertFaceplateColorValue);
     if (item instanceof HmiBar && barTrackColor !== undefined)

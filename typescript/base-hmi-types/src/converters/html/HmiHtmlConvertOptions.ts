@@ -21,6 +21,8 @@ export class HmiHtmlConvertOptions {
     cultureLcid?: number;
     /** Optional tag value snapshot for rendering mapped properties. */
     tagValues?: ReadonlyMap<string, unknown>;
+    /** Evaluated tag-limit states keyed by the same scoped names as tagValues. */
+    tagLimitStates?: ReadonlyMap<string, HmiTagLimitState>;
     /**
      * Supplies a table snapshot. The supplied order breaks ties in the table's saved sort, and
      * is kept when there is no sort. Row keys are saved column names. An undefined
@@ -36,6 +38,12 @@ export class HmiHtmlConvertOptions {
     multiBitSelection?: HmiMultiBitSelection;
     missingScreenPlaceholderCssClass = "hmi-missing-screen";
     unsupportedItemPlaceholderCssClass = "hmi-unsupported-item";
+}
+
+export enum HmiTagLimitState {
+  WithinLimits = "WithinLimits",
+  AboveUpperLimit = "AboveUpperLimit",
+  BelowLowerLimit = "BelowLowerLimit",
 }
 
 export interface HmiFunctionTrendSeries {
