@@ -2164,13 +2164,14 @@ public partial class HmiScreenToHtmlConverter
             AppendHotKeyAttributes(html, ioField, context);
             var hasFocusWidth = TryGetStaticValue(ioField.FocusWidth, out var focusWidth) && IsFinite(focusWidth) && focusWidth >= 0;
             if (TryGetStaticValue(ioField.FocusColor, out _) || hasFocusWidth) AppendAttribute(html, "data-hmi-focus-appearance", "true");
-            AppendAttribute(html, "style", "flex: 1;min-width: 0;width: 0;height: 100%;box-sizing: border-box;border: 0;background: transparent;color: inherit;font: inherit;text-align: inherit;");
+            AppendAttribute(html, "style", "flex: 1;min-width: 0;width: 0;height: 100%;box-sizing: border-box;border: 0;background: transparent;color: inherit;font: inherit;text-align: inherit;" +
+                (UsesDisabledForeground(ioField, context) ? "text-shadow: inherit;" : ""));
             AppendAttribute(html, "aria-description", unit);
         }
         else AppendCommonAttributes(html, ioField, context, additionalStyle: CreateFontWritingModeStyle(ioField.Font, context));
         if (unitProperty is not null) html.Append(" data-engineering-unit=\"").Append(WebUtility.HtmlEncode(unit ?? string.Empty)).Append('"');
         if (unitProperty is HmiTagProperty<HmiMultilingualText> unitTag) AppendAttribute(html, "data-engineering-unit-tag", unitTag.TagName);
-        if (!ResolveStaticValue(ioField.Enabled, context))
+        if (!IsPreviewEnabled(ioField, context))
             AppendAttribute(html, "disabled", "disabled");
         var processValue = context.EffectiveProperties.Resolve(ioField, nameof(HmiIOField.ProcessValue), ioField.ProcessValue);
         var text = ResolveStaticValue(processValue, context) ?? ResolveStaticValue(ioField.Text, context)?.GetDisplayText(context.CultureInfo);
@@ -7937,9 +7938,18 @@ public partial class HmiScreenToHtmlConverter
             html.Append("width: max-content;height: max-content;white-space: nowrap;");
     }
 
+    private static bool IsPreviewEnabled(HmiScreenItemBase item, HmiHtmlConvertContext context) => item is HmiIOField
+        ? ResolveTagSnapshotValue(item.Enabled, context)
+        : ResolveStaticValue(item.Enabled, context);
+
+    private static bool UsesDisabledForeground(HmiPaintedScreenItemBase item, HmiHtmlConvertContext context) =>
+        !IsPreviewEnabled(item, context) && (item is HmiIOField
+            ? ResolveTagSnapshotValue(item.UseDisabledForegroundColor, context)
+            : ResolveStaticValue(item.UseDisabledForegroundColor, context));
+
     private static void AppendDisabledAttribute(StringBuilder html, HmiScreenItemBase item, HmiHtmlConvertContext context)
     {
-        if (!ResolveStaticValue(item.Enabled, context))
+        if (!IsPreviewEnabled(item, context))
             AppendAttribute(html, "aria-disabled", "true");
         if (item is HmiPaintedScreenItemBase paintedItem)
         {
@@ -7951,7 +7961,7 @@ public partial class HmiScreenToHtmlConverter
 
     private static void AppendDisabledStyle(StringBuilder html, HmiScreenItemBase item, HmiHtmlConvertContext context)
     {
-        if (!ResolveStaticValue(item.Enabled, context))
+        if (!IsPreviewEnabled(item, context))
             html.Append("pointer-events: none;");
     }
 
@@ -8058,14 +8068,17 @@ public partial class HmiScreenToHtmlConverter
         var foregroundColor = context.EffectiveProperties.Resolve(item, nameof(HmiPaintedScreenItemBase.ForegroundColor), item.ForegroundColor);
         if (item is HmiBar bar && !bar.ShowScale.GetStaticValueOrDefault() && GetBarThresholdFillColor(bar, context) is { } thresholdColor)
             foregroundColor = thresholdColor;
-        var useDisabledForegroundColor = !ResolveStaticValue(item.Enabled, context) &&
-            ResolveStaticValue(item.UseDisabledForegroundColor, context);
+        var useDisabledForegroundColor = UsesDisabledForeground(item, context);
         if (useDisabledForegroundColor)
         {
-            foregroundColor = context.EffectiveProperties.Resolve(
+            var disabledForeground = context.EffectiveProperties.Resolve(
                 item,
                 nameof(HmiPaintedScreenItemBase.DisabledForegroundColor),
-                item.DisabledForegroundColor) ?? foregroundColor;
+                item.DisabledForegroundColor);
+            foregroundColor = item is HmiIOField &&
+                TryResolveTagSnapshotValue(disabledForeground, context, allowTypeConversion: false, out var snapshotColor)
+                ? HmiProperty.Static(snapshotColor)
+                : disabledForeground ?? foregroundColor;
         }
         var backgroundColor = GetFillPattern(item, context) == HmiFillPattern.Transparent
             ? null : context.EffectiveProperties.Resolve(item, nameof(HmiPaintedScreenItemBase.BackgroundColor), item.BackgroundColor);
@@ -8116,7 +8129,10 @@ public partial class HmiScreenToHtmlConverter
                 nameof(HmiPaintedScreenItemBase.DisabledForegroundShadowColor),
                 item.DisabledForegroundShadowColor) is { } disabledShadowProperty)
         {
-            html.Append("text-shadow: 1px 1px ").Append(ToCss(ResolveStaticValue(disabledShadowProperty, context))).Append(';');
+            var shadow = item is HmiIOField
+                ? ResolveTagSnapshotValue(disabledShadowProperty, context, allowTypeConversion: false)
+                : ResolveStaticValue(disabledShadowProperty, context);
+            html.Append("text-shadow: 1px 1px ").Append(ToCss(shadow)).Append(';');
         }
         if (item is not HmiGauge && ResolveColorFlash(backgroundColor, context) is { } backgroundBlink)
         {
