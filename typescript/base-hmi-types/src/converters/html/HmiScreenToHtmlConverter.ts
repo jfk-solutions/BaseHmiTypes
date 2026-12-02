@@ -3000,7 +3000,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
         const alignment = getStaticValue(column.alignment);
         if (alignment !== undefined) style.push(`text-align:${horizontalAlignmentToCss(alignment)};`);
         const value = column.name ? row.get(column.name) : undefined;
-        const cell = formatOnlineTableCell(column, value, flag(column.showDate) !== false);
+        const cell = formatOnlineTableCell(column, value, context);
         html.push("<td");
         appendAttribute(html, "style", style.join(""));
         html.push(">", escapeHtml(cell), "</td>");
@@ -3018,14 +3018,26 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   html.push("</div>");
 }
 
-function formatOnlineTableCell(column: HmiOnlineTableColumn, value: unknown, showDate: boolean): string {
+function formatOnlineTableCell(column: HmiOnlineTableColumn, value: unknown, context: HmiHtmlConvertContext): string {
   if (column.isTimeColumn && value instanceof Date && Number.isFinite(value.getTime())) {
     const [date, time] = value.toISOString().slice(0, -1).split("T");
+    const showDate = resolveStaticValue(column.showDate, context, tryConvertFaceplateBooleanValue) !== false;
     return showDate ? `${date} ${time} UTC` : `${time} UTC`;
   }
-  if (typeof value === "string" || typeof value === "boolean" ||
-      typeof value === "bigint" || (typeof value === "number" && Number.isFinite(value))) return String(value);
-  return "";
+  if (typeof value === "string" || typeof value === "boolean") return String(value);
+  if (typeof value !== "bigint" && !(typeof value === "number" && Number.isFinite(value))) return "";
+  if (column.isTimeColumn) return String(value);
+
+  const automatic = resolveStaticValue(column.autoDecimalPlaces, context, tryConvertFaceplateBooleanValue) !== false;
+  const exponential = resolveStaticValue(column.exponentialFormat, context, tryConvertFaceplateBooleanValue) === true;
+  const places = getStaticValue(column.decimalPlaces);
+  if (!automatic && places !== undefined && Number.isInteger(places) && places >= 0)
+    return formatScaleLabel(value, Math.min(places, 12), exponential);
+  if (!exponential) return String(value);
+
+  const digits = typeof value === "bigint" ? String(value).replace(/^-|0+$/gu, "") :
+    (value.toExponential().split("e")[0] ?? "").replace(/[-.]/gu, "");
+  return formatScaleLabel(value, Math.max(0, digits.length - 1), true);
 }
 
 function appendDataGridControl(html: string[], dataGridControl: HmiDataGridControl, context: HmiHtmlConvertContext): void {

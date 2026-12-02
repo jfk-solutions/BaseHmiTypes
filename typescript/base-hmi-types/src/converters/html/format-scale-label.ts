@@ -1,22 +1,28 @@
-/** Match the C# renderer's invariant double formatting, including exact nearest-even ties. */
-export function formatScaleLabel(value: number, places: number, exponential: boolean): string {
-  if (!Number.isFinite(value)) return String(value);
+/** Match invariant C# numeric formatting, including exact nearest-even ties. */
+export function formatScaleLabel(value: number | bigint, places: number, exponential: boolean): string {
+  if (typeof value === "number" && !Number.isFinite(value)) return String(value);
   const negative = value < 0 || Object.is(value, -0);
-  const bits = new DataView(new ArrayBuffer(8));
-  bits.setFloat64(0, Math.abs(value), false);
-  const raw = bits.getBigUint64(0, false), binaryExponent = Number((raw >> 52n) & 0x7ffn);
-  let numerator = raw & ((1n << 52n) - 1n), denominator = 1n;
-  if (binaryExponent !== 0) numerator += 1n << 52n;
-  const power = binaryExponent === 0 ? -1074 : binaryExponent - 1023 - 52;
-  if (power >= 0) numerator <<= BigInt(power); else denominator <<= BigInt(-power);
+  let numerator: bigint, denominator = 1n, exponent = 0;
+  if (typeof value === "bigint") {
+    numerator = negative ? -value : value;
+    if (exponential) exponent = numerator.toString().length - 1;
+  } else {
+    const bits = new DataView(new ArrayBuffer(8));
+    bits.setFloat64(0, Math.abs(value), false);
+    const raw = bits.getBigUint64(0, false), binaryExponent = Number((raw >> 52n) & 0x7ffn);
+    numerator = raw & ((1n << 52n) - 1n);
+    if (binaryExponent !== 0) numerator += 1n << 52n;
+    const power = binaryExponent === 0 ? -1074 : binaryExponent - 1023 - 52;
+    if (power >= 0) numerator <<= BigInt(power); else denominator <<= BigInt(-power);
+    if (exponential && numerator !== 0n) exponent = Math.floor(Math.log10(Math.abs(value)));
+  }
   const ten = (exponent: number): bigint => 10n ** BigInt(exponent);
   const comparePower = (exponent: number): number => {
     const left = exponent >= 0 ? numerator : numerator * ten(-exponent);
     const right = exponent >= 0 ? denominator * ten(exponent) : denominator;
     return left < right ? -1 : left > right ? 1 : 0;
   };
-  let exponent = exponential && numerator !== 0n ? Math.floor(Math.log10(Math.abs(value))) : 0;
-  if (exponential && numerator !== 0n) {
+  if (exponential && typeof value === "number" && numerator !== 0n) {
     // Correct logarithm rounding at powers of ten using the exact binary fraction.
     while (comparePower(exponent) < 0) exponent--;
     while (comparePower(exponent + 1) >= 0) exponent++;
