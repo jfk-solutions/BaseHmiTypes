@@ -2146,7 +2146,7 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendInput(StringBuilder html, HmiIOField ioField, HmiHtmlConvertContext context)
     {
         var unitProperty = context.EffectiveProperties.Resolve(ioField, nameof(HmiIOField.EngineeringUnitText), ioField.EngineeringUnitText);
-        var unit = ResolveStaticValue(unitProperty, context)?.GetText(context.CultureInfo);
+        var unit = ResolveTagSnapshotValue(unitProperty, context)?.GetText(context.CultureInfo);
         var hasUnit = !string.IsNullOrEmpty(unit);
         if (hasUnit)
         {
