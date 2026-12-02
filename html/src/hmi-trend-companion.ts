@@ -21,6 +21,7 @@ const tableColorAttributes = [
   "row-background-color", "row-foreground-color", "alternating-row-background-color", "alternating-row-foreground-color",
   "header-background-color", "header-foreground-color", "grid-line-color", "header-grid-line-color",
 ];
+const tableLengthAttributes = ["grid-line-width", "cell-padding-top", "cell-padding-right", "cell-padding-bottom", "cell-padding-left"];
 
 /** Displays evaluated data from an explicit runtime snapshot or a linked trend. */
 export class HmiTrendCompanion extends HTMLElement {
@@ -28,7 +29,7 @@ export class HmiTrendCompanion extends HTMLElement {
     return ["columns", "mode", "values", "source-control-name", "source-control-id", "toolbar-buttons",
       "show-toolbar", "show-toolbar-tooltips", "toolbar-alignment", "export-format-name", "export-selection", "export-show-dialog",
       "show-row-labels", "row-label-alignment", "show-column-headers", "column-header-alignment",
-      "grid-line-width", ...tableColorAttributes];
+      "shorten-cell-contents", ...tableLengthAttributes, ...tableColorAttributes];
   }
   private readonly root = this.attachShadow({mode: 'open'});
   private modeDialog?: HTMLDialogElement;
@@ -214,10 +215,11 @@ export class HmiTrendCompanion extends HTMLElement {
     const rowAlignment = alignmentStyle(this.getAttribute("row-label-alignment"));
     const headerAlignment = this.getAttribute("column-header-alignment");
     const alignHeadersWithContent = headerAlignment?.toLowerCase() === "content";
+    const hasCellCutSetting = this.hasAttribute("shorten-cell-contents");
     const headings = columns.map(column => {
-      const width = typeof column.width === "number" && Number.isFinite(column.width) && column.width >= 0
-        ? `width:${column.width}px;` : "";
-      const style = width + alignmentStyle(alignHeadersWithContent ? column.alignment : headerAlignment);
+      const width = cssPixels(column.width);
+      const style = (width ? `width:${width};--column-text-width:${width};` : "") +
+        alignmentStyle(alignHeadersWithContent ? column.alignment : headerAlignment);
       return `<th class="heading" scope="col"${style ? ` style="${style}"` : ""}><span>${escape(column.header?.trim() || column.name || String(column.infoBlock ?? ""))}</span></th>`;
     }).join("");
     const body = rows.map((row, index) => {
@@ -231,8 +233,10 @@ export class HmiTrendCompanion extends HTMLElement {
       }
       const cells = columns.map(column => {
         const value = row.values?.[String(column.infoBlock)];
-        const style = alignmentStyle(column.alignment);
-        return `<td${style ? ` style="${style}"` : ""}>${escape(supplied ? scalar(value) : formatCell(value, column, row.sourceFormat, locale))}</td>`;
+        const width = hasCellCutSetting ? cssPixels(column.width) : "";
+        const style = alignmentStyle(column.alignment) + (width ? `--column-text-width:${width};` : "");
+        const text = escape(supplied ? scalar(value) : formatCell(value, column, row.sourceFormat, locale));
+        return `<td${style ? ` style="${style}"` : ""}>${hasCellCutSetting ? `<span class="cell-text">${text}</span>` : text}</td>`;
       }).join('');
       const rowLabel = showRowLabels
         ? `<th scope="row"${rowAlignment ? ` style="${rowAlignment}"` : ""}>${index + 1}</th>` : "";
@@ -246,7 +250,8 @@ export class HmiTrendCompanion extends HTMLElement {
     this.root.innerHTML = `<style>
       :host{display:block;overflow:auto;box-sizing:border-box}
       table{width:100%;border-collapse:collapse;font:inherit;color:inherit}
-      th,td{padding:4px 6px;border:var(--grid-line-width,1px) solid var(--grid-line-color,#888);text-align:left;white-space:nowrap}
+      th,td{padding:var(--cell-padding-top,4px) var(--cell-padding-right,6px) var(--cell-padding-bottom,4px) var(--cell-padding-left,6px);
+        border:var(--grid-line-width,1px) solid var(--grid-line-color,#888);text-align:left;white-space:nowrap}
       caption{text-align:left;padding:4px 6px}
       th{background:var(--header-background-color,#8882);color:var(--header-foreground-color,inherit);
         border-color:var(--header-grid-line-color,var(--grid-line-color,#888))}
@@ -256,9 +261,12 @@ export class HmiTrendCompanion extends HTMLElement {
         color:var(--alternating-row-foreground-color,var(--row-foreground-color,inherit))}
       :host([show-horizontal-grid-lines="false"]) :is(th,td){border-block-width:0}
       :host([show-vertical-grid-lines="false"]) :is(th,td){border-inline-width:0}
+      :host([shorten-column-titles]) th.heading>span,.cell-text{display:block;overflow:hidden;max-inline-size:var(--column-text-width,none)}
+      :host([shorten-column-titles="true"]) th.heading>span,:host([shorten-cell-contents="true"]) .cell-text{
+        inline-size:0;min-inline-size:100%;text-overflow:ellipsis}
       :host([show-column-headers="false"]) thead th{padding-block:0;border-block-width:0}
       :host([show-column-headers="false"]) thead th>span{
-        position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+        position:absolute;inline-size:1px;min-inline-size:0;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
       .empty{text-align:center;opacity:.7}
       .toolbar{display:flex;align-items:center;gap:.35rem;overflow:auto;padding:.3rem}
       .toolbar button{font:inherit;white-space:nowrap}.toolbar [aria-pressed=true]{background:Highlight;color:HighlightText}
@@ -272,8 +280,13 @@ export class HmiTrendCompanion extends HTMLElement {
       const color = this.getAttribute(name);
       if (color && CSS.supports("color", color)) table.style.setProperty("--" + name, color);
     }
-    const width = Number(this.getAttribute("grid-line-width") ?? 1);
-    if (Number.isFinite(width) && width >= 0) table.style.setProperty("--grid-line-width", width + "px");
+    for (const name of tableLengthAttributes) {
+      const value = this.getAttribute(name);
+      if (value !== null && value.trim() !== "") {
+        const length = cssPixels(Number(value));
+        if (length) table.style.setProperty("--" + name, length);
+      }
+    }
   }
 }
 const timestampBlocks = new Set([8, 10, 12, 14, 16, 29]);
@@ -282,6 +295,10 @@ const numericBlocks = new Set([7, 9, 11, 13, 15, 17, 18, 19, 20, 28]);
 function alignmentStyle(value: string | null | undefined): string {
   const alignment = value?.toLowerCase();
   return alignment === "left" || alignment === "center" || alignment === "right" ? `text-align:${alignment};` : "";
+}
+
+function cssPixels(value: number | undefined): string {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? `${value}px` : "";
 }
 
 function formatCell(value: unknown, column: CompanionColumn, source: TrendCompanionFormat | undefined, locale?: string): string {

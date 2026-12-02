@@ -5906,6 +5906,12 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "column-header-alignment", "Content");
         else
             AppendStaticAttribute(html, "column-header-alignment", companion.ColumnHeaderAlignment);
+        AppendStaticBooleanValueAttribute(html, "shorten-cell-contents", companion.ShortenCellContents);
+        AppendStaticBooleanValueAttribute(html, "shorten-column-titles", companion.ShortenColumnTitles);
+        AppendStaticAttribute(html, "cell-padding-top", companion.CellPaddingTop);
+        AppendStaticAttribute(html, "cell-padding-right", companion.CellPaddingRight);
+        AppendStaticAttribute(html, "cell-padding-bottom", companion.CellPaddingBottom);
+        AppendStaticAttribute(html, "cell-padding-left", companion.CellPaddingLeft);
         var columns = companion.Columns.Select(column => {
             var properties = new List<string>();
             AddTrendJsonNumber(properties, "mode", column.Mode);
