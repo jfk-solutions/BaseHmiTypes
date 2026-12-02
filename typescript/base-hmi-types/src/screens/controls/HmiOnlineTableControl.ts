@@ -15,6 +15,8 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
   showTitle?: HmiProperty<boolean> | undefined;
   showColumnHeaders?: HmiProperty<boolean> | undefined;
   showRowLabels?: HmiProperty<boolean> | undefined;
+  columnHeaderSortTrigger?: HmiProperty<number> | undefined;
+  columnSortSequence?: HmiProperty<number> | undefined;
   showSortIcon?: HmiProperty<boolean> | undefined;
   showSortIndex?: HmiProperty<boolean> | undefined;
   showToolbar?: HmiProperty<boolean> | undefined;

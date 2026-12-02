@@ -2914,6 +2914,12 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   }).sort((left, right) => left.index - right.index);
   const showSortIcon = flag(control.showSortIcon);
   const showSortIndex = flag(control.showSortIndex);
+  const sortTrigger = resolveStaticValue(control.columnHeaderSortTrigger, context, tryConvertFaceplateInt32Value);
+  const showHeaders = flag(control.showColumnHeaders) !== false;
+  const sortable = (sortTrigger === 1 || sortTrigger === 2) && showHeaders && rows !== undefined && rows.length > 0;
+  const rankColumns = sortable ? [...new Set([...visible, ...sortColumns.map(entry => entry.column)])].filter(column => !!column.name) : [];
+  const ranks = rows && rankColumns.length ? onlineTableSortRanks(rows, rankColumns) : undefined;
+  const alternateRows = flag(control.useAlternatingRowColors) === true;
   const toolbarButtons = flag(control.showToolbar) === true
     ? control.toolbarButtons.filter(button => flag(button.visible) !== false)
     : [];
@@ -2931,6 +2937,10 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   appendColorStyle(content, "background-color", control.contentBackgroundColor);
   appendColorStyle(content, "color", control.contentForegroundColor);
   if (control.contentFont) appendFont(content, control.contentFont.getForCulture(culture));
+  if (ranks && alternateRows) {
+    appendColorStyle(content, "--online-table-stripe-bg", control.alternatingRowBackgroundColor);
+    appendColorStyle(content, "--online-table-stripe-fg", control.alternatingRowForegroundColor);
+  }
   const header = ["padding:2px 4px;white-space:nowrap;"];
   appendColorStyle(header, "background-color", control.headerBackgroundColor);
   appendColorStyle(header, "color", control.headerForegroundColor);
@@ -2975,8 +2985,17 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
 
   html.push("<div");
   appendAttribute(html, "style", content.join(""));
+  if (ranks) {
+    appendAttribute(html, "data-online-table-sort-trigger", String(sortTrigger));
+    appendAttribute(html, "data-online-table-sort-sequence",
+      resolveStaticValue(control.columnSortSequence, context, tryConvertFaceplateInt32Value) === 1 ? "1" : "0");
+    appendAttribute(html, "data-online-table-sort-icon-visible", String(showSortIcon === true));
+    appendAttribute(html, "data-online-table-sort-index-visible", String(showSortIndex === true));
+    appendAttribute(html, "data-online-table-sort-order",
+      JSON.stringify(sortColumns.map(entry => [rankColumns.indexOf(entry.column), entry.descending ? 2 : 1])));
+  }
   html.push('><table style="border-collapse:collapse;min-width:100%;">');
-  if (visible.length > 0 && flag(control.showColumnHeaders) !== false) {
+  if (visible.length > 0 && showHeaders) {
     html.push("<thead><tr>");
     if (showRowLabels) html.push('<th scope="col" aria-label="Row"></th>');
     if (exportSelection) html.push('<th scope="col" aria-label="Export selection"></th>');
@@ -2991,22 +3010,29 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
       appendAttribute(html, "data-time-column", column.timeColumnName);
       appendAttribute(html, "data-source-name", column.dataSourceName);
       appendAttribute(html, "aria-label", label);
+      const rankColumn = rankColumns.indexOf(column);
+      if (rankColumn >= 0) appendAttribute(html, "data-online-table-sort", String(rankColumn));
       const sorted = sortColumns.find(entry => entry.column === column);
       if (sorted && sorted === sortColumns[0])
         appendAttribute(html, "aria-sort", sorted.descending ? "descending" : "ascending");
       html.push(">");
+      if (rankColumn >= 0) {
+        html.push('<button type="button"');
+        appendAttribute(html, "aria-label", label);
+        html.push(">");
+      }
       if (flag(column.hideTitleText) !== true) html.push(escapeHtml(label ?? ""));
       if (sorted && showSortIcon)
         html.push('<span aria-hidden="true" data-online-table-sort-icon style="margin-inline-start:.3em;">',
           sorted.descending ? "&#8595;" : "&#8593;", "</span>");
       if (sorted && showSortIndex)
         html.push('<span data-online-table-sort-index style="margin-inline-start:.3em;">', String(sorted.index), "</span>");
+      if (rankColumn >= 0) html.push("</button>");
       html.push("</th>");
     }
     html.push("</tr></thead>");
   }
   if (rows?.length && visible.length > 0) {
-    const alternateRows = flag(control.useAlternatingRowColors) === true;
     const useColumnBackground = flag(control.useColumnBackgroundColors) === true;
     const useColumnForeground = flag(control.useColumnForegroundColors) === true;
     const grid = ["padding:2px 4px;white-space:nowrap;"];
@@ -3018,8 +3044,13 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     }
 
     html.push("<tbody>");
-    for (const [index, row] of sortOnlineTableRows(rows, sortColumns).entries()) {
-      html.push("<tr>");
+    for (const [index, { row, originalIndex }] of sortOnlineTableRows(rows, sortColumns).entries()) {
+      html.push("<tr");
+      if (ranks) {
+        appendAttribute(html, "data-online-table-row-order", String(originalIndex));
+        appendAttribute(html, "data-online-table-ranks", ranks.map(rank => rank[originalIndex]).join(","));
+      }
+      html.push(">");
       if (showRowLabels) {
         html.push('<th scope="row"');
         appendAttribute(html, "style", header.join(""));
@@ -3034,11 +3065,15 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
         const alternate = alternateRows && index % 2 === 1;
         const style = [...grid];
         const background = colors?.backgroundColor ?? (useColumnBackground ? column.backgroundColor : undefined) ??
-          (alternate ? control.alternatingRowBackgroundColor : undefined);
+          (!ranks && alternate ? control.alternatingRowBackgroundColor : undefined);
         const foreground = colors?.foregroundColor ?? (useColumnForeground ? column.foregroundColor : undefined) ??
-          (alternate ? control.alternatingRowForegroundColor : undefined);
+          (!ranks && alternate ? control.alternatingRowForegroundColor : undefined);
         appendColorStyle(style, "background-color", background);
         appendColorStyle(style, "color", foreground);
+        if (ranks && alternateRows && getStaticValue(background) === undefined)
+          style.push("background-color:var(--online-table-row-bg,transparent);");
+        if (ranks && alternateRows && getStaticValue(foreground) === undefined)
+          style.push("color:var(--online-table-row-fg,inherit);");
         const alignment = getStaticValue(column.alignment);
         if (alignment !== undefined) style.push(`text-align:${horizontalAlignmentToCss(alignment)};`);
         html.push("<td");
@@ -3059,23 +3094,44 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
 }
 
 function sortOnlineTableRows(rows: ReadonlyArray<ReadonlyMap<string, unknown>>,
-  columns: readonly { name: string; descending: boolean }[]): ReadonlyArray<ReadonlyMap<string, unknown>> {
-  if (!columns.length) return rows;
-  return [...rows].sort((first, second) => {
+  columns: readonly { name: string; descending: boolean }[]) {
+  const indexed = rows.map((row, originalIndex) => ({ row, originalIndex }));
+  if (!columns.length) return indexed;
+  return indexed.sort((first, second) => {
     for (const column of columns) {
-      let left = onlineTableSortKey(first.get(column.name)), right = onlineTableSortKey(second.get(column.name));
-      if (left === undefined || right === undefined) {
-        if (left !== right) return left === undefined ? 1 : -1;
-        continue;
-      }
-      if (column.descending) [left, right] = [right, left];
-      const kind = { number: 1, string: 2, boolean: 3 } as const;
-      const leftKind = typeof left as keyof typeof kind, rightKind = typeof right as keyof typeof kind;
-      if (leftKind !== rightKind) return kind[leftKind] - kind[rightKind];
-      if (left !== right) return left < right ? -1 : 1;
+      const difference = compareOnlineTableSortKeys(onlineTableSortKey(first.row.get(column.name)),
+        onlineTableSortKey(second.row.get(column.name)), column.descending);
+      if (difference) return difference;
     }
     return 0;
   });
+}
+
+function onlineTableSortRanks(rows: ReadonlyArray<ReadonlyMap<string, unknown>>, columns: readonly HmiOnlineTableColumn[]): number[][] {
+  return columns.map(column => {
+    const rankByRow = Array<number>(rows.length).fill(0);
+    const ordered = rows.map((row, index) => ({ key: onlineTableSortKey(row.get(column.name!)), index }))
+      .sort((left, right) => compareOnlineTableSortKeys(left.key, right.key, false));
+    let rank = 0;
+    let previous: ReturnType<typeof onlineTableSortKey>;
+    for (const { key, index } of ordered) {
+      if (key === undefined) break;
+      if (compareOnlineTableSortKeys(previous, key, false) !== 0) rank++;
+      rankByRow[index] = rank;
+      previous = key;
+    }
+    return rankByRow;
+  });
+}
+
+function compareOnlineTableSortKeys(left: ReturnType<typeof onlineTableSortKey>,
+  right: ReturnType<typeof onlineTableSortKey>, descending: boolean): number {
+  if (left === undefined || right === undefined) return left === right ? 0 : left === undefined ? 1 : -1;
+  if (descending) [left, right] = [right, left];
+  const kind = { number: 1, string: 2, boolean: 3 } as const;
+  const leftKind = typeof left as keyof typeof kind, rightKind = typeof right as keyof typeof kind;
+  if (leftKind !== rightKind) return kind[leftKind] - kind[rightKind];
+  return left === right ? 0 : left < right ? -1 : 1;
 }
 
 function onlineTableSortKey(cell: unknown): number | string | boolean | undefined {
