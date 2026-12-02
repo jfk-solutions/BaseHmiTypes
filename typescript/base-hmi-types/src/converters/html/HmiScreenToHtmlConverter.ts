@@ -1956,7 +1956,9 @@ function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConver
   appendAttribute(html, "value", text);
   if (resolveStaticValue(ioField.readOnly, context, tryConvertFaceplateBooleanValue) === true)
     appendAttribute(html, "readonly", "readonly");
-  if (resolveStaticValue(ioField.inputBehavior?.hiddenInput ?? ioField.maskInput, context, tryConvertFaceplateBooleanValue) === true)
+  const maskInput = ioField.inputBehavior?.hiddenInput ?? ioField.maskInput;
+  const maskSnapshot = tryResolveTagSnapshotValue(maskInput, context, value => typeof value === "boolean" ? value : undefined);
+  if ((maskSnapshot ?? resolveStaticValue(maskInput, context, tryConvertFaceplateBooleanValue)) === true)
     appendAttribute(html, "type", "password");
   const fieldLength = resolveStaticValue(ioField.fieldLength, context, tryConvertFaceplateInt32Value);
   if (fieldLength !== undefined)
