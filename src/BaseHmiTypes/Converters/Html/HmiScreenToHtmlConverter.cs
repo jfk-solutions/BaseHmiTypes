@@ -2183,7 +2183,8 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "disabled", "disabled");
         var processValue = context.EffectiveProperties.Resolve(ioField, nameof(HmiIOField.ProcessValue), ioField.ProcessValue);
         var format = ResolveStaticValue(ioField.OutputFormat, context);
-        var text = ResolveStaticValue(processValue, context) ?? ResolveIoFieldOutputSnapshot(ioField, format, context)
+        var mode = ResolveFieldMode(ioField, context);
+        var text = ResolveStaticValue(processValue, context) ?? ResolveIoFieldOutputSnapshot(ioField, format, mode, context)
             ?? ResolveStaticValue(ioField.Text, context)?.GetDisplayText(context.CultureInfo);
         if (string.IsNullOrWhiteSpace(text) && ioField.Text is HmiExpressionProperty<HmiMultilingualText> expression)
             text = expression.Expression;
@@ -2192,10 +2193,10 @@ public partial class HmiScreenToHtmlConverter
             System.Text.RegularExpressions.Regex.IsMatch(text ?? "", @"^-?\d+$"))
             text = text!.StartsWith("-", StringComparison.Ordinal) ? "-" + text.Substring(1).PadLeft(digits, '0') : text.PadLeft(digits, '0');
         AppendAttribute(html, "value", text);
-        if (ioField.ReadOnly is not null && ResolveStaticValue(ioField.ReadOnly, context))
+        if (IsFieldReadOnly(ioField, mode, context))
             AppendAttribute(html, "readonly", "readonly");
         var maskInput = ioField.InputBehavior?.HiddenInput ?? ioField.MaskInput;
-        if (ResolveTagSnapshotValue(maskInput, context, allowTypeConversion: false))
+        if (mode != HmiInputOutputMode.Output && ResolveTagSnapshotValue(maskInput, context, allowTypeConversion: false))
             AppendAttribute(html, "type", "password");
         if (ioField.FieldLength is not null)
             AppendAttribute(html, "maxlength", ResolveStaticValue(ioField.FieldLength, context).ToString(CultureInfo.InvariantCulture));
@@ -2207,16 +2208,42 @@ public partial class HmiScreenToHtmlConverter
         }
     }
 
-    private static string? ResolveIoFieldOutputSnapshot(HmiIOField field, string? format, HmiHtmlConvertContext context)
+    private static HmiInputOutputMode? ResolveFieldMode(HmiTextWidgetBase field, HmiHtmlConvertContext context)
+    {
+        if (field.InputBehavior?.FieldMode is not { } property)
+            return null;
+        if (TryGetFiniteNumberSnapshot(property, context, out var snapshot) && snapshot is 0 or 1 or 2)
+            return (HmiInputOutputMode)snapshot;
+        var saved = ResolveStaticValue(property, context);
+        return saved is 0 or 1 or 2 ? (HmiInputOutputMode)saved : null;
+    }
+
+    private static bool IsFieldReadOnly(HmiTextWidgetBase field, HmiInputOutputMode? mode, HmiHtmlConvertContext context)
+    {
+        if (mode == HmiInputOutputMode.Output)
+            return true;
+        var writing = field.InputBehavior?.EnableWriting;
+        if (TryResolveTagSnapshotValue(writing, context, allowTypeConversion: false, out var enabled))
+            return !enabled;
+        if (field.ReadOnly is null || (mode.HasValue && field.InputBehavior?.FieldMode?.StaticValue == (int)HmiInputOutputMode.Output))
+            return writing is not null && !ResolveStaticValue(writing, context);
+        return ResolveStaticValue(field.ReadOnly, context);
+    }
+
+    private static string? ResolveIoFieldOutputSnapshot(HmiIOField field, string? format, HmiInputOutputMode? mode,
+        HmiHtmlConvertContext context)
     {
         var hasOutput = TryGetDirectTagSnapshot(field.Text, context, out var output);
         var hasMinimum = TryGetFiniteNumberSnapshot(field.MinimumValue, context, out var minimum);
         var hasMaximum = TryGetFiniteNumberSnapshot(field.MaximumValue, context, out var maximum);
-        if (!hasOutput && !hasMinimum && !hasMaximum)
+        var savedOutputOnly = field.InputBehavior?.FieldMode?.StaticValue == (int)HmiInputOutputMode.Output;
+        var modeChangedOutput = mode.HasValue && (mode == HmiInputOutputMode.Output) != savedOutputOnly;
+        if (!hasOutput && !hasMinimum && !hasMaximum && !modeChangedOutput)
             return null;
         return field.FormatPreviewOutput(output, format,
             hasMinimum ? minimum : field.MinimumValue is null ? null : ResolveStaticValue(field.MinimumValue, context),
-            hasMaximum ? maximum : field.MaximumValue is null ? null : ResolveStaticValue(field.MaximumValue, context));
+            hasMaximum ? maximum : field.MaximumValue is null ? null : ResolveStaticValue(field.MaximumValue, context),
+            mode);
     }
 
     private static void AppendBar(StringBuilder html, HmiBar bar, HmiHtmlConvertContext context)
@@ -5351,7 +5378,8 @@ public partial class HmiScreenToHtmlConverter
         }
 
         var textStateStyle = CreateSymbolicStateStyle(symbolicIoField, selectedState, disabledForeground, context) + CreateFontWritingModeStyle(symbolicIoField.Font, context);
-        if (ResolveStaticValue(symbolicIoField.ReadOnly, context) && symbolicIoField.ShowDropDownButton?.GetStaticValue() == false)
+        var readOnly = IsFieldReadOnly(symbolicIoField, ResolveFieldMode(symbolicIoField, context), context);
+        if (readOnly && symbolicIoField.ShowDropDownButton?.GetStaticValue() == false)
         {
             html.Append("<div");
             AppendCommonAttributes(html, symbolicIoField, context, additionalStyle: textStateStyle + "display: flex; align-items: " +
@@ -5367,7 +5395,7 @@ public partial class HmiScreenToHtmlConverter
             html.Append("</div>");
             return;
         }
-        if (ResolveStaticValue(symbolicIoField.ReadOnly, context))
+        if (readOnly)
         {
             html.Append("<input");
             AppendCommonAttributes(html, symbolicIoField, context, additionalStyle: textStateStyle);

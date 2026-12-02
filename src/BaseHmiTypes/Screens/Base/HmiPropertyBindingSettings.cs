@@ -175,7 +175,17 @@ public sealed class HmiValueMappingEntry
 
 public sealed class HmiInputBehavior
 {
+    /// <summary>Field mode using HmiInputOutputMode values.</summary>
+    public HmiProperty<int>? FieldMode { get; set; }
+    public HmiProperty<bool>? EnableWriting { get; set; }
     public HmiProperty<bool>? AcceptOnDeactivated { get; set; }
     public HmiProperty<bool>? ClearOnActivate { get; set; }
     public HmiProperty<bool>? HiddenInput { get; set; }
+}
+
+public enum HmiInputOutputMode
+{
+    Output = 0,
+    Input = 1,
+    InputOutput = 2,
 }

@@ -12,6 +12,9 @@ public class HmiIOField : HmiTextWidgetBase
 
     /// <summary>Formats a host-supplied output snapshot or recomputes the saved output with resolved limits. Null uses the usual text fallback.</summary>
     public virtual string? FormatPreviewOutput(object? snapshot, string? format, double? minimum, double? maximum) => null;
+    /// <summary>Formats output for the preview's resolved field mode.</summary>
+    public virtual string? FormatPreviewOutput(object? snapshot, string? format, double? minimum, double? maximum,
+        HmiInputOutputMode? mode) => FormatPreviewOutput(snapshot, format, minimum, maximum);
     /// <summary>Apply a supplied limit state for the output tag to the field background.</summary>
     public HmiProperty<bool>? UseTagLimitBackground { get; set; }
 
