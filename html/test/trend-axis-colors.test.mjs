@@ -83,6 +83,26 @@ test("areas retain fractional heights, individual backgrounds, and hidden areas"
   assert.match(control.shadowRoot.innerHTML, /grid-template-rows: 3fr/);
 });
 
+test("Function Trend plots paired samples in order with independent automatic ranges and gaps", () => {
+  const control = new HmiTrendControl();
+  control.setAttribute("chart-style", "XYPlot");
+  control.setAttribute("pens", JSON.stringify([{ number: 1, xValueAxisName: "X", valueAxisName: "Y", color: "#123456" }]));
+  control.setAttribute("x-value-axes", JSON.stringify([{ name: "X", autoRange: true }]));
+  control.setAttribute("value-axes", JSON.stringify([{ number: 1, valueAxisName: "Y", valueAxisAutoScale: true }]));
+  control.setAttribute("xy-runtime-data", JSON.stringify([{ number: 1, points: [
+    { x: 10, y: 1 }, { x: 20, y: 2 }, { x: 10, y: 3 },
+    { x: 1000, y: 1000, quality: "bad" }, { x: 15, y: 1 }, { x: 20, y: 3 },
+  ] }]));
+  const html = control.shadowRoot.innerHTML;
+  assert.match(html, /data-function-trend-pen="1"/u);
+  assert.match(html, /points="0,100 100,50 0,0"/u);
+  assert.match(html, /points="50,100 100,0"/u);
+  assert.doesNotMatch(html, /Automatic X range unavailable|Function trend data not loaded/u);
+  control.setAttribute("xy-runtime-data", "[]");
+  assert.match(control.shadowRoot.innerHTML, /No plottable function trend data/u);
+  assert.doesNotMatch(control.shadowRoot.innerHTML, /data-function-trend-pen/u);
+});
+
 test("XY numeric axes retain independent ranges, side order, colors, visibility and automatic-range state", () => {
   const control = new HmiTrendControl();
   control.setAttribute("chart-style", "XYPlot");

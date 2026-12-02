@@ -6327,6 +6327,17 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "pens", FormatTrendPens(trendControl.Pens, context.CultureInfo));
         AppendAttribute(html, "value-axes", FormatTrendValueAxes(trendControl.ValueAxes, context.CultureInfo));
         AppendAttribute(html, "x-value-axes", FormatTrendXValueAxes(trendControl.XValueAxes));
+        if (trendControl is HmiFunctionTrendControl function && context.Options.FunctionTrendSeries?.Invoke(function) is { } series)
+            AppendAttribute(html, "xy-runtime-data", System.Text.Json.JsonSerializer.Serialize(series.Select(trend => new
+            {
+                number = trend.Number,
+                points = trend.Points.Select(point => new
+                {
+                    x = point.X is double x && double.IsFinite(x) ? x : (double?)null,
+                    y = point.Y is double y && double.IsFinite(y) ? y : (double?)null,
+                    quality = point.Quality
+                })
+            })));
         AppendAttribute(html, "trend-windows", FormatTrendWindows(trendControl.TrendWindows));
         AppendStaticBooleanValueAttribute(html, "connect-trend-windows", trendControl.ConnectTrendWindows);
         AppendStaticAttribute(html, "trend-window-divider-width", trendControl.TrendWindowDividerWidth);

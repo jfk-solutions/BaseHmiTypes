@@ -3,6 +3,7 @@ import { downloadTrendCsv, formatTrendCsv, trendCsvFileName } from "./trend-csv.
 
 const trendControlProperties = {
   runtimeData: String,
+  xyRuntimeData: String,
   archiveData: String,
   exportFileName: String,
   exportFormatName: String,
@@ -154,6 +155,8 @@ interface RuntimeTrendData {
   measurementPoints?: number;
   measurementProgress?: { available: number; requested: number };
 }
+interface FunctionTrendPoint { x: number | null; y: number | null; quality?: string }
+type FunctionTrendSamples = ReadonlyMap<number, readonly FunctionTrendPoint[]>;
 type TrendTimeSelection = { from: number; to: number } | { from: number; measurementPoints: number };
 export interface TrendCompanionFormat {
   decimalPlaces: number;
@@ -1270,6 +1273,7 @@ export class HmiTrendControl extends HTMLElement {
     const snapshot = sourceSnapshot && (this.zoomArea || this.zoomMode)
       ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.zoomMode } : sourceSnapshot;
     const xyPlot = this.getAttribute("chart-style") === "XYPlot";
+    const xySamples = xyPlot && !trendWindows.length ? parseFunctionTrendSamples(this.getAttribute("xy-runtime-data")) : undefined;
     const scrollRange = !separateScrollbars && !xyPlot && snapshot ? resolveTrendScrollRange(snapshot, windowPens) : undefined;
     this.scrollRange = scrollRange;
     const from = scrollRange && this.scrollFrom !== undefined
@@ -1287,6 +1291,12 @@ export class HmiTrendControl extends HTMLElement {
     const verticalZoom = zoomY && (zoomY[0] !== 0 || zoomY[1] !== 100) ? zoomY : undefined;
     const automaticRanges = resolveAutomaticValueRanges(windowPens, runtime?.zoomReference && runtime
       ? { ...runtime, ...runtime.zoomReference } : runtime);
+    if (xySamples) for (const axis of savedValueAxes) {
+      if (!axis.valueAxisName || axis.valueAxisAutoScale !== true) continue;
+      const range = resolveFunctionTrendRange(windowPens.filter(pen => pen.valueAxisName === axis.valueAxisName),
+        xySamples, "y", axis.axisScaleType ?? 0);
+      if (range) automaticRanges.set(axis.valueAxisName, range);
+    }
     const fallbackPen = savedPens.find(pen => pen.visible !== false) ?? savedPens[0];
     const baseMinimum = readNumberAttribute(this, "minimum-value", fallbackPen?.minimum ?? 0);
     const baseMaximum = readNumberAttribute(this, "maximum-value", fallbackPen?.maximum ?? 100);
@@ -1325,7 +1335,12 @@ export class HmiTrendControl extends HTMLElement {
       ? `<div class="trend-window-divider" aria-hidden="true" style="background-color:${escapeHtml(windowDividerColor)}"></div>`
       : "";
     const firstPen = foreground ?? visiblePens[0] ?? pens[0];
-    const xValueAxes = xyPlot ? parseXValueAxes(this.getAttribute("x-value-axes")) : [];
+    const xValueAxes = xyPlot ? parseXValueAxes(this.getAttribute("x-value-axes")).map(axis => {
+      if (!xySamples || !axis.autoRange) return axis;
+      const range = resolveFunctionTrendRange(visiblePens.filter(pen => pen.xValueAxisName === axis.name),
+        xySamples, "x", axis.scaleType ?? 0);
+      return range ? { ...axis, ...range, autoRange: false } : axis;
+    }) : [];
     const timeAxes = xyPlot ? [] : parseTimeAxes(this.getAttribute("time-axes"));
     const topTimeAxisCount = timeAxes.filter(axis => axis.attributes["x-axis-scale-visible"] !== "false" && axis.attributes["x-axis-alignment"]?.toLowerCase() === "top").length
       + xValueAxes.filter(axis => axis.visible !== false && axis.alignment === "Top").length;
@@ -1453,8 +1468,10 @@ export class HmiTrendControl extends HTMLElement {
       : undefined;
     const rulerBehindGrid = rulerLayer === 0 || rulerLayer === 1;
     const curvesBeforeGrid = rulerLayer === 1;
-    const penCurves = trendWindows.length || xyPlot ? "" : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime, foreground);
-    const curves = zoomY && penCurves ? `<svg width="100" height="100" style="overflow:hidden">${penCurves}</svg>` : penCurves;
+    const penCurves = trendWindows.length ? "" : xyPlot
+      ? renderFunctionTrendPens(visiblePens, xValueAxes, xySamples, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces)
+      : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime, foreground);
+    const curves = (zoomY || xyPlot) && penCurves ? `<svg width="100" height="100" style="overflow:hidden">${penCurves}</svg>` : penCurves;
     const sharedTimeViewport = !xyPlot &&
       (!trendWindows.length || visibleTrendWindows.length > 0 && (!separateScrollbars || visibleTrendWindows.length === 1));
     const zoomAvailable = runtime !== undefined && sharedTimeViewport && (!runtime.selectionMode || runtime.selectionMode === "zoom");
@@ -1884,7 +1901,7 @@ export class HmiTrendControl extends HTMLElement {
           ${rulerBehindGrid ? "" : valueBar + statisticRulers}
           ${statisticsHandles}
           ${xyPlot ? xValueAxes.length ? renderXValueAxes(xValueAxes, xAxisFlipped, foregroundColor) : `<span class="axis-label x-label" style="left:50%">X-axis range unavailable</span>` : timeAxes.length ? renderTimeAxes(timeAxes, pens, xAxisFlipped, locale, timeZone, unavailableTimeZoneText(this), runtime, foreground) : xAxisVisible ? timeZone === null ? `<span class="axis-label x-label" style="left:50%">${escapeHtml(unavailableTimeZoneText(this))}</span>` : renderXLabels(labels) : ""}
-          ${xyPlot ? `<span class="axis-label" style="left:50%;top:50%">Function trend data not loaded</span>` : ""}
+          ${xyPlot && !curves ? `<span class="axis-label" style="left:50%;top:50%">${xySamples ? "No plottable function trend data" : "Function trend data not loaded"}</span>` : ""}
           ${runtime?.measurementProgress && runtime.measurementProgress.available < runtime.measurementProgress.requested
             ? `<span class="axis-label" role="status" style="right:.4em;top:.4em">${runtime.measurementProgress.available} of ${runtime.measurementProgress.requested} measurement points available</span>`
             : runtime && !runtime.series.some(series => series.points.some(point => point.quality !== 'bad' && point.value !== null))
@@ -2037,7 +2054,9 @@ function renderTrendWindows(
       pens: JSON.stringify(windowPens),
       "value-axes": JSON.stringify(windowAxes),
       "time-axes": JSON.stringify(windowTimeAxes.map(axis => axis.configuration)),
-      "x-value-axes": JSON.stringify(xValueAxes.filter(axis => xValueAxisWindow(axis) === window.name)),
+      "x-value-axes": JSON.stringify(xValueAxes.filter(axis => xValueAxisWindow(axis) === window.name ||
+        windowPens.some(pen => pen.xValueAxisName === axis.name))
+        .map(axis => xValueAxisWindow(axis) === window.name ? axis : { ...axis, visible: false })),
     });
     const foreground = foregroundPens.get(window.name);
     if (foreground !== undefined) attributes["foreground-pen"] = String(foreground);
@@ -2296,6 +2315,94 @@ function scaledValue(value: number, scaleType: number): number {
   if (scaleType === 1) return Math.log(value);
   if (scaleType === 2) return -Math.log(-value);
   return value;
+}
+
+function parseFunctionTrendSamples(raw: string | null): FunctionTrendSamples | undefined {
+  if (!raw) return undefined;
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (!Array.isArray(data)) return undefined;
+    const samples = new Map<number, FunctionTrendPoint[]>();
+    for (const series of data) {
+      if (!series || !Number.isSafeInteger(series.number) || !Array.isArray(series.points)) continue;
+      samples.set(series.number, series.points.map((point: Partial<FunctionTrendPoint> | null) => ({
+        x: typeof point?.x === "number" && Number.isFinite(point.x) ? point.x : null,
+        y: typeof point?.y === "number" && Number.isFinite(point.y) ? point.y : null,
+        quality: typeof point?.quality === "string" ? point.quality : undefined,
+      })));
+    }
+    return samples;
+  } catch { return undefined; }
+}
+
+function resolveFunctionTrendRange(pens: readonly TrendPen[], samples: FunctionTrendSamples, coordinate: "x" | "y", scale: number) {
+  let minimum = Infinity, maximum = -Infinity;
+  for (const pen of pens) {
+    if (pen.visible === false) continue;
+    for (const point of samples.get(pen.number) ?? []) {
+      if (point.quality === "bad" || point.x === null || point.y === null) continue;
+      const value = point[coordinate]!;
+      if (!Number.isFinite(scaledValue(value, scale))) continue;
+      minimum = Math.min(minimum, value);
+      maximum = Math.max(maximum, value);
+    }
+  }
+  if (!Number.isFinite(minimum)) return undefined;
+  if (minimum === maximum) {
+    const delta = minimum === 0 ? 1 : Math.max(Number.MIN_VALUE, Math.abs(minimum) * 0.05);
+    if (Number.isFinite(scaledValue(minimum - delta, scale))) minimum -= delta;
+    if (Number.isFinite(scaledValue(maximum + delta, scale))) maximum += delta;
+  }
+  return { minimum, maximum };
+}
+
+function renderFunctionTrendPens(pens: readonly TrendPen[], axes: readonly NumericXAxis[], samples: FunctionTrendSamples | undefined,
+  minimum: number, maximum: number, flipped: boolean, decimalPlaces: number): string {
+  if (!samples) return "";
+  const axesByName = new Map(axes.map(axis => [axis.name, axis]));
+  const project = (value: number, min: number, max: number, scale: number) => {
+    if (scale !== 0 && scale !== 1 && scale !== 2) return NaN;
+    const start = scaledValue(min, scale), end = scaledValue(max, scale);
+    return (scaledValue(value, scale) - start) / (end - start) * 100;
+  };
+  return pens.map((pen, index) => {
+    const axis = pen.xValueAxisName ? axesByName.get(pen.xValueAxisName) : axes[0];
+    if (!axis || axis.autoRange || axis.minimum === undefined || axis.maximum === undefined) return "";
+    const color = normalizePenColor(pen.color, index);
+    const width = clamp(pen.width ?? 2, 0.5, 12);
+    const minY = pen.minimum ?? minimum, maxY = pen.maximum ?? maximum;
+    const yScale = pen.axisScaleType ?? 0;
+    const precision = pen.autoDecimalPlaces ? automaticDecimalPlaces(minY, maxY, yScale)
+      : clamp(Math.trunc(pen.decimalPlaces ?? decimalPlaces), 0, 12);
+    type PlotPoint = { x: number; y: number; value: number; uncertain: boolean };
+    const segments: PlotPoint[][] = [];
+    let segment: PlotPoint[] = [];
+    for (const point of samples.get(pen.number) ?? []) {
+      const x = point.x === null ? NaN : project(point.x, axis.minimum, axis.maximum, axis.scaleType ?? 0);
+      const y = point.y === null ? NaN : project(point.y, minY, maxY, yScale);
+      if (point.quality === "bad" || point.y === null || !Number.isFinite(x) || !Number.isFinite(y)) {
+        if (segment.length) segments.push(segment);
+        segment = [];
+      } else {
+        segment.push({ x: flipped ? 100 - x : x, y: 100 - y, value: point.y, uncertain: point.quality === "uncertain" });
+      }
+    }
+    if (segment.length) segments.push(segment);
+    const body = segments.map(points => {
+      const text = trendPointText(points, pen.lineType);
+      const line = renderTrendLine(pen, points, text, color, width, pen.exponentialFormat === true, precision);
+      const markerColor = pen.markerColor ?? color;
+      const markers = pen.marker && pen.marker !== "0" ? points.map(point => renderMarker(pen,
+        trendSegmentColor(pen, markerColor, point.value, point.uncertain),
+        point.x, point.y, markerRadius(pen, clamp(width + 1, 2, 5)))).join("") : "";
+      if (!markers && points.length === 1 && pen.lineType !== 0 && pen.lineType !== 3) {
+        const point = points[0]!;
+        return `<circle cx="${toCss(point.x)}" cy="${toCss(point.y)}" r="${toCss(width)}" fill="${escapeHtml(trendSegmentColor(pen, color, point.value, point.uncertain))}"></circle>`;
+      }
+      return line + markers;
+    }).join("");
+    return body ? `<g data-function-trend-pen="${pen.number}">${body}</g>` : "";
+  }).join("");
 }
 
 function parseXValueAxes(value: string | null): NumericXAxis[] {

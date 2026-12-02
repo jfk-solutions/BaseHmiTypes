@@ -22,6 +22,8 @@ public class HmiHtmlConvertOptions
     /// Wrap a cell in HmiOnlineTableCellValue to supply its quality.
     /// </summary>
     public Func<HmiOnlineTableControl, IReadOnlyList<IReadOnlyDictionary<string, object?>>?>? OnlineTableRows { get; set; }
+    /// <summary>Supplies paired samples keyed by trend number, in their original order.</summary>
+    public Func<HmiFunctionTrendControl, IReadOnlyList<HmiFunctionTrendSeries>?>? FunctionTrendSeries { get; set; }
     /// <summary>How the target visualization selects a row when a multi-bit mapping is active.</summary>
     public HmiMultiBitSelection MultiBitSelection { get; set; }
     /// <summary>Optional instance-aware resolution. A null result suppresses project fallback.</summary>
@@ -33,6 +35,11 @@ public class HmiHtmlConvertOptions
 
     public string UnsupportedItemPlaceholderCssClass { get; set; } = "hmi-unsupported-item";
 }
+
+public sealed record HmiFunctionTrendSeries(int Number, IReadOnlyList<HmiFunctionTrendPoint> Points);
+
+/// <summary>A missing coordinate or bad quality breaks the curve.</summary>
+public sealed record HmiFunctionTrendPoint(double? X, double? Y, string? Quality = null);
 
 
 public sealed class HmiHtmlItemDiagnostic
