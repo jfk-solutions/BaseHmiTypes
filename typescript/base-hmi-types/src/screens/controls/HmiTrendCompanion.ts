@@ -33,6 +33,9 @@ export class HmiTrendCompanion extends HmiCompanionBase {
   sourceControlName?: HmiProperty<string>;
   /** 0: ruler, 1: statistics area, 2: statistics result. */
   mode?: HmiProperty<number>;
+  autoShow?: HmiProperty<boolean>;
+  autoPosition?: HmiProperty<boolean>;
+  shareSpaceWithSourceControl?: HmiProperty<boolean>;
   showToolbar?: HmiProperty<boolean>;
   showToolbarTooltips?: HmiProperty<boolean>;
   toolbarAlignment?: HmiProperty<HmiVerticalAlignment>;

@@ -329,7 +329,9 @@ export class HmiScreenToHtmlConverter {
       return;
     }
 
-    if (!context.options.includeInvisibleItems && resolveStaticValue(item.visible, context, tryConvertFaceplateBooleanValue) === false) {
+    const canShowAutomatically = item instanceof HmiTrendCompanion &&
+      resolveStaticValue(item.autoShow, context, tryConvertFaceplateBooleanValue) === true;
+    if (!context.options.includeInvisibleItems && resolveStaticValue(item.visible, context, tryConvertFaceplateBooleanValue) === false && !canShowAutomatically) {
       reportItemDiagnostic(item, context, "Hidden");
       return;
     }
@@ -6336,6 +6338,13 @@ function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, cont
   appendAttribute(html, "control-name", companion.name);
   appendAttribute(html, "source-control-id", companion.sourceControlId);
   appendAttribute(html, "source-control-name", getStaticValue(companion.sourceControlName));
+  appendStaticBooleanValueAttribute(html, "auto-show", companion.autoShow);
+  appendStaticBooleanValueAttribute(html, "auto-position", companion.autoPosition);
+  appendStaticBooleanValueAttribute(html, "share-space-with-source-control", companion.shareSpaceWithSourceControl);
+  if (context.options.includeInvisibleItems)
+    appendBooleanAttribute(html, "data-companion-engineering-preview", true);
+  else if (resolveStaticValue(companion.autoShow, context, tryConvertFaceplateBooleanValue) === true)
+    appendBooleanAttribute(html, "data-companion-auto-hidden", true);
   appendAttribute(html, "mode", String(getStaticValue(companion.mode) ?? 0));
   appendStaticBooleanValueAttribute(html, "show-toolbar", companion.showToolbar);
   appendStaticBooleanValueAttribute(html, "show-toolbar-tooltips", companion.showToolbarTooltips);
