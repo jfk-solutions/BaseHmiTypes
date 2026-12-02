@@ -4,10 +4,12 @@ import { downloadTrendCsv, formatTableCsv, trendCsvFileName } from "./trend-csv.
 interface CompanionColumn {
   mode?: number; infoBlock?: number; name?: string; header?: string; visible?: boolean; width?: number;
   alignment?: string;
+  sortDirection?: number; sortIndex?: number;
   useSourceFormat?: boolean; decimalPlaces?: number; automaticDecimalPlaces?: boolean; exponentialFormat?: boolean;
   timeFormat?: string; dateFormat?: string; showDate?: boolean; durationFormat?: string;
 }
 interface CompanionRow { values?: Record<string, unknown>; sourceFormat?: TrendCompanionFormat }
+interface CompanionSort { column: number; direction: 1 | 2 }
 interface CompanionButton {
   controlId?: number; sourceType?: string; visible?: boolean; enabled?: boolean;
   active?: boolean; beginGroup?: boolean; order?: number; tooltip?: string;
@@ -29,11 +31,13 @@ export class HmiTrendCompanion extends HTMLElement {
     return ["columns", "mode", "values", "source-control-name", "source-control-id", "toolbar-buttons",
       "show-toolbar", "show-toolbar-tooltips", "toolbar-alignment", "export-format-name", "export-selection", "export-show-dialog",
       "show-row-labels", "row-label-alignment", "show-column-headers", "column-header-alignment",
+      "column-header-sort-trigger", "show-sort-icon", "show-sort-index",
       "shorten-cell-contents", ...tableLengthAttributes, ...tableColorAttributes];
   }
   private readonly root = this.attachShadow({mode: 'open'});
   private modeDialog?: HTMLDialogElement;
   private exportDialog?: HTMLDialogElement;
+  private readonly sortByMode = new Map<number, CompanionSort[]>();
   private readonly refreshLinked = (event: Event): void => {
     if (!this.hasAttribute("values") && event.target === this.sourceTrend()) this.render();
   };
@@ -54,6 +58,16 @@ export class HmiTrendCompanion extends HTMLElement {
       for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-selection-export]"))
         button.disabled = !selected;
     });
+    const sortHeading = (event: Event) => {
+      if (!(event instanceof MouseEvent) || !(event.target instanceof Element)) return;
+      const button = event.target.closest<HTMLButtonElement>("[data-companion-sort]");
+      if (!button) return;
+      const trigger = this.getAttribute("column-header-sort-trigger");
+      if (event.type === "dblclick" ? trigger === "2" : trigger === "1" || trigger === "2" && event.detail === 0)
+        this.activateSort(Number(button.dataset.companionSort));
+    };
+    this.root.addEventListener?.("click", sortHeading);
+    this.root.addEventListener?.("dblclick", sortHeading);
   }
   connectedCallback(): void {
     this.ownerDocument.addEventListener("hmi-trend-evaluation-change", this.refreshLinked);
@@ -67,7 +81,10 @@ export class HmiTrendCompanion extends HTMLElement {
     this.exportDialog?.remove();
     this.exportDialog = undefined;
   }
-  attributeChangedCallback(): void { this.render(); }
+  attributeChangedCallback(name: string): void {
+    if (name === "columns" || name === "source-control-name" || name === "source-control-id") this.sortByMode.clear();
+    this.render();
+  }
 
   private sourceTrend(): HmiTrendControl | undefined {
     const id = this.getAttribute("source-control-id");
@@ -126,7 +143,7 @@ export class HmiTrendCompanion extends HTMLElement {
 
   private exportTable(): void {
     if (this.exportDialog || this.modeDialog) return;
-    const headings = [...this.root.querySelectorAll("th[scope=col].heading")].map(cell => cell.textContent ?? "");
+    const headings = [...this.root.querySelectorAll("th.heading .heading-text")].map(cell => cell.textContent ?? "");
     const selection = this.getAttribute("export-selection") === "1";
     const rows = [...this.root.querySelectorAll("tbody > tr[data-evaluation-row]")]
       .filter(row => !selection || row.querySelector("[data-companion-row]:checked"))
@@ -172,6 +189,27 @@ export class HmiTrendCompanion extends HTMLElement {
     dialog.showModal();
   }
 
+  private viewColumns(mode: number): CompanionColumn[] {
+    return array<CompanionColumn>(this.getAttribute("columns")).filter(column => (column.mode ?? 0) === mode);
+  }
+
+  private currentSort(mode: number, columns: CompanionColumn[]): CompanionSort[] {
+    return this.sortByMode.get(mode) ?? savedSort(columns);
+  }
+
+  private activateSort(column: number): void {
+    const mode = Number(this.getAttribute("mode") ?? 0);
+    const columns = this.viewColumns(mode);
+    const criteria = this.currentSort(mode, columns);
+    const previous = criteria.find(sort => sort.column === column)?.direction;
+    const remaining = criteria.filter(sort => sort.column !== column);
+    if (previous !== 2 || this.getAttribute("column-sort-sequence") === "1")
+      remaining.unshift({ column, direction: previous === 1 ? 2 : 1 });
+    this.sortByMode.set(mode, remaining);
+    this.render();
+    this.root.querySelector<HTMLButtonElement>(`[data-companion-sort="${column}"]`)?.focus({ preventScroll: true });
+  }
+
   private renderToolbar(mode: number, buttons: CompanionButton[], exportAvailable: boolean, selectionExport: boolean): string {
     if (!buttons.length) return "";
     const showTooltips = this.getAttribute("show-toolbar-tooltips") !== "false";
@@ -195,8 +233,8 @@ export class HmiTrendCompanion extends HTMLElement {
   private render(): void {
     if (this.modeDialog || this.exportDialog) return;
     const mode = Number(this.getAttribute('mode') ?? 0);
-    const columns = array<CompanionColumn>(this.getAttribute('columns'))
-      .filter(column => (column.mode ?? 0) === mode && column.visible !== false);
+    const viewColumns = this.viewColumns(mode);
+    const columns = viewColumns.map((column, index) => ({ column, index })).filter(({ column }) => column.visible !== false);
     const supplied = this.hasAttribute("values");
     const rows = supplied ? array<CompanionRow>(this.getAttribute('values'))
       : this.sourceTrend()?.readCompanionRows(mode) ?? [];
@@ -216,22 +254,35 @@ export class HmiTrendCompanion extends HTMLElement {
     const headerAlignment = this.getAttribute("column-header-alignment");
     const alignHeadersWithContent = headerAlignment?.toLowerCase() === "content";
     const hasCellCutSetting = this.hasAttribute("shorten-cell-contents");
-    const headings = columns.map(column => {
+    const criteria = this.currentSort(mode, viewColumns);
+    const trigger = this.getAttribute("column-header-sort-trigger");
+    const interactiveSort = this.getAttribute("show-column-headers") !== "false" && (trigger === "1" || trigger === "2");
+    const showSortIcon = this.getAttribute("show-sort-icon") !== "false";
+    const showSortIndex = this.getAttribute("show-sort-index") !== "false";
+    const headings = columns.map(({ column, index }) => {
       const width = cssPixels(column.width);
       const style = (width ? `width:${width};--column-text-width:${width};` : "") +
         alignmentStyle(alignHeadersWithContent ? column.alignment : headerAlignment);
-      return `<th class="heading" scope="col"${style ? ` style="${style}"` : ""}><span>${escape(column.header?.trim() || column.name || String(column.infoBlock ?? ""))}</span></th>`;
+      const priority = criteria.findIndex(sort => sort.column === index);
+      const direction = criteria[priority]?.direction;
+      const primarySort = priority === 0 ? ` aria-sort="${direction === 1 ? "ascending" : "descending"}"` : "";
+      const label = `<span class="heading-text">${escape(column.header?.trim() || column.name || String(column.infoBlock ?? ""))}</span>`;
+      const icon = showSortIcon && direction ? `<span class="sort-mark" aria-hidden="true">${direction === 1 ? "▲" : "▼"}</span>` : "";
+      const order = showSortIndex && priority >= 0 ? `<span class="sort-mark" aria-hidden="true">${priority + 1}</span>` : "";
+      const content = interactiveSort ? `<button type="button" class="sort-heading heading-layout" data-companion-sort="${index}">${label}${icon}${order}</button>`
+        : icon || order ? `<span class="heading-layout">${label}${icon}${order}</span>` : label;
+      return `<th class="heading" scope="col"${primarySort}${style ? ` style="${style}"` : ""}>${content}</th>`;
     }).join("");
-    const body = rows.map((row, index) => {
+    const body = sortCompanionRows(rows, viewColumns, criteria).map(({ row, sourceIndex }, index) => {
       let select = "";
       if (selectionExport) {
         const key = JSON.stringify([mode, this.getAttribute("source-control-id"), this.getAttribute("source-control-name"),
-          index, supplied ? row.values : row.values?.[2]]);
+          sourceIndex, supplied ? row.values : row.values?.[2]]);
         const selected = checked.has(key);
         hasSelection ||= selected;
         select = `<td class="selection"><input type="checkbox" data-companion-row value="${escape(key)}" aria-label="Select row ${index + 1}"${selected ? " checked" : ""}></td>`;
       }
-      const cells = columns.map(column => {
+      const cells = columns.map(({ column }) => {
         const value = row.values?.[String(column.infoBlock)];
         const width = hasCellCutSetting ? cssPixels(column.width) : "";
         const style = alignmentStyle(column.alignment) + (width ? `--column-text-width:${width};` : "");
@@ -261,9 +312,14 @@ export class HmiTrendCompanion extends HTMLElement {
         color:var(--alternating-row-foreground-color,var(--row-foreground-color,inherit))}
       :host([show-horizontal-grid-lines="false"]) :is(th,td){border-block-width:0}
       :host([show-vertical-grid-lines="false"]) :is(th,td){border-inline-width:0}
-      :host([shorten-column-titles]) th.heading>span,.cell-text{display:block;overflow:hidden;max-inline-size:var(--column-text-width,none)}
-      :host([shorten-column-titles="true"]) th.heading>span,:host([shorten-cell-contents="true"]) .cell-text{
+      :host([shorten-column-titles]) .heading-text,.cell-text{display:block;overflow:hidden;max-inline-size:var(--column-text-width,none)}
+      :host([shorten-column-titles="true"]) .heading-text,:host([shorten-cell-contents="true"]) .cell-text{
         inline-size:0;min-inline-size:100%;text-overflow:ellipsis}
+      .sort-heading{appearance:none;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:inherit}
+      .heading-layout{width:100%;display:flex;align-items:center;gap:.3em}
+      .heading-layout .heading-text{flex:1}
+      :host([shorten-column-titles="true"]) .heading-layout .heading-text{min-inline-size:0}
+      .sort-mark{font-size:.75em}
       :host([show-column-headers="false"]) thead th{padding-block:0;border-block-width:0}
       :host([show-column-headers="false"]) thead th>span{
         position:absolute;inline-size:1px;min-inline-size:0;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -291,6 +347,46 @@ export class HmiTrendCompanion extends HTMLElement {
 }
 const timestampBlocks = new Set([8, 10, 12, 14, 16, 29]);
 const numericBlocks = new Set([7, 9, 11, 13, 15, 17, 18, 19, 20, 28]);
+const textSort = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+function savedSort(columns: readonly CompanionColumn[]): CompanionSort[] {
+  const criteria: (CompanionSort & { priority: number })[] = [];
+  for (const [column, setting] of columns.entries()) {
+    const direction = setting.sortDirection;
+    if (direction === 1 || direction === 2)
+      criteria.push({ column, direction, priority: (setting.sortIndex ?? 0) > 0 ? setting.sortIndex! : Infinity });
+  }
+  return criteria.sort((a, b) => a.priority - b.priority);
+}
+
+function sortCompanionRows(rows: CompanionRow[], columns: CompanionColumn[], criteria: CompanionSort[]) {
+  const indexed = rows.map((row, sourceIndex) => ({ row, sourceIndex }));
+  if (!criteria.length) return indexed;
+  return indexed.sort((left, right) => {
+    for (const sort of criteria) {
+      const block = columns[sort.column]?.infoBlock;
+      if (block === undefined) continue;
+      const a = sortValue(left.row.values?.[String(block)], block);
+      const b = sortValue(right.row.values?.[String(block)], block);
+      if (a === "" || b === "") {
+        if (a !== b) return a === "" ? 1 : -1;
+        continue;
+      }
+      const order = typeof a === "number" && typeof b === "number" ? a - b : textSort.compare(String(a), String(b));
+      if (order) return sort.direction === 1 ? order : -order;
+    }
+    return left.sourceIndex - right.sourceIndex;
+  });
+}
+
+function sortValue(value: unknown, block: number): number | string {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && timestampBlocks.has(block)) {
+    const time = Date.parse(value);
+    if (Number.isFinite(time)) return time;
+  }
+  return scalar(value);
+}
 
 function alignmentStyle(value: string | null | undefined): string {
   const alignment = value?.toLowerCase();

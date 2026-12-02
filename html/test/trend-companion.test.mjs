@@ -24,10 +24,28 @@ test("the companion numbers visible rows and can align headings with their cells
   const html = companion.shadowRoot.innerHTML;
   assert.match(html, /scope="row" style="text-align:center;">1<\/th>/u);
   assert.match(html, /scope="row" style="text-align:center;">2<\/th>/u);
-  assert.match(html, /scope="col" style="text-align:right;"><span>Reading<\/span>/u);
+  assert.match(html, /scope="col" style="text-align:right;"><span class="heading-text">Reading<\/span>/u);
   assert.match(html, /<td style="text-align:right;">5<\/td>/u);
   companion.setAttribute("show-row-labels", "false");
   assert.doesNotMatch(companion.shadowRoot.innerHTML, /scope="row"/u);
+});
+
+test("saved companion sorting compares numeric values and keeps missing readings last", () => {
+  const companion = new HmiTrendCompanion();
+  companion.setAttribute("column-header-sort-trigger", "2");
+  companion.setAttribute("columns", JSON.stringify([
+    { infoBlock: 1, header: "Name", sortDirection: 1, sortIndex: 2 },
+    { infoBlock: 7, header: "Reading", sortDirection: 2, sortIndex: 1 },
+  ]));
+  companion.setAttribute("values", JSON.stringify([
+    { values: { 1: "missing" } }, { values: { 1: "Bravo", 7: -2 } },
+    { values: { 1: "Hundred", 7: 100 } }, { values: { 1: "Alpha", 7: -2 } },
+  ]));
+  const html = companion.shadowRoot.innerHTML;
+  assert.deepEqual([...html.matchAll(/<tr data-evaluation-row><td>([^<]*)/gu)].map(match => match[1]),
+    ["Hundred", "Alpha", "Bravo", "missing"]);
+  assert.match(html, /aria-sort="descending"/u);
+  assert.match(html, /data-companion-sort="1"/u);
 });
 
 test("the companion enables CSV for data and requires a selection in selection mode", () => {

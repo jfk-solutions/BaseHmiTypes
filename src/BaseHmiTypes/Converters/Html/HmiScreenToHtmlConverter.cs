@@ -5906,6 +5906,10 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "column-header-alignment", "Content");
         else
             AppendStaticAttribute(html, "column-header-alignment", companion.ColumnHeaderAlignment);
+        AppendStaticAttribute(html, "column-header-sort-trigger", companion.ColumnHeaderSortTrigger);
+        AppendStaticAttribute(html, "column-sort-sequence", companion.ColumnSortSequence);
+        AppendStaticBooleanValueAttribute(html, "show-sort-icon", companion.ShowSortIcon);
+        AppendStaticBooleanValueAttribute(html, "show-sort-index", companion.ShowSortIndex);
         AppendStaticBooleanValueAttribute(html, "shorten-cell-contents", companion.ShortenCellContents);
         AppendStaticBooleanValueAttribute(html, "shorten-column-titles", companion.ShortenColumnTitles);
         AppendStaticAttribute(html, "cell-padding-top", companion.CellPaddingTop);
@@ -5919,6 +5923,8 @@ public partial class HmiScreenToHtmlConverter
             AddTrendJsonString(properties, "name", column.Name);
             AddTrendJsonString(properties, "header", column.HeaderText?.GetText(context.CultureInfo));
             AddTrendJsonString(properties, "alignment", column.Alignment?.StaticValue.ToString());
+            AddTrendJsonNumber(properties, "sortDirection", column.SortDirection);
+            AddTrendJsonNumber(properties, "sortIndex", column.SortIndex);
             AddTrendJsonBoolean(properties, "visible", column.Visible?.StaticValue);
             AddTrendJsonNumber(properties, "width", column.Width?.StaticValue);
             AddTrendJsonBoolean(properties, "useSourceFormat", column.UseSourceFormat);

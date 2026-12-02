@@ -13,6 +13,8 @@ public sealed class HmiTrendCompanionColumn
     public HmiProperty<bool>? Visible { get; set; }
     public HmiProperty<double>? Width { get; set; }
     public HmiProperty<HmiHorizontalAlignment>? Alignment { get; set; }
+    public int? SortDirection { get; set; }
+    public int? SortIndex { get; set; }
     public bool? UseSourceFormat { get; set; }
     public int? DecimalPlaces { get; set; }
     public bool? AutomaticDecimalPlaces { get; set; }

@@ -14,6 +14,10 @@ public class HmiTrendCompanion : HmiCompanionBase
     public HmiProperty<bool>? ShowColumnHeaders { get; set; }
     public HmiProperty<HmiHorizontalAlignment>? ColumnHeaderAlignment { get; set; }
     public bool MatchColumnHeaderAlignmentToContent { get; set; }
+    public HmiProperty<int>? ColumnHeaderSortTrigger { get; set; }
+    public HmiProperty<int>? ColumnSortSequence { get; set; }
+    public HmiProperty<bool>? ShowSortIcon { get; set; }
+    public HmiProperty<bool>? ShowSortIndex { get; set; }
     public HmiProperty<bool>? ShortenCellContents { get; set; }
     public HmiProperty<bool>? ShortenColumnTitles { get; set; }
     public HmiProperty<double>? CellPaddingTop { get; set; }
