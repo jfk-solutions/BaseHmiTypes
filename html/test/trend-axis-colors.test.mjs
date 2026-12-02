@@ -98,6 +98,16 @@ test("Function Trend plots paired samples in order with independent automatic ra
   assert.match(html, /points="0,100 100,50 0,0"/u);
   assert.match(html, /points="50,100 100,0"/u);
   assert.doesNotMatch(html, /Automatic X range unavailable|Function trend data not loaded/u);
+  control.setAttribute("pens", JSON.stringify([
+    { number: 1, xValueAxisName: "X", valueAxisName: "Y", color: "#123456" },
+    { number: 2, xValueAxisName: "X", valueAxisName: "Y", color: "#654321" },
+  ]));
+  control.setAttribute("xy-runtime-data", JSON.stringify([
+    { number: 1, points: [{ x: 10, y: 1 }, { x: 20, y: 3 }] },
+    { number: 2, points: [{ x: 10, y: 3 }, { x: 20, y: 1 }] },
+  ]));
+  control.setAttribute("foreground-pen", "1");
+  assert.deepEqual([...control.shadowRoot.innerHTML.matchAll(/data-function-trend-pen="(\d+)"/gu)].map(match => match[1]), ["2", "1"]);
   control.setAttribute("xy-runtime-data", "[]");
   assert.match(control.shadowRoot.innerHTML, /No plottable function trend data/u);
   assert.doesNotMatch(control.shadowRoot.innerHTML, /data-function-trend-pen/u);

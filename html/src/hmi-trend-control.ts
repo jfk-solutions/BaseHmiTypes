@@ -1353,7 +1353,7 @@ export class HmiTrendControl extends HTMLElement {
     const eligibleWindows = trendWindows.length ? visibleTrendWindows.map(window => window.name) : [""];
     this.foregroundOptions.clear();
     this.trendGroups.clear();
-    if (!xyPlot) for (const name of eligibleWindows) {
+    for (const name of eligibleWindows) {
       const members = pens.filter(pen => !trendWindows.length ||
         (pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow) === name);
       if (members.length) this.trendGroups.set(name, members);
@@ -1509,7 +1509,7 @@ export class HmiTrendControl extends HTMLElement {
     const rulerBehindGrid = rulerLayer === 0 || rulerLayer === 1;
     const curvesBeforeGrid = rulerLayer === 1;
     const penCurves = trendWindows.length ? "" : xyPlot
-      ? renderFunctionTrendPens(visiblePens, xValueAxes, xySamples, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces)
+      ? renderFunctionTrendPens(visiblePens, xValueAxes, xySamples, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, foreground)
       : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime, foreground);
     const curves = (zoomY || xyPlot) && penCurves ? `<svg width="100" height="100" style="overflow:hidden">${penCurves}</svg>` : penCurves;
     const sharedTimeViewport = !xyPlot &&
@@ -2402,7 +2402,7 @@ function resolveFunctionTrendRange(pens: readonly TrendPen[], samples: FunctionT
 }
 
 function renderFunctionTrendPens(pens: readonly TrendPen[], axes: readonly NumericXAxis[], samples: FunctionTrendSamples | undefined,
-  minimum: number, maximum: number, flipped: boolean, decimalPlaces: number): string {
+  minimum: number, maximum: number, flipped: boolean, decimalPlaces: number, foreground?: TrendPen): string {
   if (!samples) return "";
   const axesByName = new Map(axes.map(axis => [axis.name, axis]));
   const project = (value: number, min: number, max: number, scale: number) => {
@@ -2410,7 +2410,7 @@ function renderFunctionTrendPens(pens: readonly TrendPen[], axes: readonly Numer
     const start = scaledValue(min, scale), end = scaledValue(max, scale);
     return (scaledValue(value, scale) - start) / (end - start) * 100;
   };
-  return pens.map((pen, index) => {
+  const curves = pens.map((pen, index) => {
     const axis = pen.xValueAxisName ? axesByName.get(pen.xValueAxisName) : axes[0];
     if (!axis || axis.autoRange || axis.minimum === undefined || axis.maximum === undefined) return "";
     const color = normalizePenColor(pen.color, index);
@@ -2447,7 +2447,12 @@ function renderFunctionTrendPens(pens: readonly TrendPen[], axes: readonly Numer
       return line + markers;
     }).join("");
     return body ? `<g data-function-trend-pen="${pen.number}">${body}</g>` : "";
-  }).join("");
+  });
+  if (foreground) {
+    const index = pens.indexOf(foreground);
+    if (index >= 0) curves.push(...curves.splice(index, 1));
+  }
+  return curves.join("");
 }
 
 function parseXValueAxes(value: string | null): NumericXAxis[] {
