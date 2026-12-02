@@ -3040,11 +3040,16 @@ public partial class HmiScreenToHtmlConverter
                 }
                 foreach (var column in visible)
                 {
+                    object? value = null;
+                    if (column.Name is { Length: > 0 } name) row.TryGetValue(name, out value);
+                    var annotated = value as HmiOnlineTableCellValue;
+                    if (annotated is not null) value = annotated.Value;
+                    var colors = GetOnlineTableCellColors(column, value, annotated?.IsUncertain == true);
                     var alternate = alternateRows && rowNumber % 2 == 0;
                     var style = new StringBuilder(grid.ToString());
-                    var background = (useColumnBackground ? column.BackgroundColor : null) ??
+                    var background = colors?.BackgroundColor ?? (useColumnBackground ? column.BackgroundColor : null) ??
                         (alternate ? control.AlternatingRowBackgroundColor : null);
-                    var foreground = (useColumnForeground ? column.ForegroundColor : null) ??
+                    var foreground = colors?.ForegroundColor ?? (useColumnForeground ? column.ForegroundColor : null) ??
                         (alternate ? control.AlternatingRowForegroundColor : null);
                     AppendColorStyle(style, "background-color", background);
                     AppendColorStyle(style, "color", foreground);
@@ -3053,8 +3058,7 @@ public partial class HmiScreenToHtmlConverter
                     html.Append("<td");
                     AppendAttribute(html, "style", style.ToString());
                     html.Append('>');
-                    if (column.Name is { Length: > 0 } name && row.TryGetValue(name, out var value))
-                        html.Append(WebUtility.HtmlEncode(FormatOnlineTableCell(column, value, context)));
+                    html.Append(WebUtility.HtmlEncode(FormatOnlineTableCell(column, value, context)));
                     html.Append("</td>");
                 }
                 html.Append("</tr>");
@@ -3069,6 +3073,21 @@ public partial class HmiScreenToHtmlConverter
                     rows.Count.ToString(CultureInfo.InvariantCulture) + " rows")
                 .Append("</div>");
         html.Append("</div>");
+    }
+
+    private static HmiOnlineTableCellColorRule? GetOnlineTableCellColors(HmiOnlineTableColumn column, object? value, bool uncertain)
+    {
+        if (column.IsTimeColumn || column.ColorRules.Count == 0) return null;
+        if (value is string && uncertain)
+            return column.ColorRules.FirstOrDefault(rule => rule.Enabled && rule.Condition == HmiOnlineTableCellColorCondition.UncertainText);
+        if (value is not (sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal))
+            return null;
+
+        var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+        if (!double.IsFinite(number)) return null;
+        return column.ColorRules.FirstOrDefault(rule => rule.Enabled && rule.Limit is double limit && double.IsFinite(limit) &&
+            (rule.Condition == HmiOnlineTableCellColorCondition.BelowLimit && number < limit ||
+             rule.Condition == HmiOnlineTableCellColorCondition.AboveLimit && number > limit));
     }
 
     private static string? FormatOnlineTableCell(HmiOnlineTableColumn column, object? value, HmiHtmlConvertContext context)

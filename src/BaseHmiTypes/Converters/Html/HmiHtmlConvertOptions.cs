@@ -18,6 +18,7 @@ public class HmiHtmlConvertOptions
     /// <summary>
     /// Supplies a table snapshot in display order. Row keys are saved column names. A null result
     /// means the archive is unavailable. Use DateTimeOffset for timestamps and scalar values for cells.
+    /// Wrap a cell in HmiOnlineTableCellValue to supply its quality.
     /// </summary>
     public Func<HmiOnlineTableControl, IReadOnlyList<IReadOnlyDictionary<string, object?>>?>? OnlineTableRows { get; set; }
     /// <summary>How the target visualization selects a row when a multi-bit mapping is active.</summary>

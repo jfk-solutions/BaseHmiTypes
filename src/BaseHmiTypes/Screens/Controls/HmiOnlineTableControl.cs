@@ -52,4 +52,19 @@ public sealed class HmiOnlineTableColumn
     public HmiProperty<bool>? ShowDate { get; init; }
     public string? DateFormat { get; init; }
     public string? TimeFormat { get; init; }
+    public IList<HmiOnlineTableCellColorRule> ColorRules { get; } = new List<HmiOnlineTableCellColorRule>();
 }
+
+public enum HmiOnlineTableCellColorCondition
+{
+    BelowLimit,
+    AboveLimit,
+    UncertainText
+}
+
+public sealed record HmiOnlineTableCellColorRule(
+    HmiOnlineTableCellColorCondition Condition, bool Enabled, double? Limit,
+    HmiProperty<HmiColor>? BackgroundColor, HmiProperty<HmiColor>? ForegroundColor);
+
+/// <summary>Optional quality annotation for a host-supplied cell value.</summary>
+public sealed record HmiOnlineTableCellValue(object? Value, bool IsUncertain = false);
