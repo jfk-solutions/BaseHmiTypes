@@ -10,6 +10,9 @@ public class HmiIOField : HmiTextWidgetBase
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiIOField;
     }
 
+    /// <summary>Formats a host-supplied output snapshot or recomputes the saved output with resolved limits. Null uses the usual text fallback.</summary>
+    public virtual string? FormatPreviewOutput(object? snapshot, string? format, double? minimum, double? maximum) => null;
+
     /// <summary>Engineering unit caption, independent of the displayed value and its format.</summary>
     public HmiProperty<HmiMultilingualText>? EngineeringUnitText { get; set; }
 

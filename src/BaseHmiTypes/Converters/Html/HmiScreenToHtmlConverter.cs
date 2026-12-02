@@ -2182,10 +2182,12 @@ public partial class HmiScreenToHtmlConverter
         if (!IsPreviewEnabled(ioField, context))
             AppendAttribute(html, "disabled", "disabled");
         var processValue = context.EffectiveProperties.Resolve(ioField, nameof(HmiIOField.ProcessValue), ioField.ProcessValue);
-        var text = ResolveStaticValue(processValue, context) ?? ResolveStaticValue(ioField.Text, context)?.GetDisplayText(context.CultureInfo);
+        var format = ResolveStaticValue(ioField.OutputFormat, context);
+        var text = ResolveStaticValue(processValue, context) ?? ResolveIoFieldOutputSnapshot(ioField, format, context)
+            ?? ResolveStaticValue(ioField.Text, context)?.GetDisplayText(context.CultureInfo);
         if (string.IsNullOrWhiteSpace(text) && ioField.Text is HmiExpressionProperty<HmiMultilingualText> expression)
             text = expression.Expression;
-        var integerFormat = System.Text.RegularExpressions.Regex.Match(ResolveStaticValue(ioField.OutputFormat, context) ?? "", @"^\{I(\d+)\}$");
+        var integerFormat = System.Text.RegularExpressions.Regex.Match(format ?? "", @"^\{I(\d+)\}$");
         if (integerFormat.Success && int.TryParse(integerFormat.Groups[1].Value, out var digits) && digits is > 0 and <= 32 &&
             System.Text.RegularExpressions.Regex.IsMatch(text ?? "", @"^-?\d+$"))
             text = text!.StartsWith("-", StringComparison.Ordinal) ? "-" + text.Substring(1).PadLeft(digits, '0') : text.PadLeft(digits, '0');
@@ -2203,6 +2205,18 @@ public partial class HmiScreenToHtmlConverter
             html.Append("<span data-hmi-engineering-unit style=\"flex: 0 0 auto;max-width: 100%;overflow: hidden;white-space: pre;\">")
                 .Append(WebUtility.HtmlEncode(unit)).Append("</span></div>");
         }
+    }
+
+    private static string? ResolveIoFieldOutputSnapshot(HmiIOField field, string? format, HmiHtmlConvertContext context)
+    {
+        var hasOutput = TryGetDirectTagSnapshot(field.Text, context, out var output);
+        var hasMinimum = TryGetFiniteNumberSnapshot(field.MinimumValue, context, out var minimum);
+        var hasMaximum = TryGetFiniteNumberSnapshot(field.MaximumValue, context, out var maximum);
+        if (!hasOutput && !hasMinimum && !hasMaximum)
+            return null;
+        return field.FormatPreviewOutput(output, format,
+            hasMinimum ? minimum : field.MinimumValue is null ? null : ResolveStaticValue(field.MinimumValue, context),
+            hasMaximum ? maximum : field.MaximumValue is null ? null : ResolveStaticValue(field.MaximumValue, context));
     }
 
     private static void AppendBar(StringBuilder html, HmiBar bar, HmiHtmlConvertContext context)
@@ -5088,17 +5102,17 @@ public partial class HmiScreenToHtmlConverter
         scale is HmiBar ? ResolveBarNumber(property, context) : ResolveStaticValue(property, context);
 
     private static double ResolveBarNumber(HmiProperty<double>? property, HmiHtmlConvertContext context) =>
-        TryGetBarNumberSnapshot(property, context, out var value) ? value : ResolveStaticValue(property, context);
+        TryGetFiniteNumberSnapshot(property, context, out var value) ? value : ResolveStaticValue(property, context);
 
     private static HmiFillDirection ResolveBarDirection(HmiProperty<HmiFillDirection>? property, HmiHtmlConvertContext context)
     {
         if (property is null) return HmiFillDirection.Right;
-        if (TryGetBarNumberSnapshot(property, context, out var code) && code is 0 or 1 or 2 or 3)
+        if (TryGetFiniteNumberSnapshot(property, context, out var code) && code is 0 or 1 or 2 or 3)
             return (HmiFillDirection)code;
         return ResolveStaticValue(property, context);
     }
 
-    private static bool TryGetBarNumberSnapshot<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, out double value)
+    private static bool TryGetFiniteNumberSnapshot<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, out double value)
     {
         value = default;
         return TryGetDirectTagSnapshot(property, context, out var snapshot) &&
@@ -5110,7 +5124,7 @@ public partial class HmiScreenToHtmlConverter
         if (property is null) return fallback;
         if (TryResolveTagSnapshotValue(property, context, allowTypeConversion: false, out var boolean))
             return boolean;
-        if (TryGetBarNumberSnapshot(property, context, out var number) &&
+        if (TryGetFiniteNumberSnapshot(property, context, out var number) &&
             number is >= int.MinValue and <= int.MaxValue && number == Math.Truncate(number))
             return number != 0;
         return ResolveStaticValue(property, context);
