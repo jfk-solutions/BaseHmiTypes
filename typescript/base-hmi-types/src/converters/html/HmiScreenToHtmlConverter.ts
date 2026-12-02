@@ -1086,6 +1086,8 @@ function appendPointShape(html: string[], shape: HmiPointBasedShapeBase, element
   appendSvgOpen(html, shape, getSvgWidth(shape), getSvgHeight(shape), context);
   html.push(`<${elementName}`);
   appendAttribute(html, "points", shape.points.map((point) => toSvgPoint(shape, point)).join(" "));
+  if (shape.lineJoin !== undefined)
+    appendAttribute(html, "stroke-linejoin", ["round", "bevel", "miter"][shape.lineJoin]);
   appendStrokeAttributes(html, shape, fill ? getFillColor(shape, context) : undefined, svgKey, context);
   html.push(`></${elementName}>`);
   appendSvgFillDefinition(html, shape, fill ? getFillColor(shape, context) : undefined, svgKey, context);
