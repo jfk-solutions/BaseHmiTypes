@@ -1985,12 +1985,12 @@ function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext):
   const value = resolveScaleValue(bar, minimum, maximum, context);
   const direction = resolveTagSnapshotValue(bar.fillDirection, context, value =>
     value === 0 || value === 1 || value === 2 || value === 3 ? value as HmiFillDirection : undefined) ?? HmiFillDirection.Right;
-  const showScale = getStaticValue(bar.showScale) === true;
+  const showScale = resolveBarFlag(bar.showScale, context);
   const showThresholds = getStaticValue(bar.showLimitRanges) !== false && bar.thresholds.some(threshold =>
     threshold.value !== undefined && getStaticValue(threshold.enabled) !== false);
   if (showScale || showThresholds || getBarOutOfRange(bar, context) !== 0 || getBarFillOrigin(bar, minimum, maximum, value, context) !== undefined) {
     const vertical = direction === HmiFillDirection.Up || direction === HmiFillDirection.Down;
-    const scaleBefore = showScale && getStaticValue(bar.scaleAfterBar) === false;
+    const scaleBefore = showScale && !resolveBarFlag(bar.scaleAfterBar, context, true);
     html.push("<div");
     appendCommonAttributes(html, bar, context, true, showScale
       ? vertical
@@ -2003,10 +2003,10 @@ function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext):
       appendAttribute(html, "data-scale-side", vertical ? scaleBefore ? "Left" : "Right" : scaleBefore ? "Top" : "Bottom");
     html.push(">");
     if (scaleBefore)
-      appendBarScale(html, bar, minimum, maximum, direction, vertical, context);
+      appendScaleMarks(html, bar, minimum, maximum, direction, vertical, false, false, context);
     appendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, context);
     if (showScale && !scaleBefore)
-      appendBarScale(html, bar, minimum, maximum, direction, vertical, context);
+      appendScaleMarks(html, bar, minimum, maximum, direction, vertical, true, false, context);
     html.push("</div>");
     return;
   }
@@ -2304,18 +2304,6 @@ function appendBarThresholds(
       `position: absolute; pointer-events: none; z-index: 1; background-color: ${color === undefined ? "currentColor" : colorToCss(color)}; ${position}`);
     html.push("></span>");
   }
-}
-
-function appendBarScale(
-  html: string[],
-  bar: HmiBar,
-  minimum: number,
-  maximum: number,
-  direction: HmiFillDirection,
-  vertical: boolean,
-  context: HmiHtmlConvertContext,
-): void {
-  appendScaleMarks(html, bar, minimum, maximum, direction, vertical, getStaticValue(bar.scaleAfterBar) !== false, false, context);
 }
 
 function appendScaleMarks(
@@ -5353,6 +5341,15 @@ function resolveBarNumber(property: HmiProperty<number> | undefined, context: Hm
     ?? resolveStaticValue(property, context, tryConvertFaceplateDoubleValue);
 }
 
+function resolveBarFlag(property: HmiProperty<boolean> | undefined, context: HmiHtmlConvertContext, fallback = false): boolean {
+  return tryResolveTagSnapshotValue(property, context, value => {
+    if (typeof value === "boolean") return value;
+    if (typeof value === "number" && Number.isInteger(value) && value >= -2147483648 && value <= 2147483647)
+      return value !== 0;
+    return undefined;
+  }) ?? resolveStaticValue(property, context, tryConvertFaceplateBooleanValue) ?? fallback;
+}
+
 function createSymbolicStateStyle(field: HmiSymbolicIOField, state: HmiState | undefined, disabledForeground: HmiColor | undefined, context: HmiHtmlConvertContext): string | undefined {
   let style = createStateStyle(state, disabledForeground === undefined) ?? undefined;
   const width = context.effectiveProperties.resolve(field, "BorderWidth", field.borderWidth);
@@ -8215,7 +8212,7 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
   const animations: string[] = [];
   const useDisabledForegroundColor = usesDisabledForeground(item, context);
   let foregroundColor = context.effectiveProperties.resolve(item, "ForegroundColor", item.foregroundColor);
-  if (item instanceof HmiBar && getStaticValue(item.showScale) !== true)
+  if (item instanceof HmiBar && !resolveBarFlag(item.showScale, context))
     foregroundColor = getBarThresholdFillColor(item, context) ?? foregroundColor;
   if (useDisabledForegroundColor) {
     const disabledForeground = context.effectiveProperties.resolve(
