@@ -5,6 +5,8 @@ import type { HmiFaceplateType } from "../../screens/base/HmiFaceplateType.js";
 import type { HmiMultiBitSelection } from "../../screens/base/HmiPropertyBindingSettings.js";
 import type { HmiOnlineTableControl } from "../../screens/controls/HmiOnlineTableControl.js";
 import type { HmiFunctionTrendControl } from "../../screens/controls/HmiFunctionTrendControl.js";
+import type { HmiPerformanceGanttControl } from "../../screens/controls/HmiPerformanceGanttControl.js";
+import type { HmiColor } from "../../screens/base/HmiColor.js";
 
 export class HmiHtmlConvertOptions {
     /** Optional instance-aware resolution. An undefined result suppresses project fallback. */
@@ -28,6 +30,8 @@ export class HmiHtmlConvertOptions {
     onlineTableRows?: (control: HmiOnlineTableControl) => ReadonlyArray<ReadonlyMap<string, unknown>> | undefined;
     /** Supplies paired samples keyed by trend number, in their original order. */
     functionTrendSeries?: (control: HmiFunctionTrendControl) => readonly HmiFunctionTrendSeries[] | undefined;
+    /** Supplies evaluated timeframes and operand intervals keyed by saved names. */
+    performanceGanttSnapshots?: (control: HmiPerformanceGanttControl) => readonly HmiPerformanceGanttSnapshot[] | undefined;
     /** How the target visualization selects a row when a multi-bit mapping is active. */
     multiBitSelection?: HmiMultiBitSelection;
     missingScreenPlaceholderCssClass = "hmi-missing-screen";
@@ -46,6 +50,27 @@ export interface HmiFunctionTrendPoint {
   quality?: string;
 }
 
+export interface HmiPerformanceGanttSnapshot {
+  timeframe: string;
+  start: Date;
+  end: Date;
+  lanes: readonly HmiPerformanceGanttLane[];
+}
+
+export interface HmiPerformanceGanttLane {
+  equipment: string;
+  operand: string;
+  intervals: readonly HmiPerformanceGanttInterval[];
+  periodSeconds?: number;
+  frequency?: number;
+}
+
+export interface HmiPerformanceGanttInterval {
+  start: Date;
+  end: Date;
+  tooltip?: string;
+  color?: HmiColor;
+}
 
 export class HmiHtmlItemDiagnostic {
   itemId?: string;

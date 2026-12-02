@@ -141,6 +141,7 @@ import { hmiHtmlRuntimeModuleScript } from "./HmiHtmlRuntimeModule.generated.js"
 import { HmiTrendControl } from "../../screens/controls/HmiTrendControl.js";
 import { HmiDataGridControl } from "../../screens/controls/HmiDataGridControl.js";
 import { HmiOnlineTableCellValue, HmiOnlineTableControl, type HmiOnlineTableColumn, type HmiOnlineTableToolbarButton } from "../../screens/controls/HmiOnlineTableControl.js";
+import { HmiPerformanceGanttControl, type HmiPerformanceGanttItem } from "../../screens/controls/HmiPerformanceGanttControl.js";
 import { HmiAuditTrailControl } from "../../screens/controls/HmiAuditTrailControl.js";
 import { HmiAuditTrailViewKind } from "../../screens/controls/HmiAuditTrailViewKind.js";
 import { HmiUserViewControl } from "../../screens/controls/HmiUserViewControl.js";
@@ -515,6 +516,9 @@ export class HmiScreenToHtmlConverter {
     } else if (item instanceof HmiOnlineTableControl) {
       reportItemDiagnostic(item, context, "HmiOnlineTableControl", false);
       appendOnlineTableControl(html, item, context);
+    } else if (item instanceof HmiPerformanceGanttControl) {
+      reportItemDiagnostic(item, context, "HmiPerformanceGanttControl", false);
+      appendPerformanceGanttControl(html, item, context);
     } else if (item instanceof HmiDataGridControl) {
       reportItemDiagnostic(item, context, "HmiDataGridControl", false);
       appendDataGridControl(html, item, context);
@@ -2887,6 +2891,143 @@ function appendWebControl(html: string[], webControl: HmiWebControl, context: Hm
   html.push("<iframe title=\"Web browser\" sandbox=\"allow-scripts allow-forms allow-same-origin\" referrerpolicy=\"no-referrer\" style=\"flex: 1 1 auto; width: 100%; min-height: 0; border: 0;\"");
   appendAttribute(html, "src", frameUrl);
   html.push("></iframe></div>");
+}
+
+function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGanttControl, context: HmiHtmlConvertContext): void {
+  const culture = context.options.cultureLcid;
+  const flag = (property: HmiProperty<boolean> | undefined) => resolveStaticValue(property, context, tryConvertFaceplateBooleanValue);
+  const snapshots = context.options.performanceGanttSnapshots?.(control) ?? [];
+  const valid = new Map<string, (typeof snapshots)[number]>();
+  for (const snapshot of snapshots)
+    if (snapshot.start < snapshot.end && !valid.has(snapshot.timeframe)) valid.set(snapshot.timeframe, snapshot);
+  const configured = control.timeframes.length
+    ? control.timeframes.filter(frame => frame.visible !== false)
+    : [...valid.keys()].map(name => ({ name, begin: undefined, end: undefined }));
+  const frames = configured.map(frame => ({ frame, snapshot: valid.get(frame.name) }));
+  const hasData = frames.some(({ snapshot }) => snapshot !== undefined);
+  const allLanes = frames.flatMap(({ snapshot }) => snapshot?.lanes ?? []);
+  const equipment: HmiPerformanceGanttItem[] = control.equipment.length
+    ? control.equipment.filter(entry => entry.visible !== false)
+    : [...new Set(allLanes.map(lane => lane.equipment))].map(name => ({ name }));
+  const operands: HmiPerformanceGanttItem[] = control.operands.length
+    ? control.operands.filter(entry => entry.visible !== false)
+    : [...new Set(allLanes.map(lane => lane.operand))].map(name => ({ name }));
+  const pairKey = (equip: string, operand: string) => JSON.stringify([equip, operand]);
+  const visibility = new Map(control.visibilityOverrides.filter(entry => entry.indicatorType === undefined || entry.indicatorType === 2)
+    .map(entry => [pairKey(entry.equipment, entry.operand), entry.visible]));
+  const lanes = equipment.flatMap(equip => operands.filter(operand => visibility.get(pairKey(equip.name, operand.name)) !== false)
+    .map(operand => ({ equip, operand })));
+  const showNumber = flag(control.showNumberColumn);
+  const showEquipment = flag(control.showEquipmentColumn);
+  const showIndicator = flag(control.showIndicatorColumn) !== false;
+  const showPeriod = flag(control.showPeriodColumn);
+  const showFrequency = flag(control.showFrequencyColumn);
+  const useEquipmentColor = flag(control.useEquipmentColor);
+  const useIndicatorColor = flag(control.useIndicatorColor);
+  const status = hasData ? (lanes.length ? "Performance snapshot" : "No visible operands") : "Performance data not loaded";
+  const contentStyle = ["flex:1 1 auto;min-height:0;overflow:auto;"];
+  appendColorStyle(contentStyle, "background-color", control.contentBackgroundColor);
+  appendColorStyle(contentStyle, "color", control.contentForegroundColor);
+  if (control.contentFont) appendFont(contentStyle, control.contentFont.getForCulture(culture));
+  const headerStyle = ["text-align:left;padding:2px 6px;"];
+  appendColorStyle(headerStyle, "background-color", control.headerBackgroundColor);
+  if (control.headerFont) appendFont(headerStyle, control.headerFont.getForCulture(culture));
+  const borderColor = getStaticValue(control.headerBorderColor);
+  if (borderColor) headerStyle.push(`border:1px solid ${colorToCss(borderColor)};`);
+
+  const utc = (value: Date) => value.toISOString().replace("T", " ").replace("Z", " UTC");
+  const label = (item: HmiPerformanceGanttItem) => item.displayName?.trim() ? item.displayName : item.name;
+  const header = (title: string) => {
+    html.push('<th scope="col"');
+    appendAttribute(html, "style", headerStyle.join(""));
+    html.push(">", escapeHtml(title), "</th>");
+  };
+  const cell = (value?: string, color?: HmiColor) => {
+    html.push("<td");
+    appendAttribute(html, "style", color ? `padding:2px 6px;color:${colorToCss(color)};` : "padding:2px 6px;");
+    html.push(">", escapeHtml(value ?? ""), "</td>");
+  };
+  html.push("<div");
+  appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:hidden;");
+  html.push(" data-performance-gantt>");
+  if (flag(control.showTitle))
+    html.push('<div style="flex:none;padding:2px 6px;">', escapeHtml(control.caption?.getText(culture) ?? control.name ?? ""), "</div>");
+  if (flag(control.showToolbar)) {
+    html.push('<div role="toolbar" aria-label="Performance timeline" style="flex:none;display:flex;overflow:auto;">');
+    for (const button of control.toolbarButtons.filter(button => button.visible !== false)) {
+      html.push('<button type="button" disabled');
+      appendAttribute(html, "title", button.tooltip?.getText(culture));
+      html.push(">", escapeHtml(button.name ?? ""), "</button>");
+    }
+    html.push("</div>");
+  }
+  html.push("<div");
+  appendAttribute(html, "style", contentStyle.join(""));
+  html.push(">");
+  if (!frames.length || !hasData && !flag(control.showStatusBar))
+    html.push('<div data-performance-gantt-state style="padding:2px 6px;">', status, "</div>");
+  for (const { frame, snapshot } of frames) {
+    const data = new Map<string, (typeof allLanes)[number]>();
+    for (const lane of snapshot?.lanes ?? []) {
+      const key = pairKey(lane.equipment, lane.operand);
+      if (!data.has(key)) data.set(key, lane);
+    }
+    html.push('<table style="border-collapse:collapse;width:100%;"><caption>', escapeHtml(frame.name), "</caption><thead><tr>");
+    if (showNumber) header("No.");
+    if (showEquipment) header("Equipment");
+    if (showIndicator) header("Indicator");
+    if (showPeriod) header("Period (s)");
+    if (showFrequency) header("Frequency");
+    header(snapshot ? `${utc(snapshot.start)} – ${utc(snapshot.end)}` : `${frame.begin ?? ""} – ${frame.end ?? ""}`);
+    html.push("</tr></thead><tbody>");
+    for (const [index, { equip, operand }] of lanes.entries()) {
+      const lane = data.get(pairKey(equip.name, operand.name));
+      html.push("<tr");
+      appendAttribute(html, "data-equipment", equip.name);
+      appendAttribute(html, "data-operand", operand.name);
+      const alternate = getStaticValue(control.alternateRowColor);
+      if (index % 2 === 1 && alternate) appendAttribute(html, "style", `background-color:${colorToCss(alternate)};`);
+      html.push(">");
+      if (showNumber) cell(String(index + 1));
+      if (showEquipment) cell(label(equip), useEquipmentColor ? equip.foregroundColor : undefined);
+      if (showIndicator) cell(label(operand), useIndicatorColor ? operand.foregroundColor : undefined);
+      if (showPeriod) {
+        const seconds = lane?.periodSeconds;
+        cell(seconds !== undefined && Number.isFinite(seconds) && seconds >= 0 ? toCss(seconds) : undefined);
+      }
+      if (showFrequency) {
+        const frequency = lane?.frequency;
+        cell(frequency !== undefined && Number.isInteger(frequency) && frequency >= 0 ? String(frequency) : undefined);
+      }
+      html.push('<td style="width:100%;min-width:120px;padding:2px 4px;"><div style="height:1em;position:relative;">');
+      if (lane && snapshot) {
+        const rangeStart = snapshot.start.getTime();
+        const rangeEnd = snapshot.end.getTime();
+        for (const interval of lane.intervals) {
+          const start = Math.max(interval.start.getTime(), rangeStart);
+          const end = Math.min(interval.end.getTime(), rangeEnd);
+          if (!(start < end)) continue;
+          const left = (start - rangeStart) / (rangeEnd - rangeStart) * 100;
+          const width = (end - start) / (rangeEnd - rangeStart) * 100;
+          const color = interval.color ?? (useIndicatorColor ? operand.backgroundColor : undefined) ??
+            (useEquipmentColor ? equip.backgroundColor : undefined);
+          const tooltip = interval.tooltip ?? operand.tooltip;
+          const description = `${label(equip)} / ${label(operand)}: ${utc(new Date(start))} – ${utc(new Date(end))}`;
+          html.push('<div data-gantt-interval role="img"');
+          appendAttribute(html, "aria-label", description);
+          appendAttribute(html, "title", tooltip?.trim() ? tooltip : description);
+          appendAttribute(html, "style", `position:absolute;top:0;bottom:0;left:${toCss(left)}%;width:${toCss(width)}%;background-color:${color ? colorToCss(color) : "#356da4"};`);
+          html.push("></div>");
+        }
+      }
+      html.push("</div></td></tr>");
+    }
+    html.push("</tbody></table>");
+  }
+  html.push("</div>");
+  if (flag(control.showStatusBar))
+    html.push('<div role="status" style="flex:none;padding:2px 6px;">', status, "</div>");
+  html.push("</div>");
 }
 
 function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl, context: HmiHtmlConvertContext): void {

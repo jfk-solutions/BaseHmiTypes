@@ -47,6 +47,7 @@ export * from "./controls/HmiRecipeColumnType.js";
 export * from "./controls/HmiRecipeViewKind.js";
 export * from "./controls/HmiDataGridControl.js";
 export * from "./controls/HmiOnlineTableControl.js";
+export * from "./controls/HmiPerformanceGanttControl.js";
 export * from "./controls/HmiDataGridDataSourceKind.js";
 export * from "./controls/HmiDataGridColumn.js";
 export * from "./controls/HmiParameterColumn.js";
