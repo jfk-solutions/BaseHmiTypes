@@ -5231,6 +5231,10 @@ public partial class HmiScreenToHtmlConverter
             : null;
         if (!binaryList || textList is not null || graphicList is not null)
             selectedState ??= rows.FirstOrDefault(candidate => candidate.IsDefault);
+        if (selectedState is null && symbolicIoField.UsePrecedingInlineState &&
+            triggerMode == HmiStateTriggerMode.Value && selectedValue is double requestedValue &&
+            textList is null && graphicList is null && string.IsNullOrEmpty(graphicListReference))
+            selectedState = FindPrecedingInlineState(rows, requestedValue);
         var showMissingPicture = symbolicIoField.ShowMissingPicturePlaceholder && textList is null && graphicList is null &&
             symbolicIoField.GraphicListReference is not HmiTagProperty<string> &&
             string.IsNullOrWhiteSpace(graphicListReference) && (selectedState is not null || rows.Count == 0);
@@ -5569,6 +5573,22 @@ public partial class HmiScreenToHtmlConverter
             tag.BindingSettings is null or { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: null } &&
             (tag.BindingSettings?.TagName ?? tag.TagName) is { } tagName &&
             context.TryGetTagValue(tagName, out value);
+    }
+
+    private static HmiState? FindPrecedingInlineState(IList<HmiState> rows, double value)
+    {
+        HmiState? lowest = null;
+        HmiState? preceding = null;
+        foreach (var row in rows)
+        {
+            if (row.Value is not double key || !IsFinite(key))
+                continue;
+            if (lowest is null || key < lowest.Value)
+                lowest = row;
+            if (key < value && (preceding is null || key > preceding.Value))
+                preceding = row;
+        }
+        return preceding ?? lowest;
     }
 
     private static bool MatchesStateValue(HmiState state, double value)
