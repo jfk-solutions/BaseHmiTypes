@@ -15,6 +15,15 @@ public class HmiOnlineTableControl : HmiControlWindowBase
     public HmiProperty<bool>? ShowToolbarTooltips { get; set; }
     public HmiProperty<bool>? ShowStatusBar { get; set; }
     public HmiProperty<HmiHorizontalAlignment>? ColumnHeaderAlignment { get; set; }
+    public HmiProperty<bool>? UseAlternatingRowColors { get; set; }
+    public HmiProperty<HmiColor>? AlternatingRowBackgroundColor { get; set; }
+    public HmiProperty<HmiColor>? AlternatingRowForegroundColor { get; set; }
+    public HmiProperty<bool>? UseColumnBackgroundColors { get; set; }
+    public HmiProperty<bool>? UseColumnForegroundColors { get; set; }
+    public HmiProperty<bool>? ShowHorizontalGridLines { get; set; }
+    public HmiProperty<bool>? ShowVerticalGridLines { get; set; }
+    public HmiProperty<HmiColor>? GridLineColor { get; set; }
+    public HmiProperty<int>? GridLineWidth { get; set; }
     public IList<HmiOnlineTableColumn> Columns { get; } = new List<HmiOnlineTableColumn>();
     public IList<HmiOnlineTableToolbarButton> ToolbarButtons { get; } = new List<HmiOnlineTableToolbarButton>();
 }
@@ -34,6 +43,9 @@ public sealed class HmiOnlineTableColumn
     public HmiProperty<bool>? Visible { get; init; }
     public HmiProperty<bool>? HideTitleText { get; init; }
     public HmiProperty<double>? Width { get; init; }
+    public HmiProperty<HmiHorizontalAlignment>? Alignment { get; init; }
+    public HmiProperty<HmiColor>? BackgroundColor { get; init; }
+    public HmiProperty<HmiColor>? ForegroundColor { get; init; }
     public HmiProperty<int>? DecimalPlaces { get; init; }
     public HmiProperty<bool>? AutoDecimalPlaces { get; init; }
     public HmiProperty<bool>? ExponentialFormat { get; init; }

@@ -3012,6 +3012,20 @@ public partial class HmiScreenToHtmlConverter
         }
         if (rows is { Count: > 0 } && visible.Length > 0)
         {
+            var alternateRows = ResolveStaticValue(control.UseAlternatingRowColors, context);
+            var useColumnBackground = ResolveStaticValue(control.UseColumnBackgroundColors, context);
+            var useColumnForeground = ResolveStaticValue(control.UseColumnForegroundColors, context);
+            var grid = new StringBuilder("padding:2px 4px;white-space:nowrap;");
+            var gridWidth = control.GridLineWidth is null ? 1 : Math.Max(0, ResolveStaticValue(control.GridLineWidth, context));
+            if (gridWidth > 0)
+            {
+                if (ResolveStaticValue(control.ShowHorizontalGridLines, context))
+                    grid.Append("border-bottom:").Append(ToCss(gridWidth)).Append("px solid;");
+                if (ResolveStaticValue(control.ShowVerticalGridLines, context))
+                    grid.Append("border-right:").Append(ToCss(gridWidth)).Append("px solid;");
+                AppendColorStyle(grid, "border-color", control.GridLineColor);
+            }
+
             html.Append("<tbody>");
             var rowNumber = 0;
             foreach (var row in rows)
@@ -3026,7 +3040,19 @@ public partial class HmiScreenToHtmlConverter
                 }
                 foreach (var column in visible)
                 {
-                    html.Append("<td style=\"padding:2px 4px;white-space:nowrap;\">");
+                    var alternate = alternateRows && rowNumber % 2 == 0;
+                    var style = new StringBuilder(grid.ToString());
+                    var background = (useColumnBackground ? column.BackgroundColor : null) ??
+                        (alternate ? control.AlternatingRowBackgroundColor : null);
+                    var foreground = (useColumnForeground ? column.ForegroundColor : null) ??
+                        (alternate ? control.AlternatingRowForegroundColor : null);
+                    AppendColorStyle(style, "background-color", background);
+                    AppendColorStyle(style, "color", foreground);
+                    if (TryGetStaticValue(column.Alignment, out var alignment))
+                        style.Append("text-align:").Append(ToCss(alignment)).Append(';');
+                    html.Append("<td");
+                    AppendAttribute(html, "style", style.ToString());
+                    html.Append('>');
                     if (column.Name is { Length: > 0 } name && row.TryGetValue(name, out var value))
                         html.Append(WebUtility.HtmlEncode(FormatOnlineTableCell(column, value, context)));
                     html.Append("</td>");
