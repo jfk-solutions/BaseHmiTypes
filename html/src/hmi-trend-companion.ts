@@ -38,15 +38,21 @@ export class HmiTrendCompanion extends HTMLElement {
       "column-header-sort-trigger", "show-sort-icon", "show-sort-index",
       "auto-complete-rows", "auto-complete-columns",
       "use-source-foreground-colors", "use-source-background-colors",
+      "auto-show", "auto-position", "share-space-with-source-control",
       "shorten-cell-contents", ...tableLengthAttributes, ...tableColorAttributes];
   }
   private readonly root = this.attachShadow({mode: 'open'});
   private modeDialog?: HTMLDialogElement;
   private exportDialog?: HTMLDialogElement;
   private layoutObserver?: ResizeObserver;
+  private positionObserver?: ResizeObserver;
+  private sourceStyleObserver?: MutationObserver;
+  private positionSource?: HmiTrendControl;
+  private reservedSource?: HmiTrendControl;
   private readonly sortByMode = new Map<number, CompanionSort[]>();
   private readonly refreshLinked = (event: Event): void => {
-    if ((!this.hasAttribute("values") || this.getAttribute("use-source-background-colors") === "true") &&
+    if ((!this.hasAttribute("values") || this.getAttribute("use-source-background-colors") === "true" ||
+         this.getAttribute("auto-show") === "true" || this.getAttribute("auto-position") === "true") &&
         event.target === this.sourceTrend()) this.render();
   };
   constructor() {
@@ -91,6 +97,8 @@ export class HmiTrendCompanion extends HTMLElement {
     this.exportDialog = undefined;
     this.layoutObserver?.disconnect();
     this.layoutObserver = undefined;
+    this.observePosition(undefined);
+    this.resetPosition();
   }
   attributeChangedCallback(name: string): void {
     if (name === "columns" || name === "source-control-name" || name === "source-control-id") this.sortByMode.clear();
@@ -109,6 +117,68 @@ export class HmiTrendCompanion extends HTMLElement {
     const matches = id ? candidates.filter(control => control.id === id)
       : candidates.filter(control => control.getAttribute("control-name") === name);
     return matches.length === 1 ? matches[0] : undefined;
+  }
+
+  private observePosition(source: HmiTrendControl | undefined): void {
+    if (source === this.positionSource) return;
+    this.positionObserver?.disconnect();
+    this.sourceStyleObserver?.disconnect();
+    this.positionSource = source;
+    if (!source) return;
+    const update = () => this.updateAutomaticLayout(this.sourceTrend());
+    this.positionObserver ??= new ResizeObserver(update);
+    this.positionObserver.observe(this);
+    this.positionObserver.observe(source);
+    this.sourceStyleObserver ??= new MutationObserver(update);
+    this.sourceStyleObserver.observe(source, { attributes: true, attributeFilter: ["style", "class", "hidden"] });
+  }
+
+  private resetPosition(): void {
+    this.reservedSource?.releaseCompanionSpace(this);
+    this.reservedSource = undefined;
+    this.removeAttribute("data-companion-positioned");
+    this.style.removeProperty("--hmi-companion-left");
+    this.style.removeProperty("--hmi-companion-top");
+  }
+
+  private updateAutomaticLayout(source: HmiTrendControl | undefined): void {
+    if (!this.isConnected) return;
+    const engineering = this.hasAttribute("data-companion-engineering-preview");
+    const automatic = !engineering && this.getAttribute("auto-show") === "true";
+    const hidden = automatic && !source?.isCompanionEvaluationActive();
+    this.toggleAttribute("data-companion-auto-hidden", hidden);
+    const position = !engineering && this.getAttribute("auto-position") === "true";
+    this.observePosition(position ? source : undefined);
+
+    const parent = this.offsetParent;
+    const sourceParent = source?.offsetParent;
+    const sharedOrigin = parent && sourceParent && (parent === sourceParent ||
+      parent.matches("[data-hmi-layer]") && sourceParent.matches("[data-hmi-layer]") &&
+      parent.parentElement === sourceParent.parentElement);
+    if (!position || hidden || !source || !sharedOrigin) {
+      this.resetPosition();
+      return;
+    }
+
+    const coordinates = getComputedStyle(source);
+    if (coordinates.transform !== "none" || !source.offsetHeight) {
+      this.resetPosition();
+      return;
+    }
+    if (this.reservedSource !== source || this.getAttribute("share-space-with-source-control") !== "true") {
+      this.reservedSource?.releaseCompanionSpace(this);
+      this.reservedSource = undefined;
+    }
+    if (this.getAttribute("share-space-with-source-control") === "true") {
+      if (!source.reserveCompanionSpace(this, this.offsetHeight)) {
+        this.resetPosition();
+        return;
+      }
+      this.reservedSource = source;
+    }
+    this.setAttribute("data-companion-positioned", "");
+    this.style.setProperty("--hmi-companion-left", coordinates.left);
+    this.style.setProperty("--hmi-companion-top", `calc(${coordinates.top} + ${source.offsetHeight}px)`);
   }
 
   private setMode(mode: number, command: number): void {
@@ -301,14 +371,16 @@ export class HmiTrendCompanion extends HTMLElement {
   }
 
   private render(): void {
+    const supplied = this.hasAttribute("values");
+    const useSourceBackground = this.getAttribute("use-source-background-colors") === "true";
+    const usesLinkedLayout = this.getAttribute("auto-show") === "true" || this.getAttribute("auto-position") === "true";
+    const source = !supplied || useSourceBackground || usesLinkedLayout ? this.sourceTrend() : undefined;
+    this.updateAutomaticLayout(source);
     if (this.modeDialog || this.exportDialog) return;
     const mode = Number(this.getAttribute('mode') ?? 0);
     const viewColumns = this.viewColumns(mode);
     const columns = viewColumns.map((column, index) => ({ column, index })).filter(({ column }) => column.visible !== false);
-    const supplied = this.hasAttribute("values");
     const useSourceForeground = this.getAttribute("use-source-foreground-colors") === "true";
-    const useSourceBackground = this.getAttribute("use-source-background-colors") === "true";
-    const source = !supplied || useSourceBackground ? this.sourceTrend() : undefined;
     const rows = supplied ? array<CompanionRow>(this.getAttribute('values'))
       : source?.readCompanionRows(mode) ?? [];
     const locale = this.closest("[lang]")?.getAttribute("lang") || undefined;

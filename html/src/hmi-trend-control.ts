@@ -241,6 +241,8 @@ export class HmiTrendControl extends HTMLElement {
   private foregroundOptions = new Map<string, number[]>();
   private readonly foregroundPens = new Map<string, number>();
   private plotBackgroundColor = "#ffffff";
+  private companionEvaluationActive = false;
+  private companionSpaceOwner?: HTMLElement;
   private readonly trendGroups = new Map<string, TrendPen[]>();
   private readonly trendVisibility = new Map<number, boolean>();
   private trendSelectionEditor?: HTMLDialogElement;
@@ -1038,6 +1040,27 @@ export class HmiTrendControl extends HTMLElement {
     return this.plotBackgroundColor;
   }
 
+  isCompanionEvaluationActive(): boolean {
+    return this.companionEvaluationActive;
+  }
+
+  reserveCompanionSpace(owner: HTMLElement, height: number): boolean {
+    if (this.companionSpaceOwner && this.companionSpaceOwner !== owner) return false;
+    const configuredHeight = Number(this.style.height.replace(/px$/u, ""));
+    if (!(configuredHeight > 1) || !this.style.height.endsWith("px") || !(height > 0)) return false;
+    const maxHeight = Math.max(1, configuredHeight - height) + "px";
+    if (this.style.getPropertyValue("--hmi-companion-trend-max-height") !== maxHeight)
+      this.style.setProperty("--hmi-companion-trend-max-height", maxHeight);
+    this.companionSpaceOwner = owner;
+    return true;
+  }
+
+  releaseCompanionSpace(owner: HTMLElement): void {
+    if (this.companionSpaceOwner !== owner) return;
+    this.companionSpaceOwner = undefined;
+    this.style.removeProperty("--hmi-companion-trend-max-height");
+  }
+
   private readCompanionAppearance(pen: TrendPen, index: number): TrendCompanionAppearance {
     return { foreground: normalizePenColor(pen.color, index), background: this.plotBackgroundColor };
   }
@@ -1349,6 +1372,7 @@ export class HmiTrendControl extends HTMLElement {
     const toolbarButtons = parseToolbarButtons(this);
     const nativeStatistics = toolbarButtons.some(button => button.togglesStatisticsRulers === true);
     const statisticsEnabled = this.statistics?.enabled ?? runtime?.statisticsEnabled ?? (suppliedArea !== undefined || displayStatisticRulers);
+    this.companionEvaluationActive = !xyPlot && (rulerEnabled || statisticsEnabled);
     this.statisticsBounds = runtime && statisticsEnabled
       ? this.statistics?.area ?? suppliedArea ?? (nativeStatistics ? [runtime.from, runtime.to] : undefined)
       : undefined;
@@ -1465,6 +1489,7 @@ export class HmiTrendControl extends HTMLElement {
     this.root.innerHTML = `
       <style>
         :host {
+          max-height: var(--hmi-companion-trend-max-height, none);
           box-sizing: border-box;
           display: block;
           min-width: 140px;

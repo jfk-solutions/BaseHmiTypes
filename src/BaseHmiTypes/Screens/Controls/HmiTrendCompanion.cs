@@ -8,6 +8,9 @@ public class HmiTrendCompanion : HmiCompanionBase
     public HmiProperty<string>? SourceControlName { get; set; }
     /// <summary>0: ruler, 1: statistics area, 2: statistics result.</summary>
     public HmiProperty<int>? Mode { get; set; }
+    public HmiProperty<bool>? AutoShow { get; set; }
+    public HmiProperty<bool>? AutoPosition { get; set; }
+    public HmiProperty<bool>? ShareSpaceWithSourceControl { get; set; }
     public IList<HmiTrendCompanionColumn> Columns { get; } = new List<HmiTrendCompanionColumn>();
     public HmiProperty<bool>? AutoCompleteRows { get; set; }
     public HmiProperty<bool>? AutoCompleteColumns { get; set; }

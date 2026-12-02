@@ -11,6 +11,15 @@
   pointer-events: auto;
 }
 
+hmi-trend-companion[data-companion-auto-hidden] {
+  display: none !important;
+}
+
+hmi-trend-companion[data-companion-positioned] {
+  left: var(--hmi-companion-left) !important;
+  top: var(--hmi-companion-top) !important;
+}
+
 /* HMI captions use paragraph breaks without browser document margins. */
 [data-hmi-screen] p {
   margin: 0;

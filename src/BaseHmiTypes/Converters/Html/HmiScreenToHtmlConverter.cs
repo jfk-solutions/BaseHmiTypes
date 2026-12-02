@@ -173,7 +173,9 @@ public partial class HmiScreenToHtmlConverter
             return;
         }
 
-        if (!context.Options.IncludeInvisibleItems && item.Visible != null && !ResolveStaticValue(item.Visible, context))
+        var canShowAutomatically = item is HmiTrendCompanion { AutoShow: { } autoShow } &&
+            ResolveStaticValue(autoShow, context);
+        if (!context.Options.IncludeInvisibleItems && item.Visible != null && !ResolveStaticValue(item.Visible, context) && !canShowAutomatically)
         {
             ReportItemDiagnostic(item, context, "Hidden");
             return;
@@ -5877,6 +5879,13 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "control-name", companion.Name);
         AppendAttribute(html, "source-control-id", companion.SourceControlId);
         AppendAttribute(html, "source-control-name", companion.SourceControlName.GetStaticValue());
+        AppendStaticBooleanValueAttribute(html, "auto-show", companion.AutoShow);
+        AppendStaticBooleanValueAttribute(html, "auto-position", companion.AutoPosition);
+        AppendStaticBooleanValueAttribute(html, "share-space-with-source-control", companion.ShareSpaceWithSourceControl);
+        if (context.Options.IncludeInvisibleItems)
+            AppendBooleanAttribute(html, "data-companion-engineering-preview", true);
+        else if (companion.AutoShow is { } autoShow && ResolveStaticValue(autoShow, context))
+            AppendBooleanAttribute(html, "data-companion-auto-hidden", true);
         AppendAttribute(html, "mode", companion.Mode.GetStaticValue().ToString(CultureInfo.InvariantCulture));
         AppendAttribute(html, "toolbar-buttons", FormatTrendToolbarButtons(companion.ToolbarButtons, context.CultureInfo));
         AppendStaticBooleanValueAttribute(html, "show-toolbar", companion.ShowToolbar);
