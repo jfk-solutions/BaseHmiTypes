@@ -6364,6 +6364,10 @@ function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, cont
     appendAttribute(html, "column-header-alignment", "Content");
   else
     appendStaticAttribute(html, "column-header-alignment", companion.columnHeaderAlignment);
+  appendStaticAttribute(html, "column-header-sort-trigger", companion.columnHeaderSortTrigger);
+  appendStaticAttribute(html, "column-sort-sequence", companion.columnSortSequence);
+  appendStaticBooleanValueAttribute(html, "show-sort-icon", companion.showSortIcon);
+  appendStaticBooleanValueAttribute(html, "show-sort-index", companion.showSortIndex);
   appendStaticBooleanValueAttribute(html, "shorten-cell-contents", companion.shortenCellContents);
   appendStaticBooleanValueAttribute(html, "shorten-column-titles", companion.shortenColumnTitles);
   appendStaticAttribute(html, "cell-padding-top", companion.cellPaddingTop);
@@ -6373,6 +6377,7 @@ function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, cont
   appendAttribute(html, "toolbar-buttons", formatTrendToolbarButtons(companion.toolbarButtons, context));
   appendAttribute(html, "columns", JSON.stringify(companion.columns.map(column => ({
     mode: column.mode, infoBlock: column.infoBlock, name: column.name, alignment: getStaticValue(column.alignment),
+    sortDirection: column.sortDirection, sortIndex: column.sortIndex,
     header: column.headerText?.getText(context.options.cultureLcid), visible: getStaticValue(column.visible), width: getStaticValue(column.width),
     useSourceFormat: column.useSourceFormat, decimalPlaces: column.decimalPlaces,
     automaticDecimalPlaces: column.automaticDecimalPlaces, exponentialFormat: column.exponentialFormat,

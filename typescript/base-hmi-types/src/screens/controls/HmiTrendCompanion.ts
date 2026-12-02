@@ -16,6 +16,8 @@ export class HmiTrendCompanionColumn {
   visible?: HmiProperty<boolean>;
   width?: HmiProperty<number>;
   alignment?: HmiProperty<HmiHorizontalAlignment>;
+  sortDirection?: number;
+  sortIndex?: number;
   useSourceFormat?: boolean;
   decimalPlaces?: number;
   automaticDecimalPlaces?: boolean;
@@ -46,6 +48,10 @@ export class HmiTrendCompanion extends HmiCompanionBase {
   showColumnHeaders?: HmiProperty<boolean>;
   columnHeaderAlignment?: HmiProperty<HmiHorizontalAlignment>;
   matchColumnHeaderAlignmentToContent = false;
+  columnHeaderSortTrigger?: HmiProperty<number>;
+  columnSortSequence?: HmiProperty<number>;
+  showSortIcon?: HmiProperty<boolean>;
+  showSortIndex?: HmiProperty<boolean>;
   shortenCellContents?: HmiProperty<boolean>;
   shortenColumnTitles?: HmiProperty<boolean>;
   cellPaddingTop?: HmiProperty<number>;
