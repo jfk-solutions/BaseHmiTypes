@@ -2969,6 +2969,17 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     html.push("</tr></thead>");
   }
   if (rows?.length && visible.length > 0) {
+    const alternateRows = flag(control.useAlternatingRowColors) === true;
+    const useColumnBackground = flag(control.useColumnBackgroundColors) === true;
+    const useColumnForeground = flag(control.useColumnForegroundColors) === true;
+    const grid = ["padding:2px 4px;white-space:nowrap;"];
+    const gridWidth = Math.max(0, resolveStaticValue(control.gridLineWidth, context, tryConvertFaceplateInt32Value) ?? 1);
+    if (gridWidth > 0) {
+      if (flag(control.showHorizontalGridLines)) grid.push(`border-bottom:${toCss(gridWidth)}px solid;`);
+      if (flag(control.showVerticalGridLines)) grid.push(`border-right:${toCss(gridWidth)}px solid;`);
+      appendColorStyle(grid, "border-color", control.gridLineColor);
+    }
+
     html.push("<tbody>");
     for (const [index, row] of rows.entries()) {
       html.push("<tr>");
@@ -2978,9 +2989,21 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
         html.push(">", String(index + 1), "</th>");
       }
       for (const column of visible) {
+        const alternate = alternateRows && index % 2 === 1;
+        const style = [...grid];
+        const background = (useColumnBackground ? column.backgroundColor : undefined) ??
+          (alternate ? control.alternatingRowBackgroundColor : undefined);
+        const foreground = (useColumnForeground ? column.foregroundColor : undefined) ??
+          (alternate ? control.alternatingRowForegroundColor : undefined);
+        appendColorStyle(style, "background-color", background);
+        appendColorStyle(style, "color", foreground);
+        const alignment = getStaticValue(column.alignment);
+        if (alignment !== undefined) style.push(`text-align:${horizontalAlignmentToCss(alignment)};`);
         const value = column.name ? row.get(column.name) : undefined;
         const cell = formatOnlineTableCell(column, value, flag(column.showDate) !== false);
-        html.push('<td style="padding:2px 4px;white-space:nowrap;">', escapeHtml(cell), "</td>");
+        html.push("<td");
+        appendAttribute(html, "style", style.join(""));
+        html.push(">", escapeHtml(cell), "</td>");
       }
       html.push("</tr>");
     }

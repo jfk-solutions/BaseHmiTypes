@@ -1,5 +1,6 @@
 import type { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiControlWindowBase } from "../base/HmiControlWindowBase.js";
+import type { HmiColor } from "../base/HmiColor.js";
 import type { HmiHorizontalAlignment } from "../base/HmiHorizontalAlignment.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
 import type { HmiProperty } from "../base/HmiProperty.js";
@@ -18,6 +19,15 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
   showToolbarTooltips?: HmiProperty<boolean> | undefined;
   showStatusBar?: HmiProperty<boolean> | undefined;
   columnHeaderAlignment?: HmiProperty<HmiHorizontalAlignment> | undefined;
+  useAlternatingRowColors?: HmiProperty<boolean> | undefined;
+  alternatingRowBackgroundColor?: HmiProperty<HmiColor> | undefined;
+  alternatingRowForegroundColor?: HmiProperty<HmiColor> | undefined;
+  useColumnBackgroundColors?: HmiProperty<boolean> | undefined;
+  useColumnForegroundColors?: HmiProperty<boolean> | undefined;
+  showHorizontalGridLines?: HmiProperty<boolean> | undefined;
+  showVerticalGridLines?: HmiProperty<boolean> | undefined;
+  gridLineColor?: HmiProperty<HmiColor> | undefined;
+  gridLineWidth?: HmiProperty<number> | undefined;
   readonly columns: HmiOnlineTableColumn[] = [];
   readonly toolbarButtons: HmiOnlineTableToolbarButton[] = [];
 }
@@ -32,6 +42,9 @@ export interface HmiOnlineTableColumn {
   visible?: HmiProperty<boolean> | undefined;
   hideTitleText?: HmiProperty<boolean> | undefined;
   width?: HmiProperty<number> | undefined;
+  alignment?: HmiProperty<HmiHorizontalAlignment> | undefined;
+  backgroundColor?: HmiProperty<HmiColor> | undefined;
+  foregroundColor?: HmiProperty<HmiColor> | undefined;
   decimalPlaces?: HmiProperty<number> | undefined;
   autoDecimalPlaces?: HmiProperty<boolean> | undefined;
   exponentialFormat?: HmiProperty<boolean> | undefined;
