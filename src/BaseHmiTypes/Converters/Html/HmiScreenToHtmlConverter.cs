@@ -2213,7 +2213,8 @@ public partial class HmiScreenToHtmlConverter
         var showScale = ResolveBarFlag(bar.ShowScale, context);
         var showThresholds = ResolveBarFlag(bar.ShowLimitRanges, context, fallback: true) &&
             bar.Thresholds.Any(threshold => IsBarThresholdMonitored(threshold, context));
-        if (showScale || showThresholds || GetBarOutOfRange(bar, context) != 0 ||
+        var (rawValue, below, above) = ResolveBarRangeIndicators(bar, context);
+        if (showScale || showThresholds || below.HasValue || above.HasValue ||
             GetBarFillOrigin(bar, minimum, maximum, value, context) is not null)
         {
             var vertical = direction is HmiFillDirection.Up or HmiFillDirection.Down;
@@ -2240,7 +2241,8 @@ public partial class HmiScreenToHtmlConverter
             html.Append('>');
             if (scaleBefore)
                 AppendScaleMarks(html, bar, minimum, maximum, direction, vertical, false, context, false);
-            AppendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, markerSide, context);
+            AppendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, markerSide,
+                scaleAfter, (rawValue, below, above), context);
             if (showScale && !scaleBefore)
                 AppendScaleMarks(html, bar, minimum, maximum, direction, vertical, true, context, false);
             html.Append("</div>");
@@ -2268,15 +2270,21 @@ public partial class HmiScreenToHtmlConverter
         HmiFillDirection direction,
         bool vertical,
         HmiTickDirection? markerSide,
+        bool scaleAfter,
+        (double RawValue, double? Below, double? Above) indicators,
         HmiHtmlConvertContext context)
     {
+        var (rawValue, below, above) = indicators;
+        var scaleSideIndicators = bar.ShowScaleRangeIndicators && (below.HasValue || above.HasValue);
         html.Append("<div");
         AppendAttribute(html, "data-hmi-bar-meter", "true");
         var style = "position: relative; display: flex; flex: 1; min-width: 0; min-height: 0;";
-        if (markerSide is HmiTickDirection.Up or HmiTickDirection.Down)
+        if (!vertical && (markerSide.HasValue || scaleSideIndicators))
             style += " flex-direction: column;";
         AppendAttribute(html, "style", style);
         html.Append('>');
+        if (scaleSideIndicators && !scaleAfter)
+            AppendBarRangeIndicatorStrip(html, bar, direction, vertical, false, indicators, context);
         if (markerSide is HmiTickDirection.Left or HmiTickDirection.Up)
             AppendBarThresholdStrip(html, bar, minimum, maximum, direction, markerSide.Value, context);
         AppendBarMeter(html, bar, minimum, maximum, value, direction, vertical, context);
@@ -2284,7 +2292,15 @@ public partial class HmiScreenToHtmlConverter
             AppendBarThresholdStrip(html, bar, minimum, maximum, direction, markerSide.Value, context);
         else if (markerSide is null)
             AppendBarThresholds(html, bar, minimum, maximum, direction, context);
-        AppendBarOutOfRangeArrow(html, bar, direction, context);
+        if (scaleSideIndicators)
+        {
+            if (scaleAfter)
+                AppendBarRangeIndicatorStrip(html, bar, direction, vertical, true, indicators, context);
+        }
+        else if (below is { } lower)
+            AppendBarOutOfRangeArrow(html, direction, true, rawValue, lower, "#000000", 12);
+        else if (above is { } upper)
+            AppendBarOutOfRangeArrow(html, direction, false, rawValue, upper, "#000000", 12);
         html.Append("</div>");
     }
 
@@ -2546,46 +2562,82 @@ public partial class HmiScreenToHtmlConverter
             ? value * (ResolveBarNumber(bar.EndValue, context) / 100) : value;
     }
 
-    private static int GetBarOutOfRange(HmiBar bar, HmiHtmlConvertContext context)
+    private static (double RawValue, double? Below, double? Above) ResolveBarRangeIndicators(
+        HmiBar bar, HmiHtmlConvertContext context)
     {
-        if (bar.Value is null) return 0;
-        var value = ResolveBarNumber(bar.Value, context);
-        if (!IsFinite(value)) return 0;
-        var lower = bar.UnderflowLimit is null ? double.NaN : ResolveBarNumber(bar.UnderflowLimit, context);
-        var upper = bar.OverflowLimit is null ? double.NaN : ResolveBarNumber(bar.OverflowLimit, context);
-        if (IsFinite(lower) && value < lower) return -1;
-        if (IsFinite(upper) && value > upper) return 1;
-        return 0;
+        var lowerLimit = bar.ShowScaleRangeIndicators ? bar.BeginValue : bar.UnderflowLimit;
+        var upperLimit = bar.ShowScaleRangeIndicators ? bar.EndValue : bar.OverflowLimit;
+        if (bar.Value is null || (lowerLimit is null && upperLimit is null))
+            return default;
+        var rawValue = ResolveBarNumber(bar.Value, context);
+        if (!IsFinite(rawValue))
+            return default;
+        var lower = lowerLimit is null ? double.NaN : ResolveBarNumber(lowerLimit, context);
+        var upper = upperLimit is null ? double.NaN : ResolveBarNumber(upperLimit, context);
+        return (rawValue, IsFinite(lower) && rawValue < lower ? lower : null,
+            IsFinite(upper) && rawValue > upper ? upper : null);
     }
 
-    private static void AppendBarOutOfRangeArrow(StringBuilder html, HmiBar bar, HmiFillDirection direction, HmiHtmlConvertContext context)
+    private static void AppendBarRangeIndicatorStrip(StringBuilder html, HmiBar bar, HmiFillDirection direction,
+        bool vertical, bool scaleAfter, (double RawValue, double? Below, double? Above) indicators,
+        HmiHtmlConvertContext context)
     {
-        var overflow = GetBarOutOfRange(bar, context);
-        if (overflow == 0) return;
-        var arrowDirection = overflow > 0 ? direction : direction switch
+        var (rawValue, below, above) = indicators;
+        var side = vertical ? (scaleAfter ? "Right" : "Left") : (scaleAfter ? "Bottom" : "Top");
+        var color = bar.ScaleRangeIndicatorColor is { } colorProperty
+            ? ToCss(ResolveTagSnapshotValue(colorProperty, context, allowTypeConversion: false))
+            : "#000000";
+        html.Append("<div");
+        AppendAttribute(html, "data-hmi-bar-range-indicator-strip", side);
+        AppendAttribute(html, "style", "position: relative; flex: 0 1 8px; min-width: 0; min-height: 0; overflow: hidden;");
+        html.Append('>');
+        if (below is { } lower)
+            AppendBarOutOfRangeArrow(html, direction, true, rawValue, lower, color, 8, vertical);
+        if (above is { } upper)
+            AppendBarOutOfRangeArrow(html, direction, false, rawValue, upper, color, 8, vertical);
+        html.Append("</div>");
+    }
+
+    private static void AppendBarOutOfRangeArrow(StringBuilder html, HmiFillDirection direction, bool below,
+        double rawValue, double limit, string color, int size, bool useNumericVerticalDirection = false)
+    {
+        var edge = !below ? direction : direction switch
         {
             HmiFillDirection.Up => HmiFillDirection.Down,
             HmiFillDirection.Down => HmiFillDirection.Up,
             HmiFillDirection.Left => HmiFillDirection.Right,
             _ => HmiFillDirection.Left
         };
-        var (position, points) = arrowDirection switch
+        var center = $"calc(50% - {size / 2}px)";
+        var position = edge switch
         {
-            HmiFillDirection.Up => ("top: 0; left: calc(50% - 6px);", "6,0 0,12 12,12"),
-            HmiFillDirection.Down => ("bottom: 0; left: calc(50% - 6px);", "6,12 0,0 12,0"),
-            HmiFillDirection.Left => ("left: 0; top: calc(50% - 6px);", "0,6 12,0 12,12"),
-            _ => ("right: 0; top: calc(50% - 6px);", "12,6 0,0 0,12")
+            HmiFillDirection.Up => $"top: 0; left: {center};",
+            HmiFillDirection.Down => $"bottom: 0; left: {center};",
+            HmiFillDirection.Left => $"left: 0; top: {center};",
+            _ => $"right: 0; top: {center};",
+        };
+        // Classic vertical arrows point down for underflow and up for overflow even on a descending scale.
+        var arrowDirection = useNumericVerticalDirection ? (below ? HmiFillDirection.Down : HmiFillDirection.Up) : edge;
+        var points = arrowDirection switch
+        {
+            HmiFillDirection.Up => "6,0 0,12 12,12",
+            HmiFillDirection.Down => "6,12 0,0 12,0",
+            HmiFillDirection.Left => "0,6 12,0 12,12",
+            _ => "12,6 0,0 0,12",
         };
         html.Append("<svg");
         AppendAttribute(html, "xmlns", "http://www.w3.org/2000/svg");
-        AppendAttribute(html, "data-hmi-bar-out-of-range", overflow < 0 ? "Below" : "Above");
-        AppendAttribute(html, "data-raw-value", ToCss(ResolveBarNumber(bar.Value, context)));
-        AppendAttribute(html, "data-limit-value", ToCss(ResolveBarNumber(overflow < 0 ? bar.UnderflowLimit : bar.OverflowLimit, context)));
+        AppendAttribute(html, "data-hmi-bar-out-of-range", below ? "Below" : "Above");
+        AppendAttribute(html, "data-raw-value", ToCss(rawValue));
+        AppendAttribute(html, "data-limit-value", ToCss(limit));
         AppendAttribute(html, "role", "img");
-        AppendAttribute(html, "aria-label", overflow < 0 ? "Below lower limit" : "Above upper limit");
+        AppendAttribute(html, "aria-label", below ? "Below lower limit" : "Above upper limit");
         AppendAttribute(html, "viewBox", "0 0 12 12");
-        AppendAttribute(html, "style", "position: absolute; pointer-events: none; z-index: 2; width: 12px; height: 12px; " + position);
-        html.Append("><polygon fill=\"#000000\" points=\"").Append(points).Append("\"></polygon></svg>");
+        AppendAttribute(html, "style", $"position: absolute; pointer-events: none; z-index: 2; width: {size}px; height: {size}px; {position}");
+        html.Append("><polygon");
+        AppendAttribute(html, "fill", color);
+        AppendAttribute(html, "points", points);
+        html.Append("></polygon></svg>");
     }
 
     private static void AppendBarThresholds(

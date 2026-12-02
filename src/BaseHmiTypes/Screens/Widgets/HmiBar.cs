@@ -59,6 +59,12 @@ public class HmiBar : HmiScaleWidgetBase
     /// <summary>Show a black end arrow when the raw value is strictly above this limit.</summary>
     public HmiProperty<double>? OverflowLimit { get; set; }
 
+    /// <summary>Show arrows beside the scale for raw values outside the configured BeginValue and EndValue.</summary>
+    public bool ShowScaleRangeIndicators { get; set; }
+
+    /// <summary>Color of the scale-side range arrows. Omitted uses black.</summary>
+    public HmiProperty<HmiColor>? ScaleRangeIndicatorColor { get; set; }
+
     /// <summary>True places the scale right/below; false places it left/above. Omitted uses right/below.</summary>
     public HmiProperty<bool>? ScaleAfterBar { get; set; }
 
