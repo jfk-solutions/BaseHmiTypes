@@ -17,6 +17,7 @@ export enum HmiObjectType {
   HmiCustomWebControlContainer = "HmiCustomWebControlContainer",
   HmiCustomWidgetContainer = "HmiCustomWidgetContainer",
   HmiDataGridControl = "HmiDataGridControl",
+  HmiOnlineTableControl = "HmiOnlineTableControl",
   HmiDcsFaceplateContainer = "HmiDcsFaceplateContainer",
   HmiOverviewParameterControl = "HmiOverviewParameterControl",
   HmiDetailedParameterControl = "HmiDetailedParameterControl",

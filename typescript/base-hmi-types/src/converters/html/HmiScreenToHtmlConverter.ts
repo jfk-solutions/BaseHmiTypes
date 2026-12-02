@@ -140,6 +140,7 @@ import { hmiHtmlCommonStyle } from "./HmiHtmlCommonStyle.generated.js";
 import { hmiHtmlRuntimeModuleScript } from "./HmiHtmlRuntimeModule.generated.js";
 import { HmiTrendControl } from "../../screens/controls/HmiTrendControl.js";
 import { HmiDataGridControl } from "../../screens/controls/HmiDataGridControl.js";
+import { HmiOnlineTableControl, type HmiOnlineTableColumn } from "../../screens/controls/HmiOnlineTableControl.js";
 import { HmiAuditTrailControl } from "../../screens/controls/HmiAuditTrailControl.js";
 import { HmiAuditTrailViewKind } from "../../screens/controls/HmiAuditTrailViewKind.js";
 import { HmiUserViewControl } from "../../screens/controls/HmiUserViewControl.js";
@@ -511,6 +512,9 @@ export class HmiScreenToHtmlConverter {
     } else if (item instanceof HmiScreenWindow) {
       reportItemDiagnostic(item, context, "HmiScreenWindow", false);
       await this.appendScreenWindowAsync(html, item, project, context, screenStack, key, includeInspectionAttributes, signal);
+    } else if (item instanceof HmiOnlineTableControl) {
+      reportItemDiagnostic(item, context, "HmiOnlineTableControl", false);
+      appendOnlineTableControl(html, item, context);
     } else if (item instanceof HmiDataGridControl) {
       reportItemDiagnostic(item, context, "HmiDataGridControl", false);
       appendDataGridControl(html, item, context);
@@ -2883,6 +2887,88 @@ function appendWebControl(html: string[], webControl: HmiWebControl, context: Hm
   html.push("<iframe title=\"Web browser\" sandbox=\"allow-scripts allow-forms allow-same-origin\" referrerpolicy=\"no-referrer\" style=\"flex: 1 1 auto; width: 100%; min-height: 0; border: 0;\"");
   appendAttribute(html, "src", frameUrl);
   html.push("></iframe></div>");
+}
+
+function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl, context: HmiHtmlConvertContext): void {
+  const culture = context.options.cultureLcid;
+  const flag = (property: HmiProperty<boolean> | undefined) => resolveStaticValue(property, context, tryConvertFaceplateBooleanValue);
+  const times = control.columns.filter(column => column.isTimeColumn);
+  const valuesByTime = new Map<string | undefined, HmiOnlineTableColumn[]>();
+  for (const column of control.columns.filter(column => !column.isTimeColumn)) {
+    const values = valuesByTime.get(column.timeColumnName);
+    if (values) values.push(column);
+    else valuesByTime.set(column.timeColumnName, [column]);
+  }
+  const knownTimes = new Set(times.map(time => time.name));
+  const columns = times.flatMap(time => [time, ...(valuesByTime.get(time.name) ?? [])]);
+  for (const [name, values] of valuesByTime) {
+    if (!knownTimes.has(name)) columns.push(...values);
+  }
+  const visible = [...new Set(columns)].filter(column => flag(column.visible) !== false);
+
+  const content = ["flex:1 1 auto;min-height:0;overflow:auto;"];
+  appendColorStyle(content, "background-color", control.contentBackgroundColor);
+  appendColorStyle(content, "color", control.contentForegroundColor);
+  if (control.contentFont) appendFont(content, control.contentFont.getForCulture(culture));
+  const header = ["padding:2px 4px;white-space:nowrap;"];
+  appendColorStyle(header, "background-color", control.headerBackgroundColor);
+  appendColorStyle(header, "color", control.headerForegroundColor);
+  if (control.headerBorderColor) {
+    header.push("border:1px solid;");
+    appendColorStyle(header, "border-color", control.headerBorderColor);
+  }
+  if (control.headerFont) appendFont(header, control.headerFont.getForCulture(culture));
+  const alignment = getStaticValue(control.columnHeaderAlignment);
+  if (alignment !== undefined) header.push(`text-align:${horizontalAlignmentToCss(alignment)};`);
+
+  html.push("<div");
+  appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:hidden;");
+  html.push(">");
+  if (flag(control.showTitle) === true)
+    html.push('<div data-online-table-title style="flex:none;padding:2px 4px;">',
+      escapeHtml(control.caption?.getText(culture) ?? control.name ?? ""), "</div>");
+  if (flag(control.showToolbar) === true) {
+    html.push('<div role="toolbar" aria-label="Online table" style="flex:none;display:flex;overflow:auto;">');
+    for (const button of control.toolbarButtons.filter(button => flag(button.visible) !== false)) {
+      if (flag(button.beginGroup) === true)
+        html.push('<span role="separator" style="border-inline-start:1px solid;margin-inline:3px;"></span>');
+      html.push('<button type="button" disabled');
+      appendAttribute(html, "data-command", button.name);
+      if (flag(control.showToolbarTooltips) !== false)
+        appendAttribute(html, "title", button.tooltip?.getText(culture));
+      const label = button.text?.getText(culture);
+      html.push(">", escapeHtml(label?.trim() ? label : (button.name ?? "")), "</button>");
+    }
+    html.push("</div>");
+  }
+
+  html.push("<div");
+  appendAttribute(html, "style", content.join(""));
+  html.push('><table style="border-collapse:collapse;min-width:100%;">');
+  if (visible.length > 0 && flag(control.showColumnHeaders) !== false) {
+    html.push("<thead><tr>");
+    for (const column of visible) {
+      const caption = column.caption?.getText(culture);
+      const label = caption?.trim() ? caption : column.name;
+      const style = [...header];
+      const width = getStaticValue(column.width);
+      if (width !== undefined && width > 0 && Number.isFinite(width)) style.push(`width:${toCss(width)}px;`);
+      html.push('<th scope="col"');
+      appendAttribute(html, "style", style.join(""));
+      appendAttribute(html, "data-column-name", column.name);
+      appendAttribute(html, "data-time-column", column.timeColumnName);
+      appendAttribute(html, "data-source-name", column.dataSourceName);
+      appendAttribute(html, "aria-label", label);
+      html.push(">");
+      if (flag(column.hideTitleText) !== true) html.push(escapeHtml(label ?? ""));
+      html.push("</th>");
+    }
+    html.push("</tr></thead>");
+  }
+  html.push("</table></div>");
+  if (flag(control.showStatusBar) === true)
+    html.push('<div role="status" style="flex:none;padding:2px 4px;">Archive data not loaded</div>');
+  html.push("</div>");
 }
 
 function appendDataGridControl(html: string[], dataGridControl: HmiDataGridControl, context: HmiHtmlConvertContext): void {
