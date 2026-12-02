@@ -6,6 +6,7 @@ namespace BaseHmiTypes.Screens.Controls;
 public class HmiOnlineTableControl : HmiControlWindowBase
 {
     public HmiOnlineTableControl() => HmiObjectType = nameof(HmiOnlineTableControl);
+    public bool GroupValueColumnsByTime { get; set; } = true;
 
     public HmiMultilingualText? Caption { get; set; }
     public HmiProperty<bool>? ShowTitle { get; set; }
@@ -48,7 +49,7 @@ public class HmiOnlineTableControl : HmiControlWindowBase
 
 public enum HmiOnlineTableStatusBarPanelKind
 {
-    Text, SelectedRow, SelectedColumn, ConnectionState, Date, Time, TimeBase
+    Text, SelectedRow, SelectedColumn, ConnectionState, Date, Time, TimeBase, QueryError
 }
 
 public sealed class HmiOnlineTableStatusBarPanel
@@ -76,6 +77,7 @@ public sealed record HmiOnlineTableToolbarButton(
 public sealed class HmiOnlineTableColumn
 {
     public string? Name { get; init; }
+    public int? SourceId { get; init; }
     public HmiMultilingualText? Caption { get; init; }
     public bool IsTimeColumn { get; init; }
     public string? TimeColumnName { get; init; }
@@ -83,6 +85,7 @@ public sealed class HmiOnlineTableColumn
     public string? SourceProviderId { get; init; }
     public HmiProperty<bool>? Visible { get; init; }
     public HmiProperty<bool>? HideTitleText { get; init; }
+    public HmiProperty<bool>? HideText { get; init; }
     public HmiProperty<int>? SortDirection { get; init; }
     public HmiProperty<int>? SortIndex { get; init; }
     public HmiProperty<double>? Width { get; init; }

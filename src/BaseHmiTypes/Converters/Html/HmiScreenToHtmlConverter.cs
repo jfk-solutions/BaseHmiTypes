@@ -2936,8 +2936,11 @@ public partial class HmiScreenToHtmlConverter
         var valuesByTime = control.Columns.Where(column => !column.IsTimeColumn)
             .ToLookup(column => column.TimeColumnName, StringComparer.Ordinal);
         var knownTimes = columns.Select(column => column.Name).ToHashSet(StringComparer.Ordinal);
-        var visible = columns.SelectMany(column => new[] { column }.Concat(valuesByTime[column.Name]))
-            .Concat(valuesByTime.Where(group => !knownTimes.Contains(group.Key)).SelectMany(group => group))
+        var ordered = control.GroupValueColumnsByTime
+            ? columns.SelectMany(column => new[] { column }.Concat(valuesByTime[column.Name]))
+                .Concat(valuesByTime.Where(group => !knownTimes.Contains(group.Key)).SelectMany(group => group))
+            : control.Columns;
+        var visible = ordered
             .Distinct()
             .Where(column => column.Visible is null || ResolveStaticValue(column.Visible, context))
             .ToArray();
@@ -3185,7 +3188,8 @@ public partial class HmiScreenToHtmlConverter
                     }
                     AppendAttribute(html, "style", style.ToString());
                     html.Append('>');
-                    html.Append(WebUtility.HtmlEncode(FormatOnlineTableCell(column, value, context)));
+                    if (!ResolveStaticValue(column.HideText, context))
+                        html.Append(WebUtility.HtmlEncode(FormatOnlineTableCell(column, value, context)));
                     html.Append("</td>");
                 }
                 html.Append("</tr>");
@@ -3242,6 +3246,9 @@ public partial class HmiScreenToHtmlConverter
                         break;
                     case HmiOnlineTableStatusBarPanelKind.ConnectionState:
                         html.Append(snapshotStatus);
+                        break;
+                    case HmiOnlineTableStatusBarPanelKind.QueryError:
+                        if (rows is null or { Count: 0 }) html.Append(snapshotStatus);
                         break;
                     case HmiOnlineTableStatusBarPanelKind.TimeBase:
                         html.Append("UTC");
