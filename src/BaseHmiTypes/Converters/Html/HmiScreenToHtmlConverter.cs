@@ -3083,12 +3083,34 @@ public partial class HmiScreenToHtmlConverter
         {
             string text => text,
             bool flag => flag ? "true" : "false",
-            double number when double.IsFinite(number) => number.ToString(CultureInfo.InvariantCulture),
-            float number when float.IsFinite(number) => number.ToString(CultureInfo.InvariantCulture),
-            sbyte or byte or short or ushort or int or uint or long or ulong or decimal =>
-                Convert.ToString(value, CultureInfo.InvariantCulture),
+            double number when double.IsFinite(number) => FormatOnlineTableNumber(column, number, context),
+            float number when float.IsFinite(number) => FormatOnlineTableNumber(column, number, context),
+            IFormattable number when value is sbyte or byte or short or ushort or int or uint or long or ulong or decimal =>
+                FormatOnlineTableNumber(column, number, context),
             _ => null
         };
+    }
+
+    private static string FormatOnlineTableNumber(HmiOnlineTableColumn column, IFormattable number, HmiHtmlConvertContext context)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        if (column.IsTimeColumn)
+            return number.ToString(null, culture);
+
+        var exponential = ResolveStaticValue(column.ExponentialFormat, context);
+        if (column.AutoDecimalPlaces is not null && !ResolveStaticValue(column.AutoDecimalPlaces, context) &&
+            TryGetStaticValue(column.DecimalPlaces, out var places) && places >= 0)
+            return number.ToString((exponential ? "e" : "F") + Math.Min(places, 12).ToString(culture), culture);
+
+        var general = number.ToString(null, culture);
+        if (!exponential)
+            return general;
+
+        // The general format supplies the significant digits without adding trailing zeroes.
+        var exponentOffset = general.IndexOfAny(['E', 'e']);
+        var mantissa = exponentOffset < 0 ? general : general[..exponentOffset];
+        var digits = mantissa.TrimStart('-').Replace(".", string.Empty).Trim('0');
+        return number.ToString("e" + Math.Max(0, digits.Length - 1).ToString(culture), culture);
     }
 
     private static void AppendDataGridControl(StringBuilder html, HmiDataGridControl dataGridControl, HmiHtmlConvertContext context)
