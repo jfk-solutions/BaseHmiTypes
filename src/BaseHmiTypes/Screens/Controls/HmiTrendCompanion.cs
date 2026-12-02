@@ -43,6 +43,20 @@ public class HmiTrendCompanion : HmiCompanionBase
     public HmiProperty<int>? GridLineWidth { get; set; }
     public HmiProperty<HmiColor>? GridLineColor { get; set; }
     public HmiProperty<HmiColor>? ColumnHeaderGridLineColor { get; set; }
+    public HmiProperty<int>? SelectionType { get; set; }
+    public HmiProperty<int>? SelectionColoring { get; set; }
+    public HmiProperty<bool>? UseSystemSelectionColors { get; set; }
+    public HmiProperty<HmiColor>? SelectedCellBackgroundColor { get; set; }
+    public HmiProperty<HmiColor>? SelectedCellForegroundColor { get; set; }
+    public HmiProperty<HmiColor>? SelectedRowBackgroundColor { get; set; }
+    public HmiProperty<HmiColor>? SelectedRowForegroundColor { get; set; }
+    public HmiProperty<bool>? UseSelectedHeaderColors { get; set; }
+    public HmiProperty<HmiColor>? SelectedHeaderBackgroundColor { get; set; }
+    public HmiProperty<HmiColor>? SelectedHeaderForegroundColor { get; set; }
+    public HmiProperty<int>? SelectionFrameMode { get; set; }
+    public HmiProperty<int>? SelectionFrameWidth { get; set; }
+    public HmiProperty<HmiColor>? SelectionFrameColor { get; set; }
+    public HmiProperty<bool>? UseSystemSelectionFrameColor { get; set; }
     public IList<HmiTrendToolbarButton> ToolbarButtons { get; } = new List<HmiTrendToolbarButton>();
     public HmiProperty<bool>? ShowToolbar { get; set; }
     public HmiProperty<bool>? ShowToolbarTooltips { get; set; }

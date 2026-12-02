@@ -26,8 +26,11 @@ const buttonLabels: Record<number, string> = {
 const tableColorAttributes = [
   "row-background-color", "row-foreground-color", "alternating-row-background-color", "alternating-row-foreground-color",
   "header-background-color", "header-foreground-color", "grid-line-color", "header-grid-line-color",
+  "selected-cell-background-color", "selected-cell-foreground-color", "selected-row-background-color",
+  "selected-row-foreground-color", "selected-header-background-color", "selected-header-foreground-color", "selection-frame-color",
 ];
-const tableLengthAttributes = ["grid-line-width", "cell-padding-top", "cell-padding-right", "cell-padding-bottom", "cell-padding-left"];
+const tableLengthAttributes = ["grid-line-width", "cell-padding-top", "cell-padding-right", "cell-padding-bottom", "cell-padding-left",
+  "selection-frame-width"];
 
 /** Displays evaluated data from an explicit runtime snapshot or a linked trend. */
 export class HmiTrendCompanion extends HTMLElement {
@@ -39,6 +42,7 @@ export class HmiTrendCompanion extends HTMLElement {
       "auto-complete-rows", "auto-complete-columns",
       "use-source-foreground-colors", "use-source-background-colors",
       "auto-show", "auto-position", "share-space-with-source-control",
+      "selection-type",
       "shorten-cell-contents", ...tableLengthAttributes, ...tableColorAttributes];
   }
   private readonly root = this.attachShadow({mode: 'open'});
@@ -49,6 +53,9 @@ export class HmiTrendCompanion extends HTMLElement {
   private sourceStyleObserver?: MutationObserver;
   private positionSource?: HmiTrendControl;
   private reservedSource?: HmiTrendControl;
+  private readonly selectedRows = new Set<string>();
+  private selectionAnchor?: string;
+  private activeCell?: { key: string; column: string };
   private readonly sortByMode = new Map<number, CompanionSort[]>();
   private readonly refreshLinked = (event: Event): void => {
     if ((!this.hasAttribute("values") || this.getAttribute("use-source-background-colors") === "true" ||
@@ -68,9 +75,35 @@ export class HmiTrendCompanion extends HTMLElement {
     });
     this.root.addEventListener?.("change", event => {
       if (!(event.target instanceof HTMLInputElement) || !event.target.matches("[data-companion-row]")) return;
-      const selected = this.root.querySelector("[data-companion-row]:checked");
-      for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-selection-export]"))
-        button.disabled = !selected;
+      const { value: key, checked } = event.target;
+      if (checked && this.getAttribute("selection-type") === "1") this.selectedRows.clear();
+      if (checked) this.selectedRows.add(key);
+      else this.selectedRows.delete(key);
+      this.selectionAnchor = key;
+      this.refreshSelection();
+    });
+    this.root.addEventListener?.("click", event => {
+      if (!(event instanceof MouseEvent) || !(event.target instanceof Element)) return;
+      const cell = event.target.closest<HTMLTableCellElement>("td[data-evaluation-column], th[scope=row]");
+      if (cell) this.selectCell(cell, event);
+    });
+    this.root.addEventListener?.("keydown", event => {
+      if (!(event instanceof KeyboardEvent) || !(event.target instanceof HTMLTableCellElement) ||
+          !event.target.hasAttribute("data-evaluation-column")) return;
+      const cell = event.target;
+      const row = cell.parentElement as HTMLTableRowElement;
+      let next: HTMLTableCellElement | null | undefined;
+      switch (event.key) {
+        case "ArrowUp": next = row.previousElementSibling?.querySelector<HTMLTableCellElement>(`td[data-evaluation-column="${cell.dataset.evaluationColumn}"]`); break;
+        case "ArrowDown": next = row.nextElementSibling?.querySelector<HTMLTableCellElement>(`td[data-evaluation-column="${cell.dataset.evaluationColumn}"]`); break;
+        case "ArrowLeft": next = cell.previousElementSibling as HTMLTableCellElement; break;
+        case "ArrowRight": next = cell.nextElementSibling as HTMLTableCellElement; break;
+        case "Enter":
+        case " ": next = cell; break;
+        default: return;
+      }
+      event.preventDefault();
+      if (next?.hasAttribute("data-evaluation-column")) this.selectCell(next, event);
     });
     const sortHeading = (event: Event) => {
       if (!(event instanceof MouseEvent) || !(event.target instanceof Element)) return;
@@ -102,6 +135,11 @@ export class HmiTrendCompanion extends HTMLElement {
   }
   attributeChangedCallback(name: string): void {
     if (name === "columns" || name === "source-control-name" || name === "source-control-id") this.sortByMode.clear();
+    if (name === "columns" || name === "source-control-name" || name === "source-control-id" || name === "mode" || name === "selection-type") {
+      this.selectedRows.clear();
+      this.selectionAnchor = undefined;
+      this.activeCell = undefined;
+    }
     if (name === "auto-complete-rows" || name === "auto-complete-columns") this.observeTableLayout();
     this.render();
   }
@@ -228,7 +266,7 @@ export class HmiTrendCompanion extends HTMLElement {
     const headings = [...this.root.querySelectorAll("th.heading .heading-text")].map(cell => cell.textContent ?? "");
     const selection = this.getAttribute("export-selection") === "1";
     const rows = [...this.root.querySelectorAll("tbody > tr[data-evaluation-row]")]
-      .filter(row => !selection || row.querySelector("[data-companion-row]:checked"))
+      .filter(row => !selection || row.hasAttribute("data-selected-row"))
       .map(row => [...row.querySelectorAll("td:not(.selection):not([data-empty-column])")].map(cell => cell.textContent ?? ""));
     const csv = formatTableCsv(headings, rows);
     if (!csv) return;
@@ -269,6 +307,72 @@ export class HmiTrendCompanion extends HTMLElement {
     this.exportDialog = dialog;
     this.root.append(dialog);
     dialog.showModal();
+  }
+
+  private selectCell(clicked: HTMLTableCellElement, event: MouseEvent | KeyboardEvent): void {
+    const type = this.getAttribute("selection-type");
+    if (type !== "0" && type !== "1" && type !== "2") return;
+    const row = clicked.closest<HTMLTableRowElement>("[data-evaluation-key]");
+    const key = row?.dataset.evaluationKey;
+    const cell = clicked.hasAttribute("data-evaluation-column")
+      ? clicked : row?.querySelector<HTMLTableCellElement>("[data-evaluation-column]");
+    const column = cell?.dataset.evaluationColumn;
+    if (key === undefined || column === undefined) return;
+    this.activeCell = { key, column };
+    if (type !== "0") {
+      const multiselect = type === "2" && (event.ctrlKey || event.metaKey);
+      if (type === "2" && event.shiftKey && this.selectionAnchor) {
+        const keys = [...this.root.querySelectorAll<HTMLTableRowElement>("[data-evaluation-key]")].map(item => item.dataset.evaluationKey!);
+        const anchor = keys.indexOf(this.selectionAnchor);
+        const target = keys.indexOf(key);
+        if (!multiselect) this.selectedRows.clear();
+        for (const selected of anchor < 0 ? [key] : keys.slice(Math.min(anchor, target), Math.max(anchor, target) + 1))
+          this.selectedRows.add(selected);
+      } else {
+        if (!multiselect) this.selectedRows.clear();
+        if (multiselect && this.selectedRows.has(key)) this.selectedRows.delete(key);
+        else this.selectedRows.add(key);
+        this.selectionAnchor = key;
+      }
+    }
+    this.refreshSelection();
+    cell?.focus({ preventScroll: true });
+  }
+
+  private refreshSelection(): void {
+    const table = this.root.querySelector?.("table");
+    if (!table) return;
+    const type = this.getAttribute("selection-type");
+    let active: HTMLTableCellElement | undefined;
+    let anySelected = false;
+    const rows = [...table.querySelectorAll<HTMLTableRowElement>("[data-evaluation-key]")];
+    const keys = new Set(rows.map(row => row.dataset.evaluationKey!));
+    for (const key of this.selectedRows) if (!keys.has(key)) this.selectedRows.delete(key);
+    for (const row of rows) {
+      const selected = this.selectedRows.has(row.dataset.evaluationKey!);
+      anySelected ||= selected;
+      row.toggleAttribute("data-selected-row", selected);
+      if (type === "1" || type === "2") row.setAttribute("aria-selected", String(selected));
+      const input = row.querySelector<HTMLInputElement>("[data-companion-row]");
+      if (input) input.checked = selected;
+      const cells = row.querySelectorAll<HTMLTableCellElement>("td[data-evaluation-column]");
+      for (const cell of cells) {
+        const match = this.activeCell?.key === row.dataset.evaluationKey &&
+          this.activeCell?.column === cell.dataset.evaluationColumn;
+        cell.toggleAttribute("data-selected-cell", match);
+        cell.tabIndex = match ? 0 : -1;
+        if (type === "0") cell.setAttribute("aria-selected", String(match));
+        if (match) active = cell;
+      }
+      const rowTitle = row.querySelector("th[scope=row]");
+      rowTitle?.toggleAttribute("data-selected-title", selected || this.activeCell?.key === row.dataset.evaluationKey);
+    }
+    const entry = active ?? table.querySelector<HTMLTableCellElement>("td[data-evaluation-column]");
+    if (entry) entry.tabIndex = 0;
+    for (const heading of table.querySelectorAll("th[data-evaluation-column]"))
+      heading.toggleAttribute("data-selected-title", heading.getAttribute("data-evaluation-column") === active?.dataset.evaluationColumn);
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-selection-export]"))
+      button.disabled = !anySelected;
   }
 
   private viewColumns(mode: number): CompanionColumn[] {
@@ -388,12 +492,13 @@ export class HmiTrendCompanion extends HTMLElement {
     const buttons = this.getAttribute("show-toolbar") === "false" ? []
       : array<CompanionButton>(this.getAttribute("toolbar-buttons")).filter(button => button.visible !== false);
     const scope = this.getAttribute("export-selection") ?? "0";
+    const selectionType = this.getAttribute("selection-type");
+    const interactiveSelection = selectionType === "0" || selectionType === "1" || selectionType === "2";
     const format = this.getAttribute("export-format-name")?.trim().toUpperCase() || "CSV";
     const canExport = columns.length > 0 && rows.length > 0 && format === "CSV" && (scope === "0" || scope === "1");
-    const selectionExport = canExport && scope === "1" &&
+    const selectionExport = canExport && scope === "1" && selectionType !== "0" &&
       buttons.some(button => button.controlId === 7 && button.enabled !== false && button.active !== false);
-    const checked = new Set([...(this.root.querySelectorAll?.<HTMLInputElement>("[data-companion-row]:checked") ?? [])].map(input => input.value));
-    let hasSelection = false;
+    const gridHadFocus = this.root.activeElement?.matches("td[data-evaluation-column]");
     const showRowLabels = this.getAttribute("show-row-labels") === "true";
     const rowAlignment = alignmentStyle(this.getAttribute("row-label-alignment"));
     const headerAlignment = this.getAttribute("column-header-alignment");
@@ -416,32 +521,28 @@ export class HmiTrendCompanion extends HTMLElement {
       const order = showSortIndex && priority >= 0 ? `<span class="sort-mark" aria-hidden="true">${priority + 1}</span>` : "";
       const content = interactiveSort ? `<button type="button" class="sort-heading heading-layout" data-companion-sort="${index}">${label}${icon}${order}</button>`
         : icon || order ? `<span class="heading-layout">${label}${icon}${order}</span>` : label;
-      return `<th class="heading" scope="col"${primarySort}${style ? ` style="${style}"` : ""}>${content}</th>`;
+      return `<th class="heading" scope="col"${interactiveSelection ? ` data-evaluation-column="${index}"` : ""}${primarySort}${style ? ` style="${style}"` : ""}>${content}</th>`;
     }).join("");
     const body = sortCompanionRows(rows, viewColumns, criteria).map(({ row, sourceIndex }, index) => {
-      let select = "";
-      if (selectionExport) {
-        const key = JSON.stringify([mode, this.getAttribute("source-control-id"), this.getAttribute("source-control-name"),
-          sourceIndex, supplied ? row.values : row.values?.[2]]);
-        const selected = checked.has(key);
-        hasSelection ||= selected;
-        select = `<td class="selection"><input type="checkbox" data-companion-row value="${escape(key)}" aria-label="Select row ${index + 1}"${selected ? " checked" : ""}></td>`;
-      }
-      const cells = columns.map(({ column }) => {
+      const key = interactiveSelection || selectionExport
+        ? escape(JSON.stringify([sourceIndex, supplied ? row.values : row.values?.[2]])) : undefined;
+      const select = selectionExport
+        ? `<td class="selection"><input type="checkbox" data-companion-row value="${key}" aria-label="Select row ${index + 1}"></td>` : "";
+      const cells = columns.map(({ column, index: columnIndex }) => {
         const value = row.values?.[String(column.infoBlock)];
         const width = hasCellCutSetting ? cssPixels(column.width) : "";
         const style = alignmentStyle(column.alignment) + (width ? `--column-text-width:${width};` : "");
         const text = escape(supplied ? scalar(value) : formatCell(value, column, row.sourceFormat, locale));
-        return `<td${style ? ` style="${style}"` : ""}>${hasCellCutSetting ? `<span class="cell-text">${text}</span>` : text}</td>`;
+        return `<td${interactiveSelection ? ` data-evaluation-column="${columnIndex}"` : ""}${style ? ` style="${style}"` : ""}>${hasCellCutSetting ? `<span class="cell-text">${text}</span>` : text}</td>`;
       }).join('');
       const rowLabel = showRowLabels
         ? `<th scope="row"${rowAlignment ? ` style="${rowAlignment}"` : ""}>${index + 1}</th>` : "";
       const appearance = supplied ? undefined : row.sourceAppearance;
       const style = (useSourceForeground ? colorStyle("--source-row-foreground", appearance?.foreground) : "") +
         (useSourceBackground ? colorStyle("--source-row-background", appearance?.background) : "");
-      return `<tr data-evaluation-row${style ? ` style="${escape(style)}"` : ""}>${rowLabel}${select}${cells}</tr>`;
+      return `<tr data-evaluation-row${key === undefined ? "" : ` data-evaluation-key="${key}"`}${style ? ` style="${escape(style)}"` : ""}>${rowLabel}${select}${cells}</tr>`;
     }).join('');
-    const toolbar = this.renderToolbar(mode, buttons, canExport && (scope === "0" || hasSelection), selectionExport);
+    const toolbar = this.renderToolbar(mode, buttons, canExport && scope === "0", selectionExport);
     const rowLabelHeading = showRowLabels ? '<th aria-hidden="true"></th>' : "";
     const selectHeading = selectionExport ? '<th scope="col"><span>Select</span></th>' : "";
     const columnCount = Math.max(1, columns.length + Number(showRowLabels) + Number(selectionExport));
@@ -454,11 +555,24 @@ export class HmiTrendCompanion extends HTMLElement {
       caption{text-align:left;padding:4px 6px}
       th{background:var(--header-background-color,#8882);color:var(--header-foreground-color,inherit);
         border-color:var(--header-grid-line-color,var(--grid-line-color,#888))}
-      tbody td{background:var(--source-row-background,var(--row-background-color,transparent));
-        color:var(--source-row-foreground,var(--row-foreground-color,inherit))}
+      tbody td{background:var(--selection-background,var(--source-row-background,var(--row-background-color,transparent)));
+        color:var(--selection-foreground,var(--source-row-foreground,var(--row-foreground-color,inherit)))}
       :host([use-alternating-row-colors="true"]) tbody tr:is([data-evaluation-row],[data-empty-row]):nth-child(even) td{
-        background:var(--source-row-background,var(--alternating-row-background-color,var(--row-background-color,transparent)));
-        color:var(--source-row-foreground,var(--alternating-row-foreground-color,var(--row-foreground-color,inherit)))}
+        background:var(--selection-background,var(--source-row-background,var(--alternating-row-background-color,var(--row-background-color,transparent))));
+        color:var(--selection-foreground,var(--source-row-foreground,var(--alternating-row-foreground-color,var(--row-foreground-color,inherit))))}
+      :host([use-system-selection-colors="true"]) table{--system-selection-background:Highlight;--system-selection-foreground:HighlightText}
+      :host(:is([selection-coloring="2"],[selection-coloring="3"])) tbody tr[data-selected-row]>td{
+        --selection-background:var(--system-selection-background,var(--selected-row-background-color,Highlight));
+        --selection-foreground:var(--system-selection-foreground,var(--selected-row-foreground-color,HighlightText))}
+      :host(:is([selection-coloring="1"],[selection-coloring="3"])) tbody tr>td[data-selected-cell]{
+        --selection-background:var(--system-selection-background,var(--selected-cell-background-color,Highlight));
+        --selection-foreground:var(--system-selection-foreground,var(--selected-cell-foreground-color,HighlightText))}
+      :host([use-selected-header-colors="true"]) th[data-selected-title]{
+        background:var(--selected-header-background-color,Highlight);color:var(--selected-header-foreground-color,HighlightText)}
+      :host([use-system-selection-frame-color="true"]) table{--system-selection-frame-color:Highlight}
+      :host([selection-frame-mode="1"]) td[data-selected-cell],:host([selection-frame-mode="2"]) tr[data-selected-row]{
+        outline:var(--selection-frame-width,1px) solid var(--system-selection-frame-color,var(--selection-frame-color,Highlight));
+        outline-offset:calc(-1 * var(--selection-frame-width,1px))}
       :host([show-horizontal-grid-lines="false"]) :is(th,td){border-block-width:0}
       :host([show-vertical-grid-lines="false"]) :is(th,td){border-inline-width:0}
       :host([shorten-column-titles]) .heading-text,.cell-text{display:block;overflow:hidden;max-inline-size:var(--column-text-width,none)}
@@ -479,7 +593,7 @@ export class HmiTrendCompanion extends HTMLElement {
       .separator{border-inline-start:1px solid currentColor;height:1.2em;margin-inline:.2em}
       dialog{color:CanvasText;background:Canvas;font:14px/1.4 system-ui,sans-serif}
       dialog label{display:grid;gap:.4rem}dialog footer{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem}
-      </style>${bottom ? "" : toolbar}<table aria-label="${title}"><caption>${title}${this.getAttribute('source-control-name') ? ` · ${escape(this.getAttribute('source-control-name'))}` : ''}</caption><thead class="head"><tr>${rowLabelHeading}${selectHeading}${headings}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${columnCount}">No trend evaluation data</td></tr>`}</tbody></table>${bottom ? toolbar : ""}`;
+      </style>${bottom ? "" : toolbar}<table aria-label="${title}"${interactiveSelection ? ` role="grid" aria-multiselectable="${selectionType === "2"}"` : ""}><caption>${title}${this.getAttribute('source-control-name') ? ` · ${escape(this.getAttribute('source-control-name'))}` : ''}</caption><thead class="head"><tr>${rowLabelHeading}${selectHeading}${headings}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${columnCount}">No trend evaluation data</td></tr>`}</tbody></table>${bottom ? toolbar : ""}`;
     const table = this.root.querySelector?.("table");
     if (!table) return;
     for (const name of tableColorAttributes) {
@@ -496,6 +610,8 @@ export class HmiTrendCompanion extends HTMLElement {
       }
     }
     this.completeTable();
+    if (interactiveSelection || selectionExport) this.refreshSelection();
+    if (gridHadFocus) this.root.querySelector<HTMLTableCellElement>('td[data-evaluation-column][tabindex="0"]')?.focus({ preventScroll: true });
   }
 }
 const timestampBlocks = new Set([8, 10, 12, 14, 16, 29]);
