@@ -2920,7 +2920,11 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   const rankColumns = sortable ? [...new Set([...visible, ...sortColumns.map(entry => entry.column)])].filter(column => !!column.name) : [];
   const ranks = rows && rankColumns.length ? onlineTableSortRanks(rows, rankColumns) : undefined;
   const alternateRows = flag(control.useAlternatingRowColors) === true;
-  const toolbarButtons = flag(control.showToolbar) === true
+  const showToolbar = flag(control.showToolbar) === true;
+  const toolbarAlignment = resolveStaticValue(control.toolbarAlignment, context, tryConvertFaceplateInt32Value);
+  const sideToolbar = showToolbar && (toolbarAlignment === 2 || toolbarAlignment === 3);
+  const toolbarAfterTable = toolbarAlignment === 1 || toolbarAlignment === 3;
+  const toolbarButtons = showToolbar
     ? control.toolbarButtons.filter(button => flag(button.visible) !== false)
     : [];
   const canExportButton = (button: HmiOnlineTableToolbarButton) =>
@@ -2933,7 +2937,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     return text?.trim() ? text : column.name;
   };
 
-  const content = ["flex:1 1 auto;min-height:0;overflow:auto;"];
+  const content = ["flex:1 1 auto;min-height:0;min-width:0;overflow:auto;"];
   appendColorStyle(content, "background-color", control.contentBackgroundColor);
   appendColorStyle(content, "color", control.contentForegroundColor);
   if (control.contentFont) appendFont(content, control.contentFont.getForCulture(culture));
@@ -2965,24 +2969,39 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   if (flag(control.showTitle) === true)
     html.push('<div data-online-table-title style="flex:none;padding:2px 4px;">',
       escapeHtml(control.caption?.getText(culture) ?? control.name ?? ""), "</div>");
-  if (flag(control.showToolbar) === true) {
-    html.push('<div role="toolbar" aria-label="Online table" style="flex:none;display:flex;overflow:auto;">');
+  const appendToolbar = () => {
+    if (!showToolbar) return;
+    const style = ["flex:none;display:flex;overflow:auto;"];
+    if (sideToolbar) style.push("flex-direction:column;max-width:100%;");
+    if (flag(control.useToolbarBackgroundColor)) appendColorStyle(style, "background-color", control.toolbarBackgroundColor);
+    const buttonSize = resolveStaticValue(control.toolbarButtonSize, context, tryConvertFaceplateInt32Value);
+    const size = buttonSize !== undefined && buttonSize >= 0 && buttonSize <= 280 ? Math.max(28, buttonSize) : undefined;
+    const buttonStyle = size === undefined ? undefined : `flex:none;min-width:${toCss(size)}px;min-height:${toCss(size)}px;`;
+    html.push('<div role="toolbar" aria-label="Online table"');
+    if (sideToolbar) appendAttribute(html, "aria-orientation", "vertical");
+    appendAttribute(html, "style", style.join(""));
+    html.push(">");
     for (const button of toolbarButtons) {
       if (flag(button.beginGroup) === true)
-        html.push('<span role="separator" style="border-inline-start:1px solid;margin-inline:3px;"></span>');
+        html.push(sideToolbar
+          ? '<span role="separator" style="flex:none;border-block-start:1px solid;margin-block:3px;"></span>'
+          : '<span role="separator" style="border-inline-start:1px solid;margin-inline:3px;"></span>');
       const exportButton = canExport && canExportButton(button);
       html.push('<button type="button"');
       if (exportButton) html.push(" data-online-table-export");
       if (!exportButton || exportSelection) html.push(" disabled");
       appendAttribute(html, "data-command", button.name);
+      appendAttribute(html, "style", buttonStyle);
       if (flag(control.showToolbarTooltips) !== false)
         appendAttribute(html, "title", button.tooltip?.getText(culture));
       const label = button.text?.getText(culture);
       html.push(">", escapeHtml(label?.trim() ? label : (button.name ?? "")), "</button>");
     }
     html.push("</div>");
-  }
+  };
 
+  if (sideToolbar) html.push('<div style="display:flex;flex:1 1 auto;min-height:0;min-width:0;">');
+  if (!toolbarAfterTable) appendToolbar();
   html.push("<div");
   appendAttribute(html, "style", content.join(""));
   if (ranks) {
@@ -3085,10 +3104,18 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     html.push("</tbody>");
   }
   html.push("</table></div>");
+  if (toolbarAfterTable) appendToolbar();
+  if (sideToolbar) html.push("</div>");
   if (flag(control.showStatusBar) === true) {
     const status = rows === undefined ? "Archive data not loaded" :
       rows.length === 0 ? "No archive rows" : rows.length === 1 ? "1 row" : `${rows.length} rows`;
-    html.push('<div role="status" style="flex:none;padding:2px 4px;">', status, "</div>");
+    const statusStyle = ["flex:none;padding:2px 4px;"];
+    if (flag(control.useStatusBarBackgroundColor)) appendColorStyle(statusStyle, "background-color", control.statusBarBackgroundColor);
+    appendColorStyle(statusStyle, "color", control.statusBarForegroundColor);
+    if (control.statusBarFont) appendFont(statusStyle, control.statusBarFont.getForCulture(culture));
+    html.push('<div role="status"');
+    appendAttribute(html, "style", statusStyle.join(""));
+    html.push(">", status, "</div>");
   }
   html.push("</div>");
 }

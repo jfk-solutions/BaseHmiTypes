@@ -1,6 +1,7 @@
 import type { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiControlWindowBase } from "../base/HmiControlWindowBase.js";
 import type { HmiColor } from "../base/HmiColor.js";
+import type { HmiFont } from "../base/HmiFont.js";
 import type { HmiHorizontalAlignment } from "../base/HmiHorizontalAlignment.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
 import type { HmiProperty } from "../base/HmiProperty.js";
@@ -21,7 +22,15 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
   showSortIndex?: HmiProperty<boolean> | undefined;
   showToolbar?: HmiProperty<boolean> | undefined;
   showToolbarTooltips?: HmiProperty<boolean> | undefined;
+  toolbarAlignment?: HmiProperty<number> | undefined;
+  toolbarButtonSize?: HmiProperty<number> | undefined;
+  useToolbarBackgroundColor?: HmiProperty<boolean> | undefined;
+  toolbarBackgroundColor?: HmiProperty<HmiColor> | undefined;
   showStatusBar?: HmiProperty<boolean> | undefined;
+  useStatusBarBackgroundColor?: HmiProperty<boolean> | undefined;
+  statusBarBackgroundColor?: HmiProperty<HmiColor> | undefined;
+  statusBarForegroundColor?: HmiProperty<HmiColor> | undefined;
+  statusBarFont?: HmiFont | undefined;
   columnHeaderAlignment?: HmiProperty<HmiHorizontalAlignment> | undefined;
   useAlternatingRowColors?: HmiProperty<boolean> | undefined;
   alternatingRowBackgroundColor?: HmiProperty<HmiColor> | undefined;
