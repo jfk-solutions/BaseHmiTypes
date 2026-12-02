@@ -6,5 +6,6 @@ import { HmiSurfaceShapeBase } from "./HmiSurfaceShapeBase.js";
 export abstract class HmiPointBasedShapeBase extends HmiSurfaceShapeBase {
   pointCoordinateSpace = HmiPointCoordinateSpace.ItemRelative;
   lineJoin?: HmiLineJoin | undefined;
+  strokeMiterLimit?: number | undefined;
   readonly points: HmiPoint[] = [];
 }

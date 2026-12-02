@@ -41,6 +41,7 @@ import { HmiBackgroundImageLayout } from "../../screens/base/HmiBackgroundImageL
 import { HmiLayoutContainerBase } from "../../screens/base/HmiLayoutContainerBase.js";
 import { HmiLineStyle } from "../../screens/base/HmiLineStyle.js";
 import { HmiLineCap } from "../../screens/base/HmiLineCap.js";
+import { HmiLineJoin } from "../../screens/base/HmiLineJoin.js";
 import { HmiLineMarker } from "../../screens/base/HmiLineMarker.js";
 import { HmiTrendPen } from "../../screens/base/HmiTrendPen.js";
 import { HmiTrendValueAxis } from "../../screens/base/HmiTrendValueAxis.js";
@@ -1088,6 +1089,9 @@ function appendPointShape(html: string[], shape: HmiPointBasedShapeBase, element
   appendAttribute(html, "points", shape.points.map((point) => toSvgPoint(shape, point)).join(" "));
   if (shape.lineJoin !== undefined)
     appendAttribute(html, "stroke-linejoin", ["round", "bevel", "miter"][shape.lineJoin]);
+  const limit = shape.strokeMiterLimit;
+  if (shape.lineJoin === HmiLineJoin.Miter && limit !== undefined && Number.isFinite(limit) && limit >= 1)
+    appendSvgAttribute(html, "stroke-miterlimit", limit);
   appendStrokeAttributes(html, shape, fill ? getFillColor(shape, context) : undefined, svgKey, context);
   html.push(`></${elementName}>`);
   appendSvgFillDefinition(html, shape, fill ? getFillColor(shape, context) : undefined, svgKey, context);
