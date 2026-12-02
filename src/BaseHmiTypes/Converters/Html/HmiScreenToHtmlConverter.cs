@@ -2185,7 +2185,7 @@ public partial class HmiScreenToHtmlConverter
         if (ioField.ReadOnly is not null && ResolveStaticValue(ioField.ReadOnly, context))
             AppendAttribute(html, "readonly", "readonly");
         var maskInput = ioField.InputBehavior?.HiddenInput ?? ioField.MaskInput;
-        if (maskInput is not null && ResolveStaticValue(maskInput, context))
+        if (ResolveTagSnapshotValue(maskInput, context, allowTypeConversion: false))
             AppendAttribute(html, "type", "password");
         if (ioField.FieldLength is not null)
             AppendAttribute(html, "maxlength", ResolveStaticValue(ioField.FieldLength, context).ToString(CultureInfo.InvariantCulture));
