@@ -140,7 +140,7 @@ import { hmiHtmlCommonStyle } from "./HmiHtmlCommonStyle.generated.js";
 import { hmiHtmlRuntimeModuleScript } from "./HmiHtmlRuntimeModule.generated.js";
 import { HmiTrendControl } from "../../screens/controls/HmiTrendControl.js";
 import { HmiDataGridControl } from "../../screens/controls/HmiDataGridControl.js";
-import { HmiOnlineTableControl, type HmiOnlineTableColumn } from "../../screens/controls/HmiOnlineTableControl.js";
+import { HmiOnlineTableCellValue, HmiOnlineTableControl, type HmiOnlineTableColumn } from "../../screens/controls/HmiOnlineTableControl.js";
 import { HmiAuditTrailControl } from "../../screens/controls/HmiAuditTrailControl.js";
 import { HmiAuditTrailViewKind } from "../../screens/controls/HmiAuditTrailViewKind.js";
 import { HmiUserViewControl } from "../../screens/controls/HmiUserViewControl.js";
@@ -2989,21 +2989,22 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
         html.push(">", String(index + 1), "</th>");
       }
       for (const column of visible) {
+        const cell = column.name ? row.get(column.name) : undefined;
+        const value = cell instanceof HmiOnlineTableCellValue ? cell.value : cell;
+        const colors = getOnlineTableCellColors(column, value, cell instanceof HmiOnlineTableCellValue && cell.isUncertain);
         const alternate = alternateRows && index % 2 === 1;
         const style = [...grid];
-        const background = (useColumnBackground ? column.backgroundColor : undefined) ??
+        const background = colors?.backgroundColor ?? (useColumnBackground ? column.backgroundColor : undefined) ??
           (alternate ? control.alternatingRowBackgroundColor : undefined);
-        const foreground = (useColumnForeground ? column.foregroundColor : undefined) ??
+        const foreground = colors?.foregroundColor ?? (useColumnForeground ? column.foregroundColor : undefined) ??
           (alternate ? control.alternatingRowForegroundColor : undefined);
         appendColorStyle(style, "background-color", background);
         appendColorStyle(style, "color", foreground);
         const alignment = getStaticValue(column.alignment);
         if (alignment !== undefined) style.push(`text-align:${horizontalAlignmentToCss(alignment)};`);
-        const value = column.name ? row.get(column.name) : undefined;
-        const cell = formatOnlineTableCell(column, value, context);
         html.push("<td");
         appendAttribute(html, "style", style.join(""));
-        html.push(">", escapeHtml(cell), "</td>");
+        html.push(">", escapeHtml(formatOnlineTableCell(column, value, context)), "</td>");
       }
       html.push("</tr>");
     }
@@ -3016,6 +3017,17 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     html.push('<div role="status" style="flex:none;padding:2px 4px;">', status, "</div>");
   }
   html.push("</div>");
+}
+
+function getOnlineTableCellColors(column: HmiOnlineTableColumn, value: unknown, uncertain: boolean) {
+  if (column.isTimeColumn || !column.colorRules?.length) return undefined;
+  if (typeof value === "string" && uncertain)
+    return column.colorRules.find(rule => rule.enabled && rule.condition === "uncertainText");
+  if (typeof value !== "number" && typeof value !== "bigint") return undefined;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return undefined;
+  return column.colorRules.find(rule => rule.enabled && rule.limit !== undefined && Number.isFinite(rule.limit) &&
+    (rule.condition === "belowLimit" && number < rule.limit || rule.condition === "aboveLimit" && number > rule.limit));
 }
 
 function formatOnlineTableCell(column: HmiOnlineTableColumn, value: unknown, context: HmiHtmlConvertContext): string {

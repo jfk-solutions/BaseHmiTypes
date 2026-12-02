@@ -51,6 +51,22 @@ export interface HmiOnlineTableColumn {
   showDate?: HmiProperty<boolean> | undefined;
   dateFormat?: string | undefined;
   timeFormat?: string | undefined;
+  colorRules?: readonly HmiOnlineTableCellColorRule[] | undefined;
+}
+
+export type HmiOnlineTableCellColorCondition = "belowLimit" | "aboveLimit" | "uncertainText";
+
+export interface HmiOnlineTableCellColorRule {
+  condition: HmiOnlineTableCellColorCondition;
+  enabled: boolean;
+  limit?: number | undefined;
+  backgroundColor?: HmiProperty<HmiColor> | undefined;
+  foregroundColor?: HmiProperty<HmiColor> | undefined;
+}
+
+/** Optional quality annotation for a host-supplied cell value. */
+export class HmiOnlineTableCellValue {
+  constructor(readonly value: unknown, readonly isUncertain = false) {}
 }
 
 export interface HmiOnlineTableToolbarButton {

@@ -21,6 +21,7 @@ export class HmiHtmlConvertOptions {
     /**
      * Supplies a table snapshot in display order. Row keys are saved column names. An undefined
      * result means the archive is unavailable. Use Date for timestamps and scalar values for cells.
+     * Wrap a cell in HmiOnlineTableCellValue to supply its quality.
      */
     onlineTableRows?: (control: HmiOnlineTableControl) => ReadonlyArray<ReadonlyMap<string, unknown>> | undefined;
     /** How the target visualization selects a row when a multi-bit mapping is active. */
