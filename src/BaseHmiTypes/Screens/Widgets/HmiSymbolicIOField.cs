@@ -56,7 +56,7 @@ public class HmiSymbolicIOField : HmiTextWidgetBase
     public HmiProperty<HmiColor>? SelectionBackgroundColor { get; set; }
     public HmiProperty<HmiColor>? ListForegroundColor { get; set; }
     public HmiProperty<HmiColor>? ListBackgroundColor { get; set; }
-    public HmiLineStyle? ListDividerStyle { get; set; }
+    public HmiProperty<HmiListDividerStyle>? ListDividerStyle { get; set; }
     public HmiProperty<int>? ListDividerWidth { get; set; }
     public HmiProperty<HmiColor>? ListDividerColor { get; set; }
     public HmiProperty<HmiColor>? ListDividerBackgroundColor { get; set; }

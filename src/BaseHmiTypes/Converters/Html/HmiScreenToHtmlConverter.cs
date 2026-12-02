@@ -4933,25 +4933,37 @@ public partial class HmiScreenToHtmlConverter
 
     private static string? CreateSymbolicListDividerStyle(HmiSymbolicIOField field, HmiHtmlConvertContext context)
     {
-        var width = ResolveStaticValue(field.ListDividerWidth, context);
-        var pattern = field.ListDividerStyle switch
+        if (field.ListDividerStyle is not { } styleProperty)
+            return null;
+
+        var style = TryGetDirectTagSnapshot(styleProperty, context, out var styleValue) && styleValue is not bool &&
+            TryConvertPreviewValue<double>(styleValue, out var code) && code is >= 0 and <= 6 && code == Math.Truncate(code)
+            ? (HmiListDividerStyle)(int)code
+            : ResolveStaticValue(styleProperty, context);
+        var width = TryGetDirectTagSnapshot(field.ListDividerWidth, context, out var widthValue) && widthValue is not bool &&
+            TryConvertPreviewValue<double>(widthValue, out var pixels) && pixels is >= 0 and <= int.MaxValue && pixels == Math.Truncate(pixels)
+            ? (int)pixels
+            : ResolveStaticValue(field.ListDividerWidth, context);
+        var pattern = style switch
         {
-            HmiLineStyle.Dash => new[] { 18, 6 },
-            HmiLineStyle.Dot => new[] { 3, 3 },
-            HmiLineStyle.DashDot => new[] { 9, 6, 3, 6 },
-            HmiLineStyle.DashDotDot => new[] { 9, 3, 3, 3, 3, 3 },
+            HmiListDividerStyle.Dash => new[] { 18, 6 },
+            HmiListDividerStyle.Dot => new[] { 3, 3 },
+            HmiListDividerStyle.DashDot => new[] { 9, 6, 3, 6 },
+            HmiListDividerStyle.DashDotDot => new[] { 9, 3, 3, 3, 3, 3 },
             _ => null,
         };
-        if (width <= 0 || (pattern is null && field.ListDividerStyle is not HmiLineStyle.Solid) ||
-            !context.EffectiveProperties.TryGetStaticValue(field, nameof(HmiSymbolicIOField.ListDividerColor), field.ListDividerColor, out var color))
+        if (width <= 0 || (pattern is null && style is not (HmiListDividerStyle.Solid or HmiListDividerStyle.Hairline)) ||
+            (!TryResolveTagSnapshotValue(field.ListDividerColor, context, allowTypeConversion: false, out var color) &&
+             !context.EffectiveProperties.TryGetStaticValue(field, nameof(HmiSymbolicIOField.ListDividerColor), field.ListDividerColor, out color)))
             return null;
 
         var foreground = ToCss(color);
         if (pattern is null)
-            return $"--hmi-list-divider: {ToCss(width)}px solid {foreground};";
+            return $"--hmi-list-divider: {ToCss(style == HmiListDividerStyle.Hairline ? 1 : width)}px solid {foreground};";
 
-        var background = context.EffectiveProperties.TryGetStaticValue(field, nameof(HmiSymbolicIOField.ListDividerBackgroundColor),
-            field.ListDividerBackgroundColor, out var backgroundColor) ? ToCss(backgroundColor) : "transparent";
+        var background = TryResolveTagSnapshotValue(field.ListDividerBackgroundColor, context, allowTypeConversion: false, out var backgroundColor) ||
+            context.EffectiveProperties.TryGetStaticValue(field, nameof(HmiSymbolicIOField.ListDividerBackgroundColor),
+                field.ListDividerBackgroundColor, out backgroundColor) ? ToCss(backgroundColor) : "transparent";
         var stops = new List<string>(pattern.Length);
         var start = 0;
         for (var index = 0; index < pattern.Length; index++)
