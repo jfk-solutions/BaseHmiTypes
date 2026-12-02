@@ -2209,9 +2209,7 @@ public partial class HmiScreenToHtmlConverter
     {
         var (minimum, maximum) = ResolveScaleRange(bar, context);
         var value = ResolveScaleValue(bar, minimum, maximum, context);
-        var direction = bar.FillDirection is null
-            ? HmiFillDirection.Right
-            : ResolveStaticValue(bar.FillDirection, context);
+        var direction = ResolveBarDirection(bar.FillDirection, context);
         var showScale = bar.ShowScale is not null && ResolveStaticValue(bar.ShowScale, context);
         var showThresholds = bar.ShowLimitRanges.GetStaticValueOrDefault(true) && bar.Thresholds.Any(threshold =>
             threshold.Value is not null &&
@@ -2322,7 +2320,7 @@ public partial class HmiScreenToHtmlConverter
             return null;
         if (bar.OriginValue is null)
             return UsesNonlinearBarMapping(bar, minimum, maximum, context) || GetBarBitmapRows(bar, context) is not null || IsBarHatch(bar, context) || IsBarGradient(bar, context) ? minimum : null;
-        var origin = ResolveStaticValue(bar.OriginValue, context);
+        var origin = ResolveBarNumber(bar.OriginValue, context);
         return IsFinite(origin) ? origin : null;
     }
 
@@ -2426,13 +2424,13 @@ public partial class HmiScreenToHtmlConverter
     {
         if (!bar.UseThresholdFillColors.GetStaticValueOrDefault() || bar.Value is null)
             return null;
-        var value = ResolveStaticValue(bar.Value, context);
+        var value = ResolveBarNumber(bar.Value, context);
         if (double.IsNaN(value) || double.IsInfinity(value))
             return null;
         foreach (var threshold in bar.Thresholds.Where(x => x.Value is not null && x.Color is not null &&
-                     x.Enabled.GetStaticValueOrDefault(true)).OrderBy(x => ResolveStaticValue(x.Value, context)))
+                     x.Enabled.GetStaticValueOrDefault(true)).OrderBy(x => ResolveBarNumber(x.Value, context)))
         {
-            var limit = ResolveStaticValue(threshold.Value, context);
+            var limit = ResolveBarNumber(threshold.Value, context);
             if (!double.IsNaN(limit) && !double.IsInfinity(limit) && value < limit)
                 return threshold.Color;
         }
@@ -2442,12 +2440,12 @@ public partial class HmiScreenToHtmlConverter
     private static int GetBarOutOfRange(HmiBar bar, HmiHtmlConvertContext context)
     {
         if (bar.Value is null) return 0;
-        var value = ResolveStaticValue(bar.Value, context);
+        var value = ResolveBarNumber(bar.Value, context);
         if (!IsFinite(value)) return 0;
-        if (bar.UnderflowLimit is not null && IsFinite(ResolveStaticValue(bar.UnderflowLimit, context)) &&
-            value < ResolveStaticValue(bar.UnderflowLimit, context)) return -1;
-        if (bar.OverflowLimit is not null && IsFinite(ResolveStaticValue(bar.OverflowLimit, context)) &&
-            value > ResolveStaticValue(bar.OverflowLimit, context)) return 1;
+        var lower = bar.UnderflowLimit is null ? double.NaN : ResolveBarNumber(bar.UnderflowLimit, context);
+        var upper = bar.OverflowLimit is null ? double.NaN : ResolveBarNumber(bar.OverflowLimit, context);
+        if (IsFinite(lower) && value < lower) return -1;
+        if (IsFinite(upper) && value > upper) return 1;
         return 0;
     }
 
@@ -2472,8 +2470,8 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<svg");
         AppendAttribute(html, "xmlns", "http://www.w3.org/2000/svg");
         AppendAttribute(html, "data-hmi-bar-out-of-range", overflow < 0 ? "Below" : "Above");
-        AppendAttribute(html, "data-raw-value", ToCss(ResolveStaticValue(bar.Value, context)));
-        AppendAttribute(html, "data-limit-value", ToCss(ResolveStaticValue(overflow < 0 ? bar.UnderflowLimit : bar.OverflowLimit, context)));
+        AppendAttribute(html, "data-raw-value", ToCss(ResolveBarNumber(bar.Value, context)));
+        AppendAttribute(html, "data-limit-value", ToCss(ResolveBarNumber(overflow < 0 ? bar.UnderflowLimit : bar.OverflowLimit, context)));
         AppendAttribute(html, "role", "img");
         AppendAttribute(html, "aria-label", overflow < 0 ? "Below lower limit" : "Above upper limit");
         AppendAttribute(html, "viewBox", "0 0 12 12");
@@ -2499,7 +2497,7 @@ public partial class HmiScreenToHtmlConverter
             if (threshold.Value is null ||
                 (threshold.Enabled is not null && !ResolveStaticValue(threshold.Enabled, context)))
                 continue;
-            var thresholdValue = ResolveStaticValue(threshold.Value, context);
+            var thresholdValue = ResolveBarNumber(threshold.Value, context);
             var percentage = percentageMode
                 ? thresholdValue
                 : GetScaleRatio(bar, minimum, maximum, thresholdValue, context) * 100d;
@@ -4814,14 +4812,14 @@ public partial class HmiScreenToHtmlConverter
 
     private static (double Minimum, double Maximum) ResolveScaleRange(HmiScaleWidgetBase scale, HmiHtmlConvertContext context)
     {
-        var begin = ResolveStaticValue(scale.BeginValue, context);
-        var end = ResolveStaticValue(scale.EndValue, context);
+        var begin = ResolveScaleNumber(scale, scale.BeginValue, context);
+        var end = ResolveScaleNumber(scale, scale.EndValue, context);
         if (begin == end)
             end = begin + 1;
         var (minimum, maximum) = begin < end ? (begin, end) : (end, begin);
         if (TryGetBarOriginPosition(scale, minimum, maximum, context, out var position) && scale.OriginValue is not null)
         {
-            var origin = ResolveStaticValue(scale.OriginValue, context);
+            var origin = ResolveBarNumber(scale.OriginValue, context);
             if (position == 0 && origin < maximum) minimum = origin;
             if (position == 100 && origin > minimum) maximum = origin;
         }
@@ -4835,8 +4833,8 @@ public partial class HmiScreenToHtmlConverter
         if (scale is not HmiBar bar || bar.UseAutoScaling is null || !ResolveStaticValue(bar.UseAutoScaling, context) ||
             bar.OriginPositionPercent is null || bar.OriginValue is null || !IsFinite(minimum) ||
             !IsFinite(maximum) || maximum <= minimum || !IsFinite(maximum - minimum)) return false;
-        position = ResolveStaticValue(bar.OriginPositionPercent, context);
-        var origin = ResolveStaticValue(bar.OriginValue, context);
+        position = ResolveBarNumber(bar.OriginPositionPercent, context);
+        var origin = ResolveBarNumber(bar.OriginValue, context);
         return IsFinite(position) && position >= 0 && position <= 100 && IsFinite(origin) &&
             origin >= minimum && origin <= maximum;
     }
@@ -4860,7 +4858,7 @@ public partial class HmiScreenToHtmlConverter
                 _ => ratio
             };
         }
-        var origin = ResolveStaticValue(scale.OriginValue, context);
+        var origin = ResolveBarNumber(scale.OriginValue, context);
         value = Clamp(value, minimum, maximum);
         var fraction = position / 100;
         return value < origin
@@ -4883,7 +4881,7 @@ public partial class HmiScreenToHtmlConverter
 
     private static double GetBarTangentPivot(HmiBar bar, double minimum, double maximum, HmiHtmlConvertContext context)
         => bar.TangentPivotPercent is not null ? ResolveStaticValue(bar.TangentPivotPercent, context)
-            : bar.OriginValue is not null ? (ResolveStaticValue(bar.OriginValue, context) - minimum) * 100 / (maximum - minimum) : 50;
+            : bar.OriginValue is not null ? (ResolveBarNumber(bar.OriginValue, context) - minimum) * 100 / (maximum - minimum) : 50;
 
     private static double MapBarTangent(double ratio, double pivot)
     {
@@ -4902,10 +4900,31 @@ public partial class HmiScreenToHtmlConverter
         double maximum,
         HmiHtmlConvertContext context)
     {
-        var value = scale.ShowFillLevel is not null && ResolveStaticValue(scale.ShowFillLevel, context)
-            ? ResolveStaticValue(scale.FillLevel, context)
-            : ResolveStaticValue(scale.Value, context);
+        var property = scale.ShowFillLevel is not null && ResolveStaticValue(scale.ShowFillLevel, context)
+            ? scale.FillLevel : scale.Value;
+        var value = ResolveScaleNumber(scale, property, context);
         return Math.Min(Math.Max(value, minimum), maximum);
+    }
+
+    private static double ResolveScaleNumber(HmiScaleWidgetBase scale, HmiProperty<double>? property, HmiHtmlConvertContext context) =>
+        scale is HmiBar ? ResolveBarNumber(property, context) : ResolveStaticValue(property, context);
+
+    private static double ResolveBarNumber(HmiProperty<double>? property, HmiHtmlConvertContext context) =>
+        TryGetBarNumberSnapshot(property, context, out var value) ? value : ResolveStaticValue(property, context);
+
+    private static HmiFillDirection ResolveBarDirection(HmiProperty<HmiFillDirection>? property, HmiHtmlConvertContext context)
+    {
+        if (property is null) return HmiFillDirection.Right;
+        if (TryGetBarNumberSnapshot(property, context, out var code) && code is 0 or 1 or 2 or 3)
+            return (HmiFillDirection)code;
+        return ResolveStaticValue(property, context);
+    }
+
+    private static bool TryGetBarNumberSnapshot<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, out double value)
+    {
+        value = default;
+        return TryGetDirectTagSnapshot(property, context, out var snapshot) &&
+            snapshot is not (bool or string or char) && TryConvertPreviewValue<double>(snapshot, out value) && IsFinite(value);
     }
 
     private static string? CreateSymbolicStateStyle(HmiSymbolicIOField field, HmiState? state, HmiColor? disabledForeground, HmiHtmlConvertContext context)
