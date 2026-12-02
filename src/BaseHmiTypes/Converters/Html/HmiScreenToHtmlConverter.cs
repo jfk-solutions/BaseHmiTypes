@@ -2211,9 +2211,8 @@ public partial class HmiScreenToHtmlConverter
         var value = ResolveScaleValue(bar, minimum, maximum, context);
         var direction = ResolveBarDirection(bar.FillDirection, context);
         var showScale = ResolveBarFlag(bar.ShowScale, context);
-        var showThresholds = bar.ShowLimitRanges.GetStaticValueOrDefault(true) && bar.Thresholds.Any(threshold =>
-            threshold.Value is not null &&
-            (threshold.Enabled is null || ResolveStaticValue(threshold.Enabled, context)));
+        var showThresholds = ResolveBarFlag(bar.ShowLimitRanges, context, fallback: true) &&
+            bar.Thresholds.Any(threshold => IsBarThresholdMonitored(threshold, context));
         if (showScale || showThresholds || GetBarOutOfRange(bar, context) != 0 ||
             GetBarFillOrigin(bar, minimum, maximum, value, context) is not null)
         {
@@ -2298,7 +2297,7 @@ public partial class HmiScreenToHtmlConverter
         var disabledColor = !ResolveStaticValue(bar.Enabled, context) && ResolveStaticValue(bar.UseDisabledForegroundColor, context)
             ? context.EffectiveProperties.Resolve(bar, nameof(HmiPaintedScreenItemBase.DisabledForegroundColor), bar.DisabledForegroundColor)
             : null;
-        var fillColor = GetBarThresholdFillColor(bar, context) ?? (bar.UseThresholdFillColors.GetStaticValueOrDefault()
+        var fillColor = GetBarThresholdFillColor(bar, context) ?? (ResolveBarFlag(bar.UseThresholdFillColors, context)
             ? context.EffectiveProperties.Resolve(bar, nameof(HmiPaintedScreenItemBase.ForegroundColor), bar.ForegroundColor) : null);
         if (disabledColor is null && fillColor is not null)
             AppendColorStyle(meterStyle, "color", fillColor);
@@ -2422,20 +2421,24 @@ public partial class HmiScreenToHtmlConverter
 
     private static HmiProperty<HmiColor>? GetBarThresholdFillColor(HmiBar bar, HmiHtmlConvertContext context)
     {
-        if (!bar.UseThresholdFillColors.GetStaticValueOrDefault() || bar.Value is null)
+        if (!ResolveBarFlag(bar.UseThresholdFillColors, context) || bar.Value is null)
             return null;
         var value = ResolveBarNumber(bar.Value, context);
         if (double.IsNaN(value) || double.IsInfinity(value))
             return null;
-        foreach (var threshold in bar.Thresholds.Where(x => x.Value is not null && x.Color is not null &&
-                     x.Enabled.GetStaticValueOrDefault(true)).OrderBy(x => ResolveBarNumber(x.Value, context)))
+        foreach (var threshold in bar.Thresholds.Where(x => x.Color is not null && IsBarThresholdMonitored(x, context))
+                     .OrderBy(x => ResolveBarNumber(x.Value, context)))
         {
             var limit = ResolveBarNumber(threshold.Value, context);
             if (!double.IsNaN(limit) && !double.IsInfinity(limit) && value < limit)
-                return threshold.Color;
+                return TryResolveTagSnapshotValue(threshold.Color, context, allowTypeConversion: false, out var color)
+                    ? HmiProperty.Static(color) : threshold.Color;
         }
         return null;
     }
+
+    private static bool IsBarThresholdMonitored(HmiThreshold threshold, HmiHtmlConvertContext context) =>
+        threshold.Value is not null && ResolveBarFlag(threshold.Enabled, context, fallback: true);
 
     private static int GetBarOutOfRange(HmiBar bar, HmiHtmlConvertContext context)
     {
@@ -2487,15 +2490,14 @@ public partial class HmiScreenToHtmlConverter
         HmiFillDirection direction,
         HmiHtmlConvertContext context)
     {
-        if (!bar.ShowLimitRanges.GetStaticValueOrDefault(true))
+        if (!ResolveBarFlag(bar.ShowLimitRanges, context, fallback: true))
             return;
         var percentageMode = bar.ThresholdValueMode is not null &&
             ResolveStaticValue(bar.ThresholdValueMode, context) == HmiThresholdValueMode.Percentage;
         for (var index = 0; index < bar.Thresholds.Count; index++)
         {
             var threshold = bar.Thresholds[index];
-            if (threshold.Value is null ||
-                (threshold.Enabled is not null && !ResolveStaticValue(threshold.Enabled, context)))
+            if (!IsBarThresholdMonitored(threshold, context))
                 continue;
             var thresholdValue = ResolveBarNumber(threshold.Value, context);
             var percentage = percentageMode
@@ -2511,7 +2513,7 @@ public partial class HmiScreenToHtmlConverter
             };
             var color = threshold.Color is null
                 ? "currentColor"
-                : ToCss(ResolveStaticValue(threshold.Color, context));
+                : ToCss(ResolveTagSnapshotValue(threshold.Color, context, allowTypeConversion: false));
             html.Append("<span");
             AppendAttribute(html, "data-hmi-bar-threshold", (threshold.Index ?? index).ToString(CultureInfo.InvariantCulture));
             AppendAttribute(html, "data-threshold-value", ToCss(thresholdValue));
