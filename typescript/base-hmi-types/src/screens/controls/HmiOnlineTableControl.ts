@@ -12,6 +12,7 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
     this.hmiObjectType = HmiObjectType.HmiOnlineTableControl;
   }
 
+  groupValueColumnsByTime = true;
   caption?: HmiMultilingualText | undefined;
   showTitle?: HmiProperty<boolean> | undefined;
   showColumnHeaders?: HmiProperty<boolean> | undefined;
@@ -51,7 +52,7 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
   readonly statusBarPanels: HmiOnlineTableStatusBarPanel[] = [];
 }
 
-export type HmiOnlineTableStatusBarPanelKind = "Text" | "SelectedRow" | "SelectedColumn" | "ConnectionState" | "Date" | "Time" | "TimeBase";
+export type HmiOnlineTableStatusBarPanelKind = "Text" | "SelectedRow" | "SelectedColumn" | "ConnectionState" | "Date" | "Time" | "TimeBase" | "QueryError";
 
 export interface HmiOnlineTableStatusBarPanel {
   sourceId?: number | undefined;
@@ -67,6 +68,7 @@ export interface HmiOnlineTableStatusBarPanel {
 
 export interface HmiOnlineTableColumn {
   name?: string | undefined;
+  sourceId?: number | undefined;
   caption?: HmiMultilingualText | undefined;
   isTimeColumn: boolean;
   timeColumnName?: string | undefined;
@@ -74,6 +76,7 @@ export interface HmiOnlineTableColumn {
   sourceProviderId?: string | undefined;
   visible?: HmiProperty<boolean> | undefined;
   hideTitleText?: HmiProperty<boolean> | undefined;
+  hideText?: HmiProperty<boolean> | undefined;
   sortDirection?: HmiProperty<number> | undefined;
   sortIndex?: HmiProperty<number> | undefined;
   width?: HmiProperty<number> | undefined;

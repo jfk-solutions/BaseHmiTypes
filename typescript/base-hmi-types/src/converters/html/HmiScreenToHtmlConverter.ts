@@ -2906,7 +2906,8 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   for (const [name, values] of valuesByTime) {
     if (!knownTimes.has(name)) columns.push(...values);
   }
-  const visible = [...new Set(columns)].filter(column => flag(column.visible) !== false);
+  const visible = [...new Set(control.groupValueColumnsByTime ? columns : control.columns)]
+    .filter(column => flag(column.visible) !== false);
   const sortColumns = control.columns.flatMap(column => {
     const direction = getStaticValue(column.sortDirection), index = getStaticValue(column.sortIndex);
     return column.name && (direction === 1 || direction === 2) && index !== undefined && index > 0
@@ -3105,7 +3106,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
           appendAttribute(html, "tabindex", index === 0 && columnIndex === 0 ? "0" : "-1");
         }
         appendAttribute(html, "style", style.join(""));
-        html.push(">", escapeHtml(formatOnlineTableCell(column, value, context)), "</td>");
+        html.push(">", flag(column.hideText) === true ? "" : escapeHtml(formatOnlineTableCell(column, value, context)), "</td>");
       }
       html.push("</tr>");
     }
@@ -3145,6 +3146,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
         case "SelectedRow": html.push("Row —"); break;
         case "SelectedColumn": html.push("Column —"); break;
         case "ConnectionState": html.push(status); break;
+        case "QueryError": if (!rows?.length) html.push(status); break;
         case "TimeBase": html.push("UTC"); break;
         case "Text": html.push(escapeHtml(panel.text?.getText(culture) ?? "")); break;
       }
