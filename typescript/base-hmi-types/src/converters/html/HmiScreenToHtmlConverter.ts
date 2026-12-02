@@ -6345,6 +6345,18 @@ function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, cont
   appendStaticAttribute(html, "export-selection", companion.exportSelection);
   appendStaticBooleanValueAttribute(html, "export-show-dialog", companion.exportShowDialog);
   appendStaticBooleanValueAttribute(html, "export-file-name-changeable", companion.exportFileNameChangeable);
+  appendStaticAttribute(html, "row-background-color", companion.rowBackgroundColor);
+  appendStaticAttribute(html, "row-foreground-color", companion.rowForegroundColor);
+  appendStaticBooleanValueAttribute(html, "use-alternating-row-colors", companion.useAlternatingRowColors);
+  appendStaticAttribute(html, "alternating-row-background-color", companion.alternatingRowBackgroundColor);
+  appendStaticAttribute(html, "alternating-row-foreground-color", companion.alternatingRowForegroundColor);
+  appendStaticAttribute(html, "header-background-color", companion.columnHeaderBackgroundColor);
+  appendStaticAttribute(html, "header-foreground-color", companion.columnHeaderForegroundColor);
+  appendStaticBooleanValueAttribute(html, "show-horizontal-grid-lines", companion.showHorizontalGridLines);
+  appendStaticBooleanValueAttribute(html, "show-vertical-grid-lines", companion.showVerticalGridLines);
+  appendStaticAttribute(html, "grid-line-width", companion.gridLineWidth);
+  appendStaticAttribute(html, "grid-line-color", companion.gridLineColor);
+  appendStaticAttribute(html, "header-grid-line-color", companion.columnHeaderGridLineColor);
   appendAttribute(html, "toolbar-buttons", formatTrendToolbarButtons(companion.toolbarButtons, context));
   appendAttribute(html, "columns", JSON.stringify(companion.columns.map(column => ({
     mode: column.mode, infoBlock: column.infoBlock, name: column.name,

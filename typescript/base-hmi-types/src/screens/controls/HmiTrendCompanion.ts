@@ -1,4 +1,5 @@
 import { HmiCompanionBase } from "../base/HmiCompanionBase.js";
+import { HmiColor } from "../base/HmiColor.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
 import { HmiProperty } from "../base/HmiProperty.js";
 import { HmiVerticalAlignment } from "../base/HmiVerticalAlignment.js";
@@ -38,6 +39,18 @@ export class HmiTrendCompanion extends HmiCompanionBase {
   exportFileNameChangeable?: HmiProperty<boolean>;
   readonly toolbarButtons: HmiTrendToolbarButton[] = [];
   readonly columns: HmiTrendCompanionColumn[] = [];
+  rowBackgroundColor?: HmiProperty<HmiColor>;
+  rowForegroundColor?: HmiProperty<HmiColor>;
+  useAlternatingRowColors?: HmiProperty<boolean>;
+  alternatingRowBackgroundColor?: HmiProperty<HmiColor>;
+  alternatingRowForegroundColor?: HmiProperty<HmiColor>;
+  columnHeaderBackgroundColor?: HmiProperty<HmiColor>;
+  columnHeaderForegroundColor?: HmiProperty<HmiColor>;
+  showHorizontalGridLines?: HmiProperty<boolean>;
+  showVerticalGridLines?: HmiProperty<boolean>;
+  gridLineWidth?: HmiProperty<number>;
+  gridLineColor?: HmiProperty<HmiColor>;
+  columnHeaderGridLineColor?: HmiProperty<HmiColor>;
   constructor() {
     super();
     this.hmiObjectType = HmiObjectType.HmiTrendCompanion;
