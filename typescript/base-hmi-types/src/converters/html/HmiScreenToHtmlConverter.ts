@@ -6364,6 +6364,12 @@ function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, cont
     appendAttribute(html, "column-header-alignment", "Content");
   else
     appendStaticAttribute(html, "column-header-alignment", companion.columnHeaderAlignment);
+  appendStaticBooleanValueAttribute(html, "shorten-cell-contents", companion.shortenCellContents);
+  appendStaticBooleanValueAttribute(html, "shorten-column-titles", companion.shortenColumnTitles);
+  appendStaticAttribute(html, "cell-padding-top", companion.cellPaddingTop);
+  appendStaticAttribute(html, "cell-padding-right", companion.cellPaddingRight);
+  appendStaticAttribute(html, "cell-padding-bottom", companion.cellPaddingBottom);
+  appendStaticAttribute(html, "cell-padding-left", companion.cellPaddingLeft);
   appendAttribute(html, "toolbar-buttons", formatTrendToolbarButtons(companion.toolbarButtons, context));
   appendAttribute(html, "columns", JSON.stringify(companion.columns.map(column => ({
     mode: column.mode, infoBlock: column.infoBlock, name: column.name, alignment: getStaticValue(column.alignment),

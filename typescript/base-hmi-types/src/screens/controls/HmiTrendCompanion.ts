@@ -46,6 +46,12 @@ export class HmiTrendCompanion extends HmiCompanionBase {
   showColumnHeaders?: HmiProperty<boolean>;
   columnHeaderAlignment?: HmiProperty<HmiHorizontalAlignment>;
   matchColumnHeaderAlignmentToContent = false;
+  shortenCellContents?: HmiProperty<boolean>;
+  shortenColumnTitles?: HmiProperty<boolean>;
+  cellPaddingTop?: HmiProperty<number>;
+  cellPaddingRight?: HmiProperty<number>;
+  cellPaddingBottom?: HmiProperty<number>;
+  cellPaddingLeft?: HmiProperty<number>;
   rowBackgroundColor?: HmiProperty<HmiColor>;
   rowForegroundColor?: HmiProperty<HmiColor>;
   useAlternatingRowColors?: HmiProperty<boolean>;
