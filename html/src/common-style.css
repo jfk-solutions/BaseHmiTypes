@@ -216,3 +216,10 @@ select[data-hmi-list-divider] > option + option {
   border-top: var(--hmi-list-divider);
   border-image: var(--hmi-list-divider-image, none);
 }
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select[data-hmi-list-divider]:not([size]):enabled,
+  select[data-hmi-list-divider]:not([size]):enabled::picker(select) {
+    appearance: base-select;
+  }
+}
