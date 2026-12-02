@@ -2217,7 +2217,12 @@ public partial class HmiScreenToHtmlConverter
             GetBarFillOrigin(bar, minimum, maximum, value, context) is not null)
         {
             var vertical = direction is HmiFillDirection.Up or HmiFillDirection.Down;
-            var scaleBefore = showScale && !ResolveBarFlag(bar.ScaleAfterBar, context, fallback: true);
+            var scaleAfter = ResolveBarFlag(bar.ScaleAfterBar, context, fallback: true);
+            var scaleBefore = showScale && !scaleAfter;
+            HmiTickDirection? markerSide = showThresholds && bar.ThresholdsUseSideArrows
+                ? vertical ? (scaleAfter ? HmiTickDirection.Left : HmiTickDirection.Right)
+                           : (scaleAfter ? HmiTickDirection.Up : HmiTickDirection.Down)
+                : null;
             html.Append("<div");
             AppendCommonAttributes(
                 html,
@@ -2235,7 +2240,7 @@ public partial class HmiScreenToHtmlConverter
             html.Append('>');
             if (scaleBefore)
                 AppendScaleMarks(html, bar, minimum, maximum, direction, vertical, false, context, false);
-            AppendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, context);
+            AppendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, markerSide, context);
             if (showScale && !scaleBefore)
                 AppendScaleMarks(html, bar, minimum, maximum, direction, vertical, true, context, false);
             html.Append("</div>");
@@ -2262,15 +2267,40 @@ public partial class HmiScreenToHtmlConverter
         double value,
         HmiFillDirection direction,
         bool vertical,
+        HmiTickDirection? markerSide,
         HmiHtmlConvertContext context)
     {
         html.Append("<div");
         AppendAttribute(html, "data-hmi-bar-meter", "true");
-        AppendAttribute(html, "style", "position: relative; display: flex; flex: 1; min-width: 0; min-height: 0;");
+        var style = "position: relative; display: flex; flex: 1; min-width: 0; min-height: 0;";
+        if (markerSide is HmiTickDirection.Up or HmiTickDirection.Down)
+            style += " flex-direction: column;";
+        AppendAttribute(html, "style", style);
         html.Append('>');
+        if (markerSide is HmiTickDirection.Left or HmiTickDirection.Up)
+            AppendBarThresholdStrip(html, bar, minimum, maximum, direction, markerSide.Value, context);
         AppendBarMeter(html, bar, minimum, maximum, value, direction, vertical, context);
-        AppendBarThresholds(html, bar, minimum, maximum, direction, context);
+        if (markerSide is HmiTickDirection.Right or HmiTickDirection.Down)
+            AppendBarThresholdStrip(html, bar, minimum, maximum, direction, markerSide.Value, context);
+        else if (markerSide is null)
+            AppendBarThresholds(html, bar, minimum, maximum, direction, context);
         AppendBarOutOfRangeArrow(html, bar, direction, context);
+        html.Append("</div>");
+    }
+
+    private static void AppendBarThresholdStrip(StringBuilder html, HmiBar bar, double minimum, double maximum,
+        HmiFillDirection direction, HmiTickDirection side, HmiHtmlConvertContext context)
+    {
+        html.Append("<div");
+        AppendAttribute(html, "data-hmi-bar-threshold-strip", side switch
+        {
+            HmiTickDirection.Up => "Top",
+            HmiTickDirection.Down => "Bottom",
+            _ => side.ToString(),
+        });
+        AppendAttribute(html, "style", "position: relative; flex: 0 1 8px; min-width: 0; min-height: 0; overflow: hidden;");
+        html.Append('>');
+        AppendBarThresholds(html, bar, minimum, maximum, direction, context, side);
         html.Append("</div>");
     }
 
@@ -2488,7 +2518,8 @@ public partial class HmiScreenToHtmlConverter
         double minimum,
         double maximum,
         HmiFillDirection direction,
-        HmiHtmlConvertContext context)
+        HmiHtmlConvertContext context,
+        HmiTickDirection? markerSide = null)
     {
         if (!ResolveBarFlag(bar.ShowLimitRanges, context, fallback: true))
             return;
@@ -2504,7 +2535,7 @@ public partial class HmiScreenToHtmlConverter
                 ? thresholdValue
                 : GetScaleRatio(bar, minimum, maximum, thresholdValue, context) * 100d;
             percentage = Clamp(percentage, 0d, 100d);
-            var position = direction switch
+            var position = markerSide is { } side ? GetBarThresholdArrowStyle(direction, side, percentage) : direction switch
             {
                 HmiFillDirection.Up => $"left: 0; right: 0; bottom: {ToCss(percentage)}%; height: 2px;",
                 HmiFillDirection.Down => $"left: 0; right: 0; top: {ToCss(percentage)}%; height: 2px;",
@@ -2521,6 +2552,26 @@ public partial class HmiScreenToHtmlConverter
                 $"position: absolute; pointer-events: none; z-index: 1; background-color: {color}; {position}");
             html.Append("></span>");
         }
+    }
+
+    private static string GetBarThresholdArrowStyle(HmiFillDirection direction, HmiTickDirection side, double percentage)
+    {
+        var coordinate = ToCss(percentage);
+        var position = direction switch
+        {
+            HmiFillDirection.Up => $"bottom: {coordinate}%; transform: translateY(50%);",
+            HmiFillDirection.Down => $"top: {coordinate}%; transform: translateY(-50%);",
+            HmiFillDirection.Left => $"right: {coordinate}%; transform: translateX(50%);",
+            _ => $"left: {coordinate}%; transform: translateX(-50%);",
+        };
+        var (size, points) = side switch
+        {
+            HmiTickDirection.Left => ("left: 0; width: 100%; height: 10px;", "0 0, 100% 50%, 0 100%"),
+            HmiTickDirection.Right => ("left: 0; width: 100%; height: 10px;", "100% 0, 0 50%, 100% 100%"),
+            HmiTickDirection.Up => ("top: 0; width: 10px; height: 100%;", "0 0, 50% 100%, 100% 0"),
+            _ => ("top: 0; width: 10px; height: 100%;", "0 100%, 50% 0, 100% 100%"),
+        };
+        return $"{position} {size} clip-path: polygon({points});";
     }
 
     private static void AppendScaleMarks(

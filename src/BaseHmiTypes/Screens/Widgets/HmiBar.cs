@@ -56,6 +56,9 @@ public class HmiBar : HmiScaleWidgetBase
     /// <summary>True places the scale right/below; false places it left/above. Omitted uses right/below.</summary>
     public HmiProperty<bool>? ScaleAfterBar { get; set; }
 
+    /// <summary>Reserve room on the side opposite the scale for arrows pointing at the monitored thresholds.</summary>
+    public bool ThresholdsUseSideArrows { get; set; }
+
 }
 
 public enum HmiBarFillStyle
