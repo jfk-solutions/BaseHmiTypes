@@ -43,6 +43,8 @@ export class HmiTrendCompanion extends HmiCompanionBase {
   exportFileNameChangeable?: HmiProperty<boolean>;
   readonly toolbarButtons: HmiTrendToolbarButton[] = [];
   readonly columns: HmiTrendCompanionColumn[] = [];
+  autoCompleteRows?: HmiProperty<boolean>;
+  autoCompleteColumns?: HmiProperty<boolean>;
   showRowLabels?: HmiProperty<boolean>;
   rowLabelAlignment?: HmiProperty<HmiHorizontalAlignment>;
   showColumnHeaders?: HmiProperty<boolean>;

@@ -6357,6 +6357,8 @@ function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, cont
   appendStaticAttribute(html, "grid-line-width", companion.gridLineWidth);
   appendStaticAttribute(html, "grid-line-color", companion.gridLineColor);
   appendStaticAttribute(html, "header-grid-line-color", companion.columnHeaderGridLineColor);
+  appendStaticBooleanValueAttribute(html, "auto-complete-rows", companion.autoCompleteRows);
+  appendStaticBooleanValueAttribute(html, "auto-complete-columns", companion.autoCompleteColumns);
   appendStaticBooleanValueAttribute(html, "show-row-labels", companion.showRowLabels);
   appendStaticAttribute(html, "row-label-alignment", companion.rowLabelAlignment);
   appendStaticBooleanValueAttribute(html, "show-column-headers", companion.showColumnHeaders);
