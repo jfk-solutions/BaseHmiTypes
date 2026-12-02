@@ -5899,12 +5899,20 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticAttribute(html, "grid-line-width", companion.GridLineWidth);
         AppendStaticAttribute(html, "grid-line-color", companion.GridLineColor);
         AppendStaticAttribute(html, "header-grid-line-color", companion.ColumnHeaderGridLineColor);
+        AppendStaticBooleanValueAttribute(html, "show-row-labels", companion.ShowRowLabels);
+        AppendStaticAttribute(html, "row-label-alignment", companion.RowLabelAlignment);
+        AppendStaticBooleanValueAttribute(html, "show-column-headers", companion.ShowColumnHeaders);
+        if (companion.MatchColumnHeaderAlignmentToContent)
+            AppendAttribute(html, "column-header-alignment", "Content");
+        else
+            AppendStaticAttribute(html, "column-header-alignment", companion.ColumnHeaderAlignment);
         var columns = companion.Columns.Select(column => {
             var properties = new List<string>();
             AddTrendJsonNumber(properties, "mode", column.Mode);
             AddTrendJsonNumber(properties, "infoBlock", column.InfoBlock);
             AddTrendJsonString(properties, "name", column.Name);
             AddTrendJsonString(properties, "header", column.HeaderText?.GetText(context.CultureInfo));
+            AddTrendJsonString(properties, "alignment", column.Alignment?.StaticValue.ToString());
             AddTrendJsonBoolean(properties, "visible", column.Visible?.StaticValue);
             AddTrendJsonNumber(properties, "width", column.Width?.StaticValue);
             AddTrendJsonBoolean(properties, "useSourceFormat", column.UseSourceFormat);

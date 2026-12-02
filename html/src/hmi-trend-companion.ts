@@ -3,6 +3,7 @@ import { downloadTrendCsv, formatTableCsv, trendCsvFileName } from "./trend-csv.
 
 interface CompanionColumn {
   mode?: number; infoBlock?: number; name?: string; header?: string; visible?: boolean; width?: number;
+  alignment?: string;
   useSourceFormat?: boolean; decimalPlaces?: number; automaticDecimalPlaces?: boolean; exponentialFormat?: boolean;
   timeFormat?: string; dateFormat?: string; showDate?: boolean; durationFormat?: string;
 }
@@ -26,6 +27,7 @@ export class HmiTrendCompanion extends HTMLElement {
   static get observedAttributes(): string[] {
     return ["columns", "mode", "values", "source-control-name", "source-control-id", "toolbar-buttons",
       "show-toolbar", "show-toolbar-tooltips", "toolbar-alignment", "export-format-name", "export-selection", "export-show-dialog",
+      "show-row-labels", "row-label-alignment", "show-column-headers", "column-header-alignment",
       "grid-line-width", ...tableColorAttributes];
   }
   private readonly root = this.attachShadow({mode: 'open'});
@@ -208,7 +210,16 @@ export class HmiTrendCompanion extends HTMLElement {
       buttons.some(button => button.controlId === 7 && button.enabled !== false && button.active !== false);
     const checked = new Set([...(this.root.querySelectorAll?.<HTMLInputElement>("[data-companion-row]:checked") ?? [])].map(input => input.value));
     let hasSelection = false;
-    const headings = columns.map(column => `<th class="heading" scope="col"${typeof column.width === 'number' && Number.isFinite(column.width) && column.width >= 0 ? ` style="width:${column.width}px"` : ''}>${escape(column.header?.trim() || column.name || String(column.infoBlock ?? ''))}</th>`).join('');
+    const showRowLabels = this.getAttribute("show-row-labels") === "true";
+    const rowAlignment = alignmentStyle(this.getAttribute("row-label-alignment"));
+    const headerAlignment = this.getAttribute("column-header-alignment");
+    const alignHeadersWithContent = headerAlignment?.toLowerCase() === "content";
+    const headings = columns.map(column => {
+      const width = typeof column.width === "number" && Number.isFinite(column.width) && column.width >= 0
+        ? `width:${column.width}px;` : "";
+      const style = width + alignmentStyle(alignHeadersWithContent ? column.alignment : headerAlignment);
+      return `<th class="heading" scope="col"${style ? ` style="${style}"` : ""}><span>${escape(column.header?.trim() || column.name || String(column.infoBlock ?? ""))}</span></th>`;
+    }).join("");
     const body = rows.map((row, index) => {
       let select = "";
       if (selectionExport) {
@@ -220,12 +231,17 @@ export class HmiTrendCompanion extends HTMLElement {
       }
       const cells = columns.map(column => {
         const value = row.values?.[String(column.infoBlock)];
-        return `<td>${escape(supplied ? scalar(value) : formatCell(value, column, row.sourceFormat, locale))}</td>`;
+        const style = alignmentStyle(column.alignment);
+        return `<td${style ? ` style="${style}"` : ""}>${escape(supplied ? scalar(value) : formatCell(value, column, row.sourceFormat, locale))}</td>`;
       }).join('');
-      return `<tr data-evaluation-row>${select}${cells}</tr>`;
+      const rowLabel = showRowLabels
+        ? `<th scope="row"${rowAlignment ? ` style="${rowAlignment}"` : ""}>${index + 1}</th>` : "";
+      return `<tr data-evaluation-row>${rowLabel}${select}${cells}</tr>`;
     }).join('');
     const toolbar = this.renderToolbar(mode, buttons, canExport && (scope === "0" || hasSelection), selectionExport);
-    const selectHeading = selectionExport ? '<th scope="col">Select</th>' : "";
+    const rowLabelHeading = showRowLabels ? '<th aria-hidden="true"></th>' : "";
+    const selectHeading = selectionExport ? '<th scope="col"><span>Select</span></th>' : "";
+    const columnCount = Math.max(1, columns.length + Number(showRowLabels) + Number(selectionExport));
     const bottom = this.getAttribute("toolbar-alignment")?.toLowerCase() === "bottom";
     this.root.innerHTML = `<style>
       :host{display:block;overflow:auto;box-sizing:border-box}
@@ -240,13 +256,16 @@ export class HmiTrendCompanion extends HTMLElement {
         color:var(--alternating-row-foreground-color,var(--row-foreground-color,inherit))}
       :host([show-horizontal-grid-lines="false"]) :is(th,td){border-block-width:0}
       :host([show-vertical-grid-lines="false"]) :is(th,td){border-inline-width:0}
+      :host([show-column-headers="false"]) thead th{padding-block:0;border-block-width:0}
+      :host([show-column-headers="false"]) thead th>span{
+        position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
       .empty{text-align:center;opacity:.7}
       .toolbar{display:flex;align-items:center;gap:.35rem;overflow:auto;padding:.3rem}
       .toolbar button{font:inherit;white-space:nowrap}.toolbar [aria-pressed=true]{background:Highlight;color:HighlightText}
       .separator{border-inline-start:1px solid currentColor;height:1.2em;margin-inline:.2em}
       dialog{color:CanvasText;background:Canvas;font:14px/1.4 system-ui,sans-serif}
       dialog label{display:grid;gap:.4rem}dialog footer{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem}
-      </style>${bottom ? "" : toolbar}<table aria-label="${title}"><caption>${title}${this.getAttribute('source-control-name') ? ` · ${escape(this.getAttribute('source-control-name'))}` : ''}</caption><thead class="head"><tr>${selectHeading}${headings}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${Math.max(1, columns.length)}">No trend evaluation data</td></tr>`}</tbody></table>${bottom ? toolbar : ""}`;
+      </style>${bottom ? "" : toolbar}<table aria-label="${title}"><caption>${title}${this.getAttribute('source-control-name') ? ` · ${escape(this.getAttribute('source-control-name'))}` : ''}</caption><thead class="head"><tr>${rowLabelHeading}${selectHeading}${headings}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${columnCount}">No trend evaluation data</td></tr>`}</tbody></table>${bottom ? toolbar : ""}`;
     const table = this.root.querySelector?.("table");
     if (!table) return;
     for (const name of tableColorAttributes) {
@@ -259,6 +278,11 @@ export class HmiTrendCompanion extends HTMLElement {
 }
 const timestampBlocks = new Set([8, 10, 12, 14, 16, 29]);
 const numericBlocks = new Set([7, 9, 11, 13, 15, 17, 18, 19, 20, 28]);
+
+function alignmentStyle(value: string | null | undefined): string {
+  const alignment = value?.toLowerCase();
+  return alignment === "left" || alignment === "center" || alignment === "right" ? `text-align:${alignment};` : "";
+}
 
 function formatCell(value: unknown, column: CompanionColumn, source: TrendCompanionFormat | undefined, locale?: string): string {
   const block = column.infoBlock ?? 0;

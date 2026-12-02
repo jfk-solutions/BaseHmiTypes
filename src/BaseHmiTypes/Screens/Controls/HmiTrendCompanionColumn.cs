@@ -12,6 +12,7 @@ public sealed class HmiTrendCompanionColumn
     public HmiMultilingualText? HeaderText { get; set; }
     public HmiProperty<bool>? Visible { get; set; }
     public HmiProperty<double>? Width { get; set; }
+    public HmiProperty<HmiHorizontalAlignment>? Alignment { get; set; }
     public bool? UseSourceFormat { get; set; }
     public int? DecimalPlaces { get; set; }
     public bool? AutomaticDecimalPlaces { get; set; }

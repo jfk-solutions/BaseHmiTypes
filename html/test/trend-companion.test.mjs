@@ -14,6 +14,22 @@ const {HmiTrendCompanion}=await import('../dist/hmi-trend-companion.js');
 const {HmiTrendControl}=await import('../dist/hmi-trend-control.js');
 const {formatTableCsv}=await import('../dist/trend-csv.js');
 
+test("the companion numbers visible rows and can align headings with their cells", () => {
+  const companion = new HmiTrendCompanion();
+  companion.setAttribute("show-row-labels", "true");
+  companion.setAttribute("row-label-alignment", "Center");
+  companion.setAttribute("column-header-alignment", "Content");
+  companion.setAttribute("columns", '[{"infoBlock":7,"header":"Reading","alignment":"Right"}]');
+  companion.setAttribute("values", '[{"values":{"7":5}},{"values":{"7":6}}]');
+  const html = companion.shadowRoot.innerHTML;
+  assert.match(html, /scope="row" style="text-align:center;">1<\/th>/u);
+  assert.match(html, /scope="row" style="text-align:center;">2<\/th>/u);
+  assert.match(html, /scope="col" style="text-align:right;"><span>Reading<\/span>/u);
+  assert.match(html, /<td style="text-align:right;">5<\/td>/u);
+  companion.setAttribute("show-row-labels", "false");
+  assert.doesNotMatch(companion.shadowRoot.innerHTML, /scope="row"/u);
+});
+
 test("the companion enables CSV for data and requires a selection in selection mode", () => {
   const companion = new HmiTrendCompanion();
   companion.setAttribute("toolbar-buttons", '[{"controlId":7}]');
