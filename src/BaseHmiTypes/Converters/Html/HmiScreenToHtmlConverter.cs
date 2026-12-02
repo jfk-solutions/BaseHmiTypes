@@ -1319,11 +1319,11 @@ public partial class HmiScreenToHtmlConverter
         var fillPattern = GetFillPattern(item, context);
         var colorGradient = GetColorGradient(item);
         var usesSolidFill = fillColor is not null && fillPattern != HmiFillPattern.Transparent &&
-            !TryGetFillPercentage(item.FillAnimation, out _) && colorGradient is null &&
+            !TryGetFillPercentage(item.FillAnimation, context, out _) && colorGradient is null &&
             fillPattern is null or HmiFillPattern.Solid;
         var fill = fillColor == null || fillPattern == HmiFillPattern.Transparent
             ? "none"
-            : TryGetFillPercentage(item.FillAnimation, out _)
+            : TryGetFillPercentage(item.FillAnimation, context, out _)
                 ? $"url(#{GetFillGradientId(svgKey)})"
                 : colorGradient is not null
                     ? $"url(#{GetColorGradientId(svgKey)})"
@@ -1396,7 +1396,7 @@ public partial class HmiScreenToHtmlConverter
         if (fillColor is null || GetFillPattern(item, context) == HmiFillPattern.Transparent)
             return;
 
-        if (!TryGetFillPercentage(item.FillAnimation, out var percentage))
+        if (!TryGetFillPercentage(item.FillAnimation, context, out var percentage))
         {
             if (GetColorGradient(item) is { } colorGradient)
             {
@@ -1696,17 +1696,22 @@ public partial class HmiScreenToHtmlConverter
         return HmiColor.FromArgb(255, 0, 0, 0);
     }
 
-    private static bool TryGetFillPercentage(HmiFillAnimation? animation, out double percentage)
+    private static bool TryGetFillPercentage(HmiFillAnimation? animation, HmiHtmlConvertContext context, out double percentage)
     {
         percentage = 0d;
-        if (animation is null || animation.Enabled?.StaticValue == false)
+        if (animation is null || (animation.Enabled is { } enabled && !ResolveTagSnapshotValue(enabled, context, allowTypeConversion: false)))
             return false;
 
         double value;
-        if (animation.ExpressionFallback is double fallback)
+        if (!string.IsNullOrEmpty(animation.ExpressionTagName) &&
+            context.TryGetTagValue(animation.ExpressionTagName, out var snapshot) &&
+            snapshot is not (bool or string) && TryConvertPreviewValue<double>(snapshot, out var level) && double.IsFinite(level))
+            value = level;
+        else if (animation.ExpressionFallback is double fallback)
             value = fallback;
         else if (!double.TryParse(animation.Expression, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
             return false;
+        if (!double.IsFinite(value)) return false;
 
         var expressionMinimum = animation.ExpressionMinimum ?? 0d;
         var expressionMaximum = animation.ExpressionMaximum ?? 100d;
@@ -5933,7 +5938,7 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendFillAnimationStyle(StringBuilder html, HmiShapeBase item, HmiHtmlConvertContext context)
     {
         if (GetFillPattern(item, context) == HmiFillPattern.Transparent ||
-            !TryGetFillPercentage(item.FillAnimation, out var percentage) || GetFillColor(item, context) is not HmiColor fillColor)
+            !TryGetFillPercentage(item.FillAnimation, context, out var percentage) || GetFillColor(item, context) is not HmiColor fillColor)
             return;
 
         var direction = item.FillAnimation?.Direction switch
@@ -8148,7 +8153,7 @@ public partial class HmiScreenToHtmlConverter
         {
             html.Append("--hmi-background-color-off: ").Append(Paint(backgroundBlink.Primary)).Append(';')
                 .Append("--hmi-background-color-on: ").Append(Paint(backgroundBlink.Alternate)).Append(';');
-            var animation = item is HmiRectangle rectangle && TryGetFillPercentage(rectangle.FillAnimation, out _)
+            var animation = item is HmiRectangle rectangle && TryGetFillPercentage(rectangle.FillAnimation, context, out _)
                 ? "hmi-level-fill-color-flash"
                 : "hmi-background-color-flash";
             animations.Add($"{animation} {backgroundBlink.Duration}s steps(1, end) infinite");

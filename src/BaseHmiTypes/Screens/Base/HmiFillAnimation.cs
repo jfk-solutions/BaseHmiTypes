@@ -6,6 +6,8 @@ public class HmiFillAnimation
     public HmiProperty<bool>? Enabled { get; set; }
 
     public string? Expression { get; set; }
+    /// <summary>Identifies the tag when the fill expression is a direct tag reference.</summary>
+    public string? ExpressionTagName { get; set; }
 
     /// <summary>Gets or sets the static value used to preview a dynamic expression.</summary>
     public double? ExpressionFallback { get; set; }
