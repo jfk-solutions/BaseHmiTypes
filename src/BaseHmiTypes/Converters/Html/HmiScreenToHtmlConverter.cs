@@ -386,6 +386,10 @@ public partial class HmiScreenToHtmlConverter
                 ReportItemDiagnostic(item, context, "HmiOnlineTableControl", false);
                 AppendOnlineTableControl(html, onlineTable, context);
                 break;
+            case HmiPerformanceGanttControl performanceGantt:
+                ReportItemDiagnostic(item, context, "HmiPerformanceGanttControl", false);
+                AppendPerformanceGanttControl(html, performanceGantt, context);
+                break;
             case HmiDataGridControl dataGridControl:
                 ReportItemDiagnostic(item, context, "HmiDataGridControl", false);
                 AppendDataGridControl(html, dataGridControl, context);
@@ -2925,6 +2929,144 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<iframe title=\"Web browser\" sandbox=\"allow-scripts allow-forms allow-same-origin\" referrerpolicy=\"no-referrer\" style=\"flex: 1 1 auto; width: 100%; min-height: 0; border: 0;\"");
         AppendAttribute(html, "src", frameUrl);
         html.Append("></iframe></div>");
+    }
+
+    private static void AppendPerformanceGanttControl(StringBuilder html, HmiPerformanceGanttControl control, HmiHtmlConvertContext context)
+    {
+        var culture = context.CultureInfo;
+        var snapshots = context.Options.PerformanceGanttSnapshots?.Invoke(control) ?? [];
+        var valid = snapshots.Where(snapshot => snapshot.Start < snapshot.End).ToLookup(snapshot => snapshot.Timeframe, StringComparer.Ordinal);
+        var configured = control.Timeframes.Count == 0
+            ? valid.Select(group => new HmiPerformanceGanttTimeframe(group.Key, true, null, null, null, null, null))
+            : control.Timeframes.Where(frame => frame.Visible != false);
+        var frames = configured.Select(frame => (Frame: frame, Snapshot: valid[frame.Name].FirstOrDefault())).ToArray();
+        var hasData = frames.Any(frame => frame.Snapshot is not null);
+        var allLanes = frames.SelectMany(frame => frame.Snapshot?.Lanes ?? []);
+        var equipment = control.Equipment.Count == 0
+            ? allLanes.Select(lane => lane.Equipment).Distinct(StringComparer.Ordinal).Select(name => new HmiPerformanceGanttItem(name, null, true))
+            : control.Equipment.Where(entry => entry.Visible != false);
+        var operands = (control.Operands.Count == 0
+            ? allLanes.Select(lane => lane.Operand).Distinct(StringComparer.Ordinal).Select(name => new HmiPerformanceGanttItem(name, null, true))
+            : control.Operands.Where(entry => entry.Visible != false)).ToArray();
+        var visibility = control.VisibilityOverrides.Where(entry => entry.IndicatorType is null or 2)
+            .ToLookup(entry => (entry.Equipment, entry.Operand));
+        var lanes = equipment.SelectMany(equip => operands
+            .Where(operand => visibility[(equip.Name, operand.Name)].LastOrDefault()?.Visible != false)
+            .Select(operand => (Equipment: equip, Operand: operand))).ToArray();
+        var showNumber = ResolveStaticValue(control.ShowNumberColumn, context);
+        var showEquipment = ResolveStaticValue(control.ShowEquipmentColumn, context);
+        var showIndicator = control.ShowIndicatorColumn is null || ResolveStaticValue(control.ShowIndicatorColumn, context);
+        var showPeriod = ResolveStaticValue(control.ShowPeriodColumn, context);
+        var showFrequency = ResolveStaticValue(control.ShowFrequencyColumn, context);
+        var useEquipmentColor = ResolveStaticValue(control.UseEquipmentColor, context);
+        var useIndicatorColor = ResolveStaticValue(control.UseIndicatorColor, context);
+        var status = hasData ? (lanes.Length == 0 ? "No visible operands" : "Performance snapshot") : "Performance data not loaded";
+        var contentStyle = new StringBuilder("flex:1 1 auto;min-height:0;overflow:auto;");
+        AppendColorStyle(contentStyle, "background-color", control.ContentBackgroundColor);
+        AppendColorStyle(contentStyle, "color", control.ContentForegroundColor);
+        AppendFontStyle(contentStyle, control.ContentFont?.GetForCulture(culture?.LCID));
+        var headerStyle = new StringBuilder("text-align:left;padding:2px 6px;");
+        AppendColorStyle(headerStyle, "background-color", control.HeaderBackgroundColor);
+        AppendFontStyle(headerStyle, control.HeaderFont?.GetForCulture(culture?.LCID));
+        if (control.HeaderBorderColor?.StaticValue is { } borderColor)
+            headerStyle.Append("border:1px solid ").Append(ToCss(borderColor)).Append(';');
+
+        static string Utc(DateTimeOffset value) => value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff 'UTC'", CultureInfo.InvariantCulture);
+        static string Label(HmiPerformanceGanttItem item) => string.IsNullOrWhiteSpace(item.DisplayName) ? item.Name : item.DisplayName;
+
+        void Header(string title)
+        {
+            html.Append("<th scope=\"col\"");
+            AppendAttribute(html, "style", headerStyle.ToString());
+            html.Append('>').Append(WebUtility.HtmlEncode(title)).Append("</th>");
+        }
+
+        void Cell(string? value, HmiColor? color = null)
+        {
+            html.Append("<td");
+            AppendAttribute(html, "style", color is { } foreground ? $"padding:2px 6px;color:{ToCss(foreground)};" : "padding:2px 6px;");
+            html.Append('>').Append(WebUtility.HtmlEncode(value)).Append("</td>");
+        }
+
+        html.Append("<div");
+        AppendCommonAttributes(html, control, context, additionalStyle: "display:flex;flex-direction:column;overflow:hidden;");
+        html.Append(" data-performance-gantt>");
+        if (ResolveStaticValue(control.ShowTitle, context))
+            html.Append("<div style=\"flex:none;padding:2px 6px;\">")
+                .Append(WebUtility.HtmlEncode(control.Caption?.GetText(culture) ?? control.Name)).Append("</div>");
+        if (ResolveStaticValue(control.ShowToolbar, context))
+        {
+            html.Append("<div role=\"toolbar\" aria-label=\"Performance timeline\" style=\"flex:none;display:flex;overflow:auto;\">");
+            foreach (var button in control.ToolbarButtons.Where(button => button.Visible != false))
+            {
+                html.Append("<button type=\"button\" disabled");
+                AppendAttribute(html, "title", button.Tooltip?.GetText(culture));
+                html.Append('>').Append(WebUtility.HtmlEncode(button.Name)).Append("</button>");
+            }
+            html.Append("</div>");
+        }
+        html.Append("<div");
+        AppendAttribute(html, "style", contentStyle.ToString());
+        html.Append('>');
+        if (frames.Length == 0 || !hasData && !ResolveStaticValue(control.ShowStatusBar, context))
+            html.Append("<div data-performance-gantt-state style=\"padding:2px 6px;\">").Append(status).Append("</div>");
+        foreach (var (frame, snapshot) in frames)
+        {
+            var data = snapshot?.Lanes.ToLookup(lane => (lane.Equipment, lane.Operand));
+            html.Append("<table style=\"border-collapse:collapse;width:100%;\"><caption>")
+                .Append(WebUtility.HtmlEncode(frame.Name)).Append("</caption><thead><tr>");
+            if (showNumber) Header("No.");
+            if (showEquipment) Header("Equipment");
+            if (showIndicator) Header("Indicator");
+            if (showPeriod) Header("Period (s)");
+            if (showFrequency) Header("Frequency");
+            Header(snapshot is not null ? $"{Utc(snapshot.Start)} – {Utc(snapshot.End)}" : $"{frame.Begin} – {frame.End}");
+            html.Append("</tr></thead><tbody>");
+            for (var index = 0; index < lanes.Length; index++)
+            {
+                var (equip, operand) = lanes[index];
+                var lane = data?[(equip.Name, operand.Name)].FirstOrDefault();
+                html.Append("<tr");
+                AppendAttribute(html, "data-equipment", equip.Name);
+                AppendAttribute(html, "data-operand", operand.Name);
+                if (index % 2 == 1 && control.AlternateRowColor?.StaticValue is { } alternate)
+                    AppendAttribute(html, "style", $"background-color:{ToCss(alternate)};");
+                html.Append('>');
+                if (showNumber) Cell((index + 1).ToString(CultureInfo.InvariantCulture));
+                if (showEquipment) Cell(Label(equip), useEquipmentColor ? equip.ForegroundColor : null);
+                if (showIndicator) Cell(Label(operand), useIndicatorColor ? operand.ForegroundColor : null);
+                if (showPeriod) Cell(lane?.PeriodSeconds is double seconds && double.IsFinite(seconds) && seconds >= 0
+                    ? seconds.ToString("0.###", CultureInfo.InvariantCulture) : null);
+                if (showFrequency) Cell(lane?.Frequency is int frequency && frequency >= 0
+                    ? frequency.ToString(CultureInfo.InvariantCulture) : null);
+                html.Append("<td style=\"width:100%;min-width:120px;padding:2px 4px;\"><div style=\"height:1em;position:relative;\">");
+                if (lane is not null && snapshot is not null)
+                    foreach (var interval in lane.Intervals)
+                    {
+                        var start = interval.Start < snapshot.Start ? snapshot.Start : interval.Start;
+                        var end = interval.End > snapshot.End ? snapshot.End : interval.End;
+                        if (start >= end) continue;
+                        var duration = (snapshot.End - snapshot.Start).TotalMilliseconds;
+                        var left = (start - snapshot.Start).TotalMilliseconds / duration * 100;
+                        var width = (end - start).TotalMilliseconds / duration * 100;
+                        var color = interval.Color ?? (useIndicatorColor ? operand.BackgroundColor : null) ??
+                            (useEquipmentColor ? equip.BackgroundColor : null);
+                        var tooltip = interval.Tooltip ?? operand.Tooltip;
+                        var label = $"{Label(equip)} / {Label(operand)}: {Utc(start)} – {Utc(end)}";
+                        html.Append("<div data-gantt-interval role=\"img\"");
+                        AppendAttribute(html, "aria-label", label);
+                        AppendAttribute(html, "title", string.IsNullOrWhiteSpace(tooltip) ? label : tooltip);
+                        AppendAttribute(html, "style", $"position:absolute;top:0;bottom:0;left:{ToCss(left)}%;width:{ToCss(width)}%;background-color:{(color is { } fill ? ToCss(fill) : "#356da4")};");
+                        html.Append("></div>");
+                    }
+                html.Append("</div></td></tr>");
+            }
+            html.Append("</tbody></table>");
+        }
+        html.Append("</div>");
+        if (ResolveStaticValue(control.ShowStatusBar, context))
+            html.Append("<div role=\"status\" style=\"flex:none;padding:2px 6px;\">").Append(status).Append("</div>");
+        html.Append("</div>");
     }
 
     private static void AppendOnlineTableControl(StringBuilder html, HmiOnlineTableControl control, HmiHtmlConvertContext context)

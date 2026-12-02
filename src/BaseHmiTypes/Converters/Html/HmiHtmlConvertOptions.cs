@@ -24,6 +24,8 @@ public class HmiHtmlConvertOptions
     public Func<HmiOnlineTableControl, IReadOnlyList<IReadOnlyDictionary<string, object?>>?>? OnlineTableRows { get; set; }
     /// <summary>Supplies paired samples keyed by trend number, in their original order.</summary>
     public Func<HmiFunctionTrendControl, IReadOnlyList<HmiFunctionTrendSeries>?>? FunctionTrendSeries { get; set; }
+    /// <summary>Supplies evaluated timeframes and operand intervals keyed by saved names.</summary>
+    public Func<HmiPerformanceGanttControl, IReadOnlyList<HmiPerformanceGanttSnapshot>?>? PerformanceGanttSnapshots { get; set; }
     /// <summary>How the target visualization selects a row when a multi-bit mapping is active.</summary>
     public HmiMultiBitSelection MultiBitSelection { get; set; }
     /// <summary>Optional instance-aware resolution. A null result suppresses project fallback.</summary>
@@ -40,6 +42,14 @@ public sealed record HmiFunctionTrendSeries(int Number, IReadOnlyList<HmiFunctio
 
 /// <summary>A missing coordinate or bad quality breaks the curve.</summary>
 public sealed record HmiFunctionTrendPoint(double? X, double? Y, string? Quality = null);
+
+public sealed record HmiPerformanceGanttSnapshot(
+    string Timeframe, DateTimeOffset Start, DateTimeOffset End, IReadOnlyList<HmiPerformanceGanttLane> Lanes);
+
+public sealed record HmiPerformanceGanttLane(
+    string Equipment, string Operand, IReadOnlyList<HmiPerformanceGanttInterval> Intervals, double? PeriodSeconds = null, int? Frequency = null);
+
+public sealed record HmiPerformanceGanttInterval(DateTimeOffset Start, DateTimeOffset End, string? Tooltip = null, HmiColor? Color = null);
 
 
 public sealed class HmiHtmlItemDiagnostic
