@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { withoutRuntimeScripts } from "./html-test-markup.js";
 import test from "node:test";
 import {
   HmiRecipeControl, HmiRecipeColumnType, HmiRecipeViewKind, HmiFont,
@@ -9,7 +10,7 @@ import {
 async function convert(control) {
   const screen = new HmiScreen(), layer = new HmiLayer();
   layer.items.push(control); screen.layers.push(layer);
-  return new HmiScreenToHtmlConverter().convertAsync(screen);
+  return withoutRuntimeScripts(await new HmiScreenToHtmlConverter().convertAsync(screen));
 }
 
 for (const kind of [HmiRecipeViewKind.Selector, HmiRecipeViewKind.Table]) {
@@ -77,15 +78,15 @@ test("recipe combo font uses locale only for selector and falls back to content 
   control.headerFont = font("SeparateHeader", 19); control.statusBarFont = font("SeparateStatus", 9); control.showStatusBar = staticProperty(true);
   const screen = new HmiScreen(), layer = new HmiLayer(); screen.layers.push(layer); layer.items.push(control);
   const renderer = new HmiScreenToHtmlConverter(), options = new HmiHtmlConvertOptions(); options.cultureLcid = 1031;
-  let html = await renderer.convertAsync(screen, undefined, options);
+  let html = withoutRuntimeScripts(await renderer.convertAsync(screen, undefined, options));
   assert.ok(html.includes("font-family: LocalizedCombo &lt;A&gt; &amp; B;font-size: 17.5px;"));
   assert.ok(html.includes("font-family: SeparateHeader;")); assert.ok(html.includes("font-family: SeparateStatus;"));
   assert.ok(!html.includes("font-family: TableContent;"));
-  options.cultureLcid = 1036; html = await renderer.convertAsync(screen, undefined, options); assert.ok(html.includes("font-family: NeutralCombo;"));
+  options.cultureLcid = 1036; html = withoutRuntimeScripts(await renderer.convertAsync(screen, undefined, options)); assert.ok(html.includes("font-family: NeutralCombo;"));
   control.viewKind = HmiRecipeViewKind.Table; options.cultureLcid = 1031;
-  html = await renderer.convertAsync(screen, undefined, options); assert.ok(html.includes("font-family: TableContent;")); assert.ok(!html.includes("font-family: LocalizedCombo"));
+  html = withoutRuntimeScripts(await renderer.convertAsync(screen, undefined, options)); assert.ok(html.includes("font-family: TableContent;")); assert.ok(!html.includes("font-family: LocalizedCombo"));
   control.viewKind = HmiRecipeViewKind.Selector; delete control.comboBoxFont;
-  html = await renderer.convertAsync(screen, undefined, options); assert.ok(html.includes("font-family: TableContent;"));
+  html = withoutRuntimeScripts(await renderer.convertAsync(screen, undefined, options)); assert.ok(html.includes("font-family: TableContent;"));
   assert.equal(getStaticValue(combo.name), "NeutralCombo"); assert.equal(combo.localizedFonts.size, 1);
 });
 
