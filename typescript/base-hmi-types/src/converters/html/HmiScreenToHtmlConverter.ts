@@ -1959,10 +1959,13 @@ function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConver
   if (unitProperty?.kind === HmiPropertyKind.Tag) appendAttribute(html, "data-engineering-unit-tag", (unitProperty as HmiTagProperty<HmiMultilingualText>).tagName);
   if (!isPreviewEnabled(ioField, context)) appendAttribute(html, "disabled", "disabled");
   const processValue = context.effectiveProperties.resolve(ioField, "processValue", ioField.processValue);
-  let text = resolveStaticValue(processValue, context, value => typeof value === "string" || typeof value === "number" ? String(value) : undefined) ?? resolveStaticValue(ioField.text, context, tryConvertFaceplateTextValue)?.getDisplayText(context.options.cultureLcid);
+  const format = getStaticValue(ioField.outputFormat);
+  let text = resolveStaticValue(processValue, context, value => typeof value === "string" || typeof value === "number" ? String(value) : undefined)
+    ?? resolveIoFieldOutputSnapshot(ioField, format, context)
+    ?? resolveStaticValue(ioField.text, context, tryConvertFaceplateTextValue)?.getDisplayText(context.options.cultureLcid);
   if (!text?.trim() && ioField.text?.kind === HmiPropertyKind.Expression)
     text = (ioField.text as HmiExpressionProperty<HmiMultilingualText>).expression;
-  const integerFormat = /^\{I(\d+)\}$/.exec(getStaticValue(ioField.outputFormat) ?? "");
+  const integerFormat = /^\{I(\d+)\}$/.exec(format ?? "");
   const digits = integerFormat ? Number(integerFormat[1]) : 0;
   if (digits > 0 && digits <= 32 && /^-?\d+$/.test(text ?? ""))
     text = text!.startsWith("-") ? "-" + text!.slice(1).padStart(digits, "0") : text!.padStart(digits, "0");
@@ -1978,6 +1981,17 @@ function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConver
     appendAttribute(html, "maxlength", fieldLength.toString());
   html.push(">");
   if (hasUnit) html.push('<span data-hmi-engineering-unit style="flex: 0 0 auto;max-width: 100%;overflow: hidden;white-space: pre;">', escapeHtml(unit), '</span></div>');
+}
+
+function resolveIoFieldOutputSnapshot(field: HmiIOField, format: string | undefined, context: HmiHtmlConvertContext): string | undefined {
+  const output = tryResolveTagSnapshotValue<unknown>(field.text, context, value => value);
+  const minimum = tryGetFiniteNumberSnapshot(field.minimumValue, context);
+  const maximum = tryGetFiniteNumberSnapshot(field.maximumValue, context);
+  if (output === undefined && minimum === undefined && maximum === undefined)
+    return undefined;
+  return field.formatPreviewOutput(output, format,
+    minimum ?? resolveStaticValue(field.minimumValue, context, tryConvertFaceplateDoubleValue),
+    maximum ?? resolveStaticValue(field.maximumValue, context, tryConvertFaceplateDoubleValue));
 }
 
 function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext): void {
@@ -5518,8 +5532,11 @@ function resolveScaleNumber(scale: HmiScaleWidgetBase, property: HmiProperty<num
 }
 
 function resolveBarNumber(property: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number | undefined {
-  return tryResolveTagSnapshotValue(property, context, value => typeof value === "number" && Number.isFinite(value) ? value : undefined)
-    ?? resolveStaticValue(property, context, tryConvertFaceplateDoubleValue);
+  return tryGetFiniteNumberSnapshot(property, context) ?? resolveStaticValue(property, context, tryConvertFaceplateDoubleValue);
+}
+
+function tryGetFiniteNumberSnapshot(property: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number | undefined {
+  return tryResolveTagSnapshotValue(property, context, value => typeof value === "number" && Number.isFinite(value) ? value : undefined);
 }
 
 function resolveBarFlag(property: HmiProperty<boolean> | undefined, context: HmiHtmlConvertContext, fallback = false): boolean {
