@@ -5357,6 +5357,32 @@ function appendSymbolicPaletteAttributes(html: string[], field: HmiSymbolicIOFie
   if (listBackground !== undefined) appendAttribute(html, "data-list-background-color", colorToCss(listBackground));
 }
 
+function createSymbolicListDividerStyle(field: HmiSymbolicIOField, context: HmiHtmlConvertContext): string | undefined {
+  const width = resolveStaticValue(field.listDividerWidth, context, tryConvertFaceplateDoubleValue) ?? 0;
+  const patterns = {
+    [HmiLineStyle.Dash]: [18, 6],
+    [HmiLineStyle.Dot]: [3, 3],
+    [HmiLineStyle.DashDot]: [9, 6, 3, 6],
+    [HmiLineStyle.DashDotDot]: [9, 3, 3, 3, 3, 3],
+  } as Partial<Record<HmiLineStyle, number[]>>;
+  const pattern = field.listDividerStyle === undefined ? undefined : patterns[field.listDividerStyle];
+  const color = context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "ListDividerColor", field.listDividerColor).value;
+  if (width <= 0 || (!pattern && field.listDividerStyle !== HmiLineStyle.Solid) || !color) return undefined;
+  const foreground = colorToCss(color);
+  if (!pattern) return `--hmi-list-divider: ${toCss(width)}px solid ${foreground};`;
+
+  const backgroundColor = context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "ListDividerBackgroundColor", field.listDividerBackgroundColor).value;
+  const background = backgroundColor ? colorToCss(backgroundColor) : "transparent";
+  let start = 0;
+  const stops = pattern.map((length, index) => {
+    const end = start + length;
+    const stop = `${index % 2 === 0 ? foreground : background} ${toCss(start)}px ${toCss(end)}px`;
+    start = end;
+    return stop;
+  });
+  return `--hmi-list-divider: 1px solid ${foreground};--hmi-list-divider-image: repeating-linear-gradient(90deg, ${stops.join(", ")}) 1 0 0;`;
+}
+
 async function appendSymbolicInput(
   html: string[],
   symbolicIoField: HmiSymbolicIOField,
@@ -5517,7 +5543,9 @@ async function appendSymbolicInput(
     return;
   }
   html.push("<select");
-  appendCommonAttributes(html, symbolicIoField, context, true, textStateStyle);
+  const dividerStyle = createSymbolicListDividerStyle(symbolicIoField, context);
+  appendCommonAttributes(html, symbolicIoField, context, true, textStateStyle + (dividerStyle ?? ""));
+  if (dividerStyle) html.push(" data-hmi-list-divider");
   appendSymbolicPaletteAttributes(html, symbolicIoField, context);
   const showDropDownList = context.effectiveProperties.resolve(symbolicIoField, "ShowDropDownList", symbolicIoField.showDropDownList);
   if (getStaticValue(showDropDownList) === false) {
