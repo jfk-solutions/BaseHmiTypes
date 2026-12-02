@@ -1,4 +1,4 @@
-import { HmiProperty, HmiColor, type HmiBlinkRate, type HmiLineStyle } from "../base.js";
+import { HmiProperty, HmiColor, type HmiBlinkRate, type HmiListDividerStyle } from "../base.js";
 import { HmiTextWidgetBase } from "./HmiTextWidgetBase.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
 import { HmiState } from "./HmiState.js";
@@ -44,7 +44,7 @@ export class HmiSymbolicIOField extends HmiTextWidgetBase {
   selectionBackgroundColor?: HmiProperty<HmiColor>;
   listForegroundColor?: HmiProperty<HmiColor>;
   listBackgroundColor?: HmiProperty<HmiColor>;
-  listDividerStyle?: HmiLineStyle | undefined;
+  listDividerStyle?: HmiProperty<HmiListDividerStyle> | undefined;
   listDividerWidth?: HmiProperty<number> | undefined;
   listDividerColor?: HmiProperty<HmiColor> | undefined;
   listDividerBackgroundColor?: HmiProperty<HmiColor> | undefined;

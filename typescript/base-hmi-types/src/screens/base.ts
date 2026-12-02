@@ -8,6 +8,7 @@ export * from "./base/HmiThickness.js";
 export * from "./base/HmiLineStyle.js";
 export * from "./base/HmiLineCap.js";
 export * from "./base/HmiLineJoin.js";
+export * from "./base/HmiListDividerStyle.js";
 export * from "./base/HmiLineMarker.js";
 export * from "./base/HmiFillPattern.js";
 export * from "./base/HmiFillPatternAlignment.js";

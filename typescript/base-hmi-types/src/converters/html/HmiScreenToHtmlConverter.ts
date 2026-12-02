@@ -42,6 +42,7 @@ import { HmiLayoutContainerBase } from "../../screens/base/HmiLayoutContainerBas
 import { HmiLineStyle } from "../../screens/base/HmiLineStyle.js";
 import { HmiLineCap } from "../../screens/base/HmiLineCap.js";
 import { HmiLineJoin } from "../../screens/base/HmiLineJoin.js";
+import { HmiListDividerStyle } from "../../screens/base/HmiListDividerStyle.js";
 import { HmiLineMarker } from "../../screens/base/HmiLineMarker.js";
 import { HmiTrendPen } from "../../screens/base/HmiTrendPen.js";
 import { HmiTrendValueAxis } from "../../screens/base/HmiTrendValueAxis.js";
@@ -5358,20 +5359,29 @@ function appendSymbolicPaletteAttributes(html: string[], field: HmiSymbolicIOFie
 }
 
 function createSymbolicListDividerStyle(field: HmiSymbolicIOField, context: HmiHtmlConvertContext): string | undefined {
-  const width = resolveStaticValue(field.listDividerWidth, context, tryConvertFaceplateDoubleValue) ?? 0;
+  const parseInteger = (value: unknown, max: number) => {
+    const number = typeof value === "boolean" ? undefined : tryConvertFaceplateDoubleValue(value);
+    return number !== undefined && Number.isInteger(number) && number >= 0 && number <= max ? number : undefined;
+  };
+  const style = tryResolveTagSnapshotValue(field.listDividerStyle, context, value => parseInteger(value, 6)) as HmiListDividerStyle | undefined
+    ?? getStaticValue(field.listDividerStyle);
+  const width = tryResolveTagSnapshotValue(field.listDividerWidth, context, value => parseInteger(value, 2147483647))
+    ?? resolveStaticValue(field.listDividerWidth, context, tryConvertFaceplateDoubleValue) ?? 0;
   const patterns = {
-    [HmiLineStyle.Dash]: [18, 6],
-    [HmiLineStyle.Dot]: [3, 3],
-    [HmiLineStyle.DashDot]: [9, 6, 3, 6],
-    [HmiLineStyle.DashDotDot]: [9, 3, 3, 3, 3, 3],
-  } as Partial<Record<HmiLineStyle, number[]>>;
-  const pattern = field.listDividerStyle === undefined ? undefined : patterns[field.listDividerStyle];
-  const color = context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "ListDividerColor", field.listDividerColor).value;
-  if (width <= 0 || (!pattern && field.listDividerStyle !== HmiLineStyle.Solid) || !color) return undefined;
+    [HmiListDividerStyle.Dash]: [18, 6],
+    [HmiListDividerStyle.Dot]: [3, 3],
+    [HmiListDividerStyle.DashDot]: [9, 6, 3, 6],
+    [HmiListDividerStyle.DashDotDot]: [9, 3, 3, 3, 3, 3],
+  } as Partial<Record<HmiListDividerStyle, number[]>>;
+  const pattern = style === undefined ? undefined : patterns[style];
+  const color = tryResolveTagSnapshotValue(field.listDividerColor, context, tryConvertFaceplateColorValue)
+    ?? context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "ListDividerColor", field.listDividerColor).value;
+  if (width <= 0 || (!pattern && style !== HmiListDividerStyle.Solid && style !== HmiListDividerStyle.Hairline) || !color) return undefined;
   const foreground = colorToCss(color);
-  if (!pattern) return `--hmi-list-divider: ${toCss(width)}px solid ${foreground};`;
+  if (!pattern) return `--hmi-list-divider: ${toCss(style === HmiListDividerStyle.Hairline ? 1 : width)}px solid ${foreground};`;
 
-  const backgroundColor = context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "ListDividerBackgroundColor", field.listDividerBackgroundColor).value;
+  const backgroundColor = tryResolveTagSnapshotValue(field.listDividerBackgroundColor, context, tryConvertFaceplateColorValue)
+    ?? context.effectiveProperties.tryGetStaticValue<HmiColor>(field, "ListDividerBackgroundColor", field.listDividerBackgroundColor).value;
   const background = backgroundColor ? colorToCss(backgroundColor) : "transparent";
   let start = 0;
   const stops = pattern.map((length, index) => {
