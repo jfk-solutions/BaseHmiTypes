@@ -24,7 +24,7 @@ public class IoEngineeringUnitHtmlTests
         var (screen, field) = Setup(); var unit = HmiMultilingualText.FromText("kg <&>"); unit.Texts[1031] = "Einheit <&>";
         unit.FormattedTexts[1031] = "<script>formatted unit</script>"; field.EngineeringUnitText = HmiProperty.Tag("UnitTag", unit);
         var options = new HmiHtmlConvertOptions { CultureLcid = culture };
-        var html = await new HmiScreenToHtmlConverter().ConvertAsync(screen, options: options);
+        var html = HtmlTestMarkup.WithoutScripts(await new HmiScreenToHtmlConverter().ConvertAsync(screen, options: options));
         var input = Regex.Match(html, "<input\\b[^>]*>").Value;
         Assert.AreEqual(1, Regex.Matches(html, "id=\"ValueField\"").Count);
         Assert.AreEqual(1, Regex.Matches(html, "tabindex=\"7\"").Count);
@@ -38,19 +38,19 @@ public class IoEngineeringUnitHtmlTests
     public async Task EmptyAndUnavailableUnitKeepTheInputLayout()
     {
         var (screen, field) = Setup(); var renderer = new HmiScreenToHtmlConverter();
-        var baseline = Regex.Match(await renderer.ConvertAsync(screen), "<input\\b[^>]*>").Value;
+        var baseline = Regex.Match(HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen)), "<input\\b[^>]*>").Value;
         field.EngineeringUnitText = HmiMultilingualText.FromText("");
-        var html = await renderer.ConvertAsync(screen); var input = Regex.Match(html, "<input\\b[^>]*>").Value;
+        var html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen)); var input = Regex.Match(html, "<input\\b[^>]*>").Value;
         Assert.AreEqual(baseline, input.Replace(" data-engineering-unit=\"\"", "")); Assert.IsFalse(html.Contains("data-hmi-io-field-unit-container"));
         field.EngineeringUnitText = HmiProperty.Tag<HmiMultilingualText>("UnitTag");
-        html = await renderer.ConvertAsync(screen); Assert.IsFalse(html.Contains("data-hmi-io-field-unit-container"));
+        html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen)); Assert.IsFalse(html.Contains("data-hmi-io-field-unit-container"));
         StringAssert.Contains(html, "data-engineering-unit-tag=\"UnitTag\"");
     }
     [TestMethod]
     public async Task ExplicitEmptyTranslationKeepsUnitAbsentForThatCulture()
     {
         var (screen, field) = Setup(); var unit = HmiMultilingualText.FromText("kg"); unit.Texts[1031] = ""; field.EngineeringUnitText = unit;
-        var html = await new HmiScreenToHtmlConverter().ConvertAsync(screen, options: new() { CultureLcid = 1031 });
+        var html = HtmlTestMarkup.WithoutScripts(await new HmiScreenToHtmlConverter().ConvertAsync(screen, options: new() { CultureLcid = 1031 }));
         Assert.IsFalse(html.Contains("data-hmi-io-field-unit-container")); StringAssert.Contains(html, "data-engineering-unit=\"\"");
     }
 }

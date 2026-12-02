@@ -100,17 +100,17 @@ public class RecipeControlStyleHtmlTests
         };
         var screen = new HmiScreen(); var layer = new HmiLayer(); screen.Layers.Add(layer); layer.Items.Add(control);
         var renderer = new HmiScreenToHtmlConverter();
-        var html = await renderer.ConvertAsync(screen, options: new() { CultureLcid = 1031 });
+        var html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen, options: new() { CultureLcid = 1031 }));
         StringAssert.Contains(html, "font-family: LocalizedCombo &lt;A&gt; &amp; B;font-size: 17.5px;");
         StringAssert.Contains(html, "font-family: SeparateHeader;"); StringAssert.Contains(html, "font-family: SeparateStatus;");
         Assert.IsFalse(html.Contains("font-family: TableContent;"));
-        html = await renderer.ConvertAsync(screen, options: new() { CultureLcid = 1036 });
+        html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen, options: new() { CultureLcid = 1036 }));
         StringAssert.Contains(html, "font-family: NeutralCombo;");
         control.ViewKind = HmiRecipeViewKind.Table;
-        html = await renderer.ConvertAsync(screen, options: new() { CultureLcid = 1031 });
+        html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen, options: new() { CultureLcid = 1031 }));
         StringAssert.Contains(html, "font-family: TableContent;"); Assert.IsFalse(html.Contains("font-family: LocalizedCombo"));
         control.ViewKind = HmiRecipeViewKind.Selector; control.ComboBoxFont = null;
-        html = await renderer.ConvertAsync(screen, options: new() { CultureLcid = 1031 });
+        html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen, options: new() { CultureLcid = 1031 }));
         StringAssert.Contains(html, "font-family: TableContent;");
         Assert.AreEqual("NeutralCombo", combo.Name!.StaticValue); Assert.AreEqual(1, combo.LocalizedFonts.Count);
     }
@@ -167,6 +167,6 @@ public class RecipeControlStyleHtmlTests
         var layer = new HmiLayer();
         layer.Items.Add(control);
         screen.Layers.Add(layer);
-        return await new HmiScreenToHtmlConverter().ConvertAsync(screen);
+        return HtmlTestMarkup.WithoutScripts(await new HmiScreenToHtmlConverter().ConvertAsync(screen));
     }
 }

@@ -22,7 +22,7 @@ public class SymbolicListPaletteHtmlTests
         field.States.Add(new() { Value = 1, Text = HmiMultilingualText.FromText("Selected <A>"), ForegroundColor = HmiColor.FromArgb(255,255,0,0) });
         var screen = new HmiScreen(); var layer = new HmiLayer(); screen.Layers.Add(layer); layer.Items.Add(field);
         var renderer = new HmiScreenToHtmlConverter();
-        var html = await renderer.ConvertAsync(screen);
+        var html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen));
         var root = Regex.Match(html, readOnly ? "<input[^>]*id=\"Palette\"[^>]*>" : "<select[^>]*id=\"Palette\"[^>]*>").Value;
         StringAssert.Contains(root,"data-selection-foreground-color=\"rgba(17,34,51,0)\"");
         StringAssert.Contains(root,"data-selection-background-color=\"#445566\"");
@@ -35,13 +35,13 @@ public class SymbolicListPaletteHtmlTests
             StringAssert.Contains(options[0],"color: #778899;"); StringAssert.Contains(options[0],"background-color: #AABBCC;");
             StringAssert.Contains(options[1],"color: rgba(17,34,51,0);"); StringAssert.Contains(options[1],"background-color: #445566;");
             StringAssert.Contains(options[1],"selected=\"selected\""); StringAssert.Contains(options[0],"Other &amp; item");
-            field.SelectionForegroundColor = null; html = await renderer.ConvertAsync(screen);
+            field.SelectionForegroundColor = null; html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen));
             var selected = Regex.Matches(html,"<option[^>]*>.*?</option>").Last().Value;
             StringAssert.Contains(selected,"color: #778899;"); StringAssert.Contains(selected,"background-color: #445566;");
         }
         Assert.AreEqual(HmiColor.FromArgb(255,255,0,0),field.States[1].ForegroundColor); Assert.AreEqual(1d,field.Value.StaticValue);
         field.SelectionForegroundColor = null; field.SelectionBackgroundColor = null; field.ListForegroundColor = null; field.ListBackgroundColor = null;
-        html = await renderer.ConvertAsync(screen); Assert.IsFalse(html.Contains("data-selection-foreground-color=")); Assert.IsFalse(html.Contains("data-list-background-color="));
+        html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen)); Assert.IsFalse(html.Contains("data-selection-foreground-color=")); Assert.IsFalse(html.Contains("data-list-background-color="));
         if (!readOnly) StringAssert.Contains(Regex.Matches(html,"<option[^>]*>.*?</option>").Last().Value,"color: #FF0000;");
     }
 }

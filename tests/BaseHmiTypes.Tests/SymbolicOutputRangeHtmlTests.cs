@@ -18,17 +18,17 @@ public class SymbolicOutputRangeHtmlTests
         field.States.Add(new() { Value = 10, MaximumValue = 15, Text = HmiMultilingualText.FromText("Pre-selection\r\nMaintenance") });
         var screen = new HmiScreen(); var layer = new HmiLayer(); screen.Layers.Add(layer); layer.Items.Add(field);
         var renderer = new HmiScreenToHtmlConverter();
-        var html = await renderer.ConvertAsync(screen);
+        var html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen));
         StringAssert.Contains(html, "role=\"status\"");
         StringAssert.Contains(html, "white-space: pre-wrap");
         StringAssert.Contains(html, "Pre-selection\r\nMaintenance");
         Assert.IsFalse(html.Contains("<select"));
         field.Value = 99;
-        StringAssert.Contains(await renderer.ConvertAsync(screen), ">Fallback</div>");
+        StringAssert.Contains(HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen)), ">Fallback</div>");
         var coordinate = new HmiIOField { Name = "Coordinate", Text = HmiMultilingualText.FromText("0"), OutputFormat = "{I3}" };
         layer.Items.Add(coordinate);
-        StringAssert.Contains(await renderer.ConvertAsync(screen), "value=\"000\"");
+        StringAssert.Contains(HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen)), "value=\"000\"");
         coordinate.Text = HmiMultilingualText.FromText("-7");
-        StringAssert.Contains(await renderer.ConvertAsync(screen), "value=\"-007\"");
+        StringAssert.Contains(HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen)), "value=\"-007\"");
     }
 }

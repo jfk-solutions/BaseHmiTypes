@@ -45,7 +45,7 @@ public class ParameterHeaderGraphicHtmlTests
             control.ColumnDefinitions.Add(hidden);
             var screen = new HmiScreen(); var layer = new HmiLayer(); screen.Layers.Add(layer); layer.Items.Add(control);
             var project = new Project(available);
-            var html = await new HmiScreenToHtmlConverter().ConvertAsync(screen, project);
+            var html = HtmlTestMarkup.WithoutScripts(await new HmiScreenToHtmlConverter().ConvertAsync(screen, project));
             var heading = Regex.Match(html,"<th scope=\"col\"[\\s\\S]*?</th>").Value;
             var graphicMode = mode is 0 or 1 or 3;
             Assert.AreEqual(available && graphicMode, heading.Contains("data-parameter-header-graphic=\"true\""));
@@ -66,7 +66,7 @@ public class ParameterHeaderGraphicHtmlTests
         var control = new HmiDetailedParameterControl { ColumnHeaderType = headerType };
         control.ColumnDefinitions.Add(new HmiParameterColumn { HeaderText = HmiMultilingualText.FromText("Caption"), HeaderContentMode = 3, HeaderGraphic = new HmiImageSource { ImageId = "HeaderImage" } });
         var screen = new HmiScreen(); var layer = new HmiLayer(); screen.Layers.Add(layer); layer.Items.Add(control);
-        var project = new Project(true); var html = await new HmiScreenToHtmlConverter().ConvertAsync(screen,project);
+        var project = new Project(true); var html = HtmlTestMarkup.WithoutScripts(await new HmiScreenToHtmlConverter().ConvertAsync(screen,project));
         StringAssert.Contains(html,"data-parameter-column-header-definition");
         Assert.AreEqual(headerType == 2 ? 1 : 0,project.Calls);
         Assert.AreEqual(headerType != 0,html.Contains("<th scope=\"col\""));
@@ -86,7 +86,7 @@ public class ParameterHeaderGraphicHtmlTests
             control.ColumnDefinitions.Add(column);
             control.ColumnDefinitions.Add(new HmiParameterColumn { Visible=false,HeaderContentSpacing=7u,HeaderGraphicStretchMode=4 });
             var screen=new HmiScreen(); var layer=new HmiLayer();screen.Layers.Add(layer);layer.Items.Add(control);
-            var html=await new HmiScreenToHtmlConverter().ConvertAsync(screen);var heading=Regex.Match(html,"<th scope=\"col\"[\\s\\S]*?</th>").Value;
+            var html=HtmlTestMarkup.WithoutScripts(await new HmiScreenToHtmlConverter().ConvertAsync(screen));var heading=Regex.Match(html,"<th scope=\"col\"[\\s\\S]*?</th>").Value;
             Assert.AreEqual(mode==1&&spacing.HasValue,heading.Contains("margin-inline-end:"));
             if(mode==1&&spacing.HasValue) StringAssert.Contains(heading,$"margin-inline-end: {spacing}px;");
             if(mode!=2 && stretch is >=0 and <=3) StringAssert.Contains(heading,"object-fit: "+new[]{"none","fill","contain","cover"}[stretch.Value]+";");
