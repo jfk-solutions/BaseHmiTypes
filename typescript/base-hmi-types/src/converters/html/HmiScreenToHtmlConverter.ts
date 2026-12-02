@@ -2932,6 +2932,9 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   const canExport = rows !== undefined && rows.length > 0 && visible.length > 0 && toolbarButtons.some(canExportButton);
   const exportSelection = canExport &&
     resolveStaticValue(control.exportSelection, context, tryConvertFaceplateInt32Value) === 1;
+  const showStatusBar = flag(control.showStatusBar) === true;
+  const statusPanels = showStatusBar ? control.statusBarPanels.filter(panel => flag(panel.visible) !== false) : [];
+  const trackStatusCell = statusPanels.some(panel => panel.kind === "SelectedRow" || panel.kind === "SelectedColumn");
   const columnLabel = (column: HmiOnlineTableColumn) => {
     const text = column.caption?.getText(culture);
     return text?.trim() ? text : column.name;
@@ -2958,6 +2961,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
 
   html.push("<div");
   appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:hidden;");
+  if (trackStatusCell) html.push(" data-online-table-status-root");
   if (canExport) {
     appendAttribute(html, "data-online-table-headings", JSON.stringify(visible.map(columnLabel)));
     appendAttribute(html, "data-online-table-name", control.name);
@@ -3077,7 +3081,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
       }
       if (exportSelection)
         html.push(`<td data-online-table-selection><input type="checkbox" aria-label="Select row ${index + 1}"></td>`);
-      for (const column of visible) {
+      for (const [columnIndex, column] of visible.entries()) {
         const cell = column.name ? row.get(column.name) : undefined;
         const value = cell instanceof HmiOnlineTableCellValue ? cell.value : cell;
         const colors = getOnlineTableCellColors(column, value, cell instanceof HmiOnlineTableCellValue && cell.isUncertain);
@@ -3096,6 +3100,10 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
         const alignment = getStaticValue(column.alignment);
         if (alignment !== undefined) style.push(`text-align:${horizontalAlignmentToCss(alignment)};`);
         html.push("<td");
+        if (trackStatusCell) {
+          appendAttribute(html, "data-online-table-cell", String(columnIndex + 1));
+          appendAttribute(html, "tabindex", index === 0 && columnIndex === 0 ? "0" : "-1");
+        }
         appendAttribute(html, "style", style.join(""));
         html.push(">", escapeHtml(formatOnlineTableCell(column, value, context)), "</td>");
       }
@@ -3106,7 +3114,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   html.push("</table></div>");
   if (toolbarAfterTable) appendToolbar();
   if (sideToolbar) html.push("</div>");
-  if (flag(control.showStatusBar) === true) {
+  if (showStatusBar) {
     const status = rows === undefined ? "Archive data not loaded" :
       rows.length === 0 ? "No archive rows" : rows.length === 1 ? "1 row" : `${rows.length} rows`;
     const statusStyle = ["flex:none;padding:2px 4px;"];
@@ -3114,8 +3122,35 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     appendColorStyle(statusStyle, "color", control.statusBarForegroundColor);
     if (control.statusBarFont) appendFont(statusStyle, control.statusBarFont.getForCulture(culture));
     html.push('<div role="status"');
+    if (control.statusBarPanels.length > 0) {
+      statusStyle.push("display:flex;gap:.6em;overflow:auto;white-space:nowrap;");
+      appendAttribute(html, "aria-live", "off");
+    }
     appendAttribute(html, "style", statusStyle.join(""));
-    html.push(">", status, "</div>");
+    html.push(">");
+    if (!control.statusBarPanels.length) html.push(status);
+    for (const panel of statusPanels) {
+      html.push("<span");
+      appendAttribute(html, "data-online-table-status", panel.kind);
+      appendAttribute(html, "data-status-name", panel.name);
+      if (flag(control.showStatusBarTooltips) !== false)
+        appendAttribute(html, "title", panel.tooltip?.getText(culture));
+      const width = resolveStaticValue(panel.width, context, tryConvertFaceplateInt32Value);
+      if (flag(panel.autoSize) === false && width !== undefined && width > 0)
+        appendAttribute(html, "style", `flex:none;width:${toCss(width)}px;overflow:hidden;text-overflow:ellipsis;`);
+      html.push(">");
+      switch (panel.kind) {
+        case "Date": html.push('<hmi-online-table-clock part-type="date"></hmi-online-table-clock>'); break;
+        case "Time": html.push('<hmi-online-table-clock part-type="time"></hmi-online-table-clock>'); break;
+        case "SelectedRow": html.push("Row —"); break;
+        case "SelectedColumn": html.push("Column —"); break;
+        case "ConnectionState": html.push(status); break;
+        case "TimeBase": html.push("UTC"); break;
+        case "Text": html.push(escapeHtml(panel.text?.getText(culture) ?? "")); break;
+      }
+      html.push("</span>");
+    }
+    html.push("</div>");
   }
   html.push("</div>");
 }

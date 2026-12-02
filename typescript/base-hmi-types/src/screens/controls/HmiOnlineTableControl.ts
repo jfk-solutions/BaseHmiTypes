@@ -27,6 +27,7 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
   useToolbarBackgroundColor?: HmiProperty<boolean> | undefined;
   toolbarBackgroundColor?: HmiProperty<HmiColor> | undefined;
   showStatusBar?: HmiProperty<boolean> | undefined;
+  showStatusBarTooltips?: HmiProperty<boolean> | undefined;
   useStatusBarBackgroundColor?: HmiProperty<boolean> | undefined;
   statusBarBackgroundColor?: HmiProperty<HmiColor> | undefined;
   statusBarForegroundColor?: HmiProperty<HmiColor> | undefined;
@@ -47,6 +48,21 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
   exportFileNameChangeable?: HmiProperty<boolean> | undefined;
   readonly columns: HmiOnlineTableColumn[] = [];
   readonly toolbarButtons: HmiOnlineTableToolbarButton[] = [];
+  readonly statusBarPanels: HmiOnlineTableStatusBarPanel[] = [];
+}
+
+export type HmiOnlineTableStatusBarPanelKind = "Text" | "SelectedRow" | "SelectedColumn" | "ConnectionState" | "Date" | "Time" | "TimeBase";
+
+export interface HmiOnlineTableStatusBarPanel {
+  sourceId?: number | undefined;
+  name?: string | undefined;
+  iconId?: number | undefined;
+  kind: HmiOnlineTableStatusBarPanelKind;
+  visible?: HmiProperty<boolean> | undefined;
+  autoSize?: HmiProperty<boolean> | undefined;
+  width?: HmiProperty<number> | undefined;
+  text?: HmiMultilingualText | undefined;
+  tooltip?: HmiMultilingualText | undefined;
 }
 
 export interface HmiOnlineTableColumn {
