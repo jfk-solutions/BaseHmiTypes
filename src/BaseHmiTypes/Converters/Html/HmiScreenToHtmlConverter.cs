@@ -2930,6 +2930,8 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendOnlineTableControl(StringBuilder html, HmiOnlineTableControl control, HmiHtmlConvertContext context)
     {
         var culture = context.CultureInfo;
+        var rows = context.Options.OnlineTableRows?.Invoke(control);
+        var showRowLabels = rows is not null && control.ShowRowLabels is not null && ResolveStaticValue(control.ShowRowLabels, context);
         var columns = control.Columns.Where(column => column.IsTimeColumn).ToList();
         var valuesByTime = control.Columns.Where(column => !column.IsTimeColumn)
             .ToLookup(column => column.TimeColumnName, StringComparer.Ordinal);
@@ -2986,6 +2988,8 @@ public partial class HmiScreenToHtmlConverter
         if (visible.Length > 0 && (control.ShowColumnHeaders is null || ResolveStaticValue(control.ShowColumnHeaders, context)))
         {
             html.Append("<thead><tr>");
+            if (showRowLabels)
+                html.Append("<th scope=\"col\" aria-label=\"Row\"></th>");
             foreach (var column in visible)
             {
                 var label = column.Caption?.GetText(culture);
@@ -3006,10 +3010,59 @@ public partial class HmiScreenToHtmlConverter
             }
             html.Append("</tr></thead>");
         }
+        if (rows is { Count: > 0 } && visible.Length > 0)
+        {
+            html.Append("<tbody>");
+            var rowNumber = 0;
+            foreach (var row in rows)
+            {
+                rowNumber++;
+                html.Append("<tr>");
+                if (showRowLabels)
+                {
+                    html.Append("<th scope=\"row\"");
+                    AppendAttribute(html, "style", header.ToString());
+                    html.Append('>').Append(rowNumber.ToString(CultureInfo.InvariantCulture)).Append("</th>");
+                }
+                foreach (var column in visible)
+                {
+                    html.Append("<td style=\"padding:2px 4px;white-space:nowrap;\">");
+                    if (column.Name is { Length: > 0 } name && row.TryGetValue(name, out var value))
+                        html.Append(WebUtility.HtmlEncode(FormatOnlineTableCell(column, value, context)));
+                    html.Append("</td>");
+                }
+                html.Append("</tr>");
+            }
+            html.Append("</tbody>");
+        }
         html.Append("</table></div>");
         if (control.ShowStatusBar is not null && ResolveStaticValue(control.ShowStatusBar, context))
-            html.Append("<div role=\"status\" style=\"flex:none;padding:2px 4px;\">Archive data not loaded</div>");
+            html.Append("<div role=\"status\" style=\"flex:none;padding:2px 4px;\">")
+                .Append(rows is null ? "Archive data not loaded" :
+                    rows.Count == 0 ? "No archive rows" : rows.Count == 1 ? "1 row" :
+                    rows.Count.ToString(CultureInfo.InvariantCulture) + " rows")
+                .Append("</div>");
         html.Append("</div>");
+    }
+
+    private static string? FormatOnlineTableCell(HmiOnlineTableColumn column, object? value, HmiHtmlConvertContext context)
+    {
+        if (column.IsTimeColumn && value is DateTimeOffset timestamp)
+        {
+            var showDate = column.ShowDate is null || ResolveStaticValue(column.ShowDate, context);
+            return timestamp.UtcDateTime.ToString(showDate ? "yyyy-MM-dd HH:mm:ss.fff 'UTC'" : "HH:mm:ss.fff 'UTC'", CultureInfo.InvariantCulture);
+        }
+
+        return value switch
+        {
+            string text => text,
+            bool flag => flag ? "true" : "false",
+            double number when double.IsFinite(number) => number.ToString(CultureInfo.InvariantCulture),
+            float number when float.IsFinite(number) => number.ToString(CultureInfo.InvariantCulture),
+            sbyte or byte or short or ushort or int or uint or long or ulong or decimal =>
+                Convert.ToString(value, CultureInfo.InvariantCulture),
+            _ => null
+        };
     }
 
     private static void AppendDataGridControl(StringBuilder html, HmiDataGridControl dataGridControl, HmiHtmlConvertContext context)

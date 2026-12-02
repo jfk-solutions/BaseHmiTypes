@@ -10,6 +10,7 @@ public class HmiOnlineTableControl : HmiControlWindowBase
     public HmiMultilingualText? Caption { get; set; }
     public HmiProperty<bool>? ShowTitle { get; set; }
     public HmiProperty<bool>? ShowColumnHeaders { get; set; }
+    public HmiProperty<bool>? ShowRowLabels { get; set; }
     public HmiProperty<bool>? ShowToolbar { get; set; }
     public HmiProperty<bool>? ShowToolbarTooltips { get; set; }
     public HmiProperty<bool>? ShowStatusBar { get; set; }

@@ -1,4 +1,5 @@
 using BaseHmiTypes.Screens.Base;
+using BaseHmiTypes.Screens.Controls;
 
 namespace BaseHmiTypes.Converters.Html;
 
@@ -14,6 +15,11 @@ public class HmiHtmlConvertOptions
     public int? CultureLcid { get; set; }
     /// <summary>Optional tag value snapshot for rendering mapped properties.</summary>
     public IReadOnlyDictionary<string, object?>? TagValues { get; set; }
+    /// <summary>
+    /// Supplies a table snapshot in display order. Row keys are saved column names. A null result
+    /// means the archive is unavailable. Use DateTimeOffset for timestamps and scalar values for cells.
+    /// </summary>
+    public Func<HmiOnlineTableControl, IReadOnlyList<IReadOnlyDictionary<string, object?>>?>? OnlineTableRows { get; set; }
     /// <summary>How the target visualization selects a row when a multi-bit mapping is active.</summary>
     public HmiMultiBitSelection MultiBitSelection { get; set; }
     /// <summary>Optional instance-aware resolution. A null result suppresses project fallback.</summary>
