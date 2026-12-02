@@ -372,16 +372,16 @@ export class HmiScreenToHtmlConverter {
       await appendToggleSwitch(html, item, project, context, signal);
     } else if (item instanceof HmiCheckBoxGroup) {
       reportItemDiagnostic(item, context, "HmiCheckBoxGroup", false);
-      await appendSelectionGroup(html, "hmi-checkbox-group", item, project, context, signal);
+      await appendSelectionGroup(html, "hmi-checkbox-group", item, project, screenStack, context, signal);
     } else if (item instanceof HmiRadioButtonGroup) {
       reportItemDiagnostic(item, context, "HmiRadioButtonGroup", false);
-      await appendSelectionGroup(html, "hmi-radio-button-group", item, project, context, signal);
+      await appendSelectionGroup(html, "hmi-radio-button-group", item, project, screenStack, context, signal);
     } else if (item instanceof HmiComboBox) {
       reportItemDiagnostic(item, context, "HmiComboBox", false);
-      await appendSelectionList(html, item, project, context, signal);
+      await appendSelectionList(html, item, project, screenStack, context, signal);
     } else if (item instanceof HmiListBox) {
       reportItemDiagnostic(item, context, "HmiListBox", false);
-      await appendSelectionList(html, item, project, context, signal);
+      await appendSelectionList(html, item, project, screenStack, context, signal);
     } else if (item instanceof HmiButton) {
       reportItemDiagnostic(item, context, "HmiButton", false);
       await appendButton(html, item, project, context, signal);
@@ -390,7 +390,7 @@ export class HmiScreenToHtmlConverter {
       appendInput(html, item, context);
     } else if (item instanceof HmiSymbolicIOField) {
       reportItemDiagnostic(item, context, "HmiSymbolicIOField", false);
-      await appendSymbolicInput(html, item, project, context, signal);
+      await appendSymbolicInput(html, item, project, screenStack, context, signal);
     } else if (item instanceof HmiTextBox) {
       reportItemDiagnostic(item, context, "HmiTextBox", false);
       appendTextBox(html, item, context);
@@ -5400,6 +5400,7 @@ async function appendSymbolicInput(
   html: string[],
   symbolicIoField: HmiSymbolicIOField,
   project: IHmiProject | undefined,
+  screenStack: ReadonlySet<HmiScreenBase>,
   context: HmiHtmlConvertContext,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -5409,7 +5410,7 @@ async function appendSymbolicInput(
     ? resolveStaticValue(context.effectiveProperties.resolve(symbolicIoField, "DisabledForegroundColor", symbolicIoField.disabledForegroundColor),
       context, tryConvertFaceplateColorValue)
     : undefined;
-  const textList = await resolveSymbolicTextList(symbolicIoField, project, context, signal);
+  const textList = await resolveSymbolicTextList(symbolicIoField, project, screenStack, context, signal);
   const graphicListReference = resolveTagSnapshotValue(symbolicIoField.graphicListReference, context,
     value => typeof value === "string" ? value : undefined);
   const graphicList = symbolicIoField.states.length === 0 && textList === undefined && project !== undefined
@@ -5614,18 +5615,27 @@ function getSortedTextListStates(rows: readonly HmiState[], sort: HmiTextListSor
 }
 
 async function resolveSymbolicTextList(
-  field: HmiSymbolicIOField, project: IHmiProject | undefined, context: HmiHtmlConvertContext, signal?: AbortSignal,
+  field: HmiSymbolicIOField, project: IHmiProject | undefined, screenStack: ReadonlySet<HmiScreenBase>, context: HmiHtmlConvertContext, signal?: AbortSignal,
 ): Promise<HmiTextList | undefined> {
   const convertReference = (value: unknown) => typeof value === "string" ? value : undefined;
   const savedReference = resolveStaticValue(field.resourceList, context, convertReference);
   const reference = tryResolveTagSnapshotValue(field.resourceList, context, convertReference);
   if (project !== undefined && reference?.trim() && reference !== savedReference) {
-    const previewList = await resolveProjectList(reference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
+    const previewList = await resolveProjectTextList(reference, project, screenStack, signal);
     if (previewList !== undefined) return previewList;
   }
   if (field.states.length !== 0) return undefined;
   if (field.textList !== undefined) return field.textList;
-  return project === undefined ? undefined : resolveProjectList(savedReference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
+  return project === undefined ? undefined : resolveProjectTextList(savedReference, project, screenStack, signal);
+}
+
+function resolveProjectTextList(reference: string | undefined, project: IHmiProject, screenStack: ReadonlySet<HmiScreenBase>,
+  signal?: AbortSignal): Promise<HmiTextList | undefined> {
+  if (!reference?.trim()) return Promise.resolve(undefined);
+  const containingScreen = project.getReferencedTextList ? Array.from(screenStack).pop() : undefined;
+  return containingScreen && project.getReferencedTextList
+    ? project.getReferencedTextList(containingScreen, reference, signal)
+    : resolveProjectList(reference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
 }
 
 async function resolveProjectList<T>(reference: string | undefined, project: IHmiProject, kind: HmiProjectItemKind,
@@ -5826,10 +5836,11 @@ async function appendSelectionGroup(
   elementName: string,
   selectionGroup: HmiSelectionGroupBase,
   project: IHmiProject | undefined,
+  screenStack: ReadonlySet<HmiScreenBase>,
   context: HmiHtmlConvertContext,
   signal?: AbortSignal,
 ): Promise<void> {
-  const textRows = await resolveSelectionGroupTextRows(selectionGroup, project, context, signal);
+  const textRows = await resolveSelectionGroupTextRows(selectionGroup, project, screenStack, context, signal);
   html.push(`<${elementName}`);
   appendCommonAttributes(html, selectionGroup, context);
   const background = context.effectiveProperties.resolve(selectionGroup, "BackgroundColor", selectionGroup.backgroundColor);
@@ -5894,8 +5905,8 @@ function appendSelectionGroupCaption(html: string[], text: HmiMultilingualText |
 }
 
 async function resolveSelectionGroupTextRows(selectionGroup: HmiSelectionGroupBase,
-  project: IHmiProject | undefined, context: HmiHtmlConvertContext, signal?: AbortSignal): Promise<HmiTextListEntry[]> {
-  const list = await resolveSelectionTextList(selectionGroup, project, context, signal);
+  project: IHmiProject | undefined, screenStack: ReadonlySet<HmiScreenBase>, context: HmiHtmlConvertContext, signal?: AbortSignal): Promise<HmiTextListEntry[]> {
+  const list = await resolveSelectionTextList(selectionGroup, project, screenStack, context, signal);
   const limit = list?.rangeType === HmiListRangeType.Binary ? 32 : list?.rangeType === HmiListRangeType.Bit ? 2 : 0;
   if (list === undefined || limit === 0) return [];
 
@@ -5909,20 +5920,21 @@ async function resolveSelectionGroupTextRows(selectionGroup: HmiSelectionGroupBa
 }
 
 async function resolveSelectionTextList(selectionGroup: HmiSelectionGroupBase,
-  project: IHmiProject | undefined, context: HmiHtmlConvertContext, signal?: AbortSignal): Promise<HmiTextList | undefined> {
+  project: IHmiProject | undefined, screenStack: ReadonlySet<HmiScreenBase>, context: HmiHtmlConvertContext, signal?: AbortSignal): Promise<HmiTextList | undefined> {
   if (project === undefined || selectionGroup.textListReference === undefined) return undefined;
   const reference = resolveTagSnapshotValue(selectionGroup.textListReference, context, value => typeof value === "string" ? value : undefined);
-  return resolveProjectList(reference, project, HmiProjectItemKind.TextList, project.getTextList.bind(project), signal);
+  return resolveProjectTextList(reference, project, screenStack, signal);
 }
 
 async function appendSelectionList(
   html: string[],
   selectionGroup: HmiSelectionGroupBase,
   project: IHmiProject | undefined,
+  screenStack: ReadonlySet<HmiScreenBase>,
   context: HmiHtmlConvertContext,
   signal?: AbortSignal,
 ): Promise<void> {
-  const list = await resolveSelectionTextList(selectionGroup, project, context, signal);
+  const list = await resolveSelectionTextList(selectionGroup, project, screenStack, context, signal);
   const binaryList = list?.rangeType === HmiListRangeType.Binary;
   let linkedRows = list === undefined ? [] : createTextListStates(list);
   if (binaryList || list?.rangeType === HmiListRangeType.Bit) {

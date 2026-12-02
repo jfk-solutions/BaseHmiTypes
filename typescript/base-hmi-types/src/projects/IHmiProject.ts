@@ -71,6 +71,8 @@ export interface IHmiScriptProvider {
 
 export interface IHmiTextListProvider {
   getTextList(id: string, signal?: AbortSignal): Promise<HmiTextList | undefined>;
+  /** Resolves an ID or unique name in the namespace of the containing screen. */
+  getReferencedTextList?(containingScreen: HmiScreenBase, reference: string, signal?: AbortSignal): Promise<HmiTextList | undefined>;
 }
 
 export interface IHmiGraphicListProvider {
