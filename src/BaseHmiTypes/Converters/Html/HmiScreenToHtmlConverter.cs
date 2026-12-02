@@ -2946,6 +2946,12 @@ public partial class HmiScreenToHtmlConverter
             .OrderBy(column => column.SortIndex!.StaticValue).ToArray();
         var showSortIcon = ResolveStaticValue(control.ShowSortIcon, context);
         var showSortIndex = ResolveStaticValue(control.ShowSortIndex, context);
+        var sortTrigger = ResolveStaticValue(control.ColumnHeaderSortTrigger, context);
+        var showHeaders = control.ShowColumnHeaders is null || ResolveStaticValue(control.ShowColumnHeaders, context);
+        var sortable = sortTrigger is 1 or 2 && showHeaders && rows is { Count: > 0 };
+        var rankColumns = sortable ? visible.Concat(sortColumns).Where(column => !string.IsNullOrEmpty(column.Name)).Distinct().ToArray() : [];
+        var ranks = rankColumns.Length == 0 ? null : GetOnlineTableSortRanks(rows!, rankColumns);
+        var alternateRows = ResolveStaticValue(control.UseAlternatingRowColors, context);
         var toolbarButtons = control.ShowToolbar is not null && ResolveStaticValue(control.ShowToolbar, context)
             ? control.ToolbarButtons.Where(button => button.Visible is null || ResolveStaticValue(button.Visible, context)).ToArray()
             : [];
@@ -2964,6 +2970,11 @@ public partial class HmiScreenToHtmlConverter
         AppendColorStyle(content, "background-color", control.ContentBackgroundColor);
         AppendColorStyle(content, "color", control.ContentForegroundColor);
         AppendFontStyle(content, control.ContentFont?.GetForCulture(culture?.LCID));
+        if (ranks is not null && alternateRows)
+        {
+            AppendColorStyle(content, "--online-table-stripe-bg", control.AlternatingRowBackgroundColor);
+            AppendColorStyle(content, "--online-table-stripe-fg", control.AlternatingRowForegroundColor);
+        }
         var header = new StringBuilder("padding:2px 4px;white-space:nowrap;");
         AppendColorStyle(header, "background-color", control.HeaderBackgroundColor);
         AppendColorStyle(header, "color", control.HeaderForegroundColor);
@@ -3015,8 +3026,17 @@ public partial class HmiScreenToHtmlConverter
 
         html.Append("<div");
         AppendAttribute(html, "style", content.ToString());
+        if (ranks is not null)
+        {
+            AppendAttribute(html, "data-online-table-sort-trigger", sortTrigger.ToString(CultureInfo.InvariantCulture));
+            AppendAttribute(html, "data-online-table-sort-sequence", ResolveStaticValue(control.ColumnSortSequence, context) == 1 ? "1" : "0");
+            AppendAttribute(html, "data-online-table-sort-icon-visible", showSortIcon ? "true" : "false");
+            AppendAttribute(html, "data-online-table-sort-index-visible", showSortIndex ? "true" : "false");
+            AppendAttribute(html, "data-online-table-sort-order", System.Text.Json.JsonSerializer.Serialize(sortColumns.Select(column =>
+                new[] { Array.IndexOf(rankColumns, column), column.SortDirection!.StaticValue })));
+        }
         html.Append("><table style=\"border-collapse:collapse;min-width:100%;\">");
-        if (visible.Length > 0 && (control.ShowColumnHeaders is null || ResolveStaticValue(control.ShowColumnHeaders, context)))
+        if (visible.Length > 0 && showHeaders)
         {
             html.Append("<thead><tr>");
             if (showRowLabels)
@@ -3035,11 +3055,20 @@ public partial class HmiScreenToHtmlConverter
                 AppendAttribute(html, "data-time-column", column.TimeColumnName);
                 AppendAttribute(html, "data-source-name", column.DataSourceName);
                 AppendAttribute(html, "aria-label", label);
+                var rankColumn = Array.IndexOf(rankColumns, column);
+                if (rankColumn >= 0)
+                    AppendAttribute(html, "data-online-table-sort", rankColumn.ToString(CultureInfo.InvariantCulture));
                 var sorted = sortColumns.Contains(column);
                 var descending = column.SortDirection?.StaticValue == 2;
                 if (sorted && column == sortColumns[0])
                     AppendAttribute(html, "aria-sort", descending ? "descending" : "ascending");
                 html.Append('>');
+                if (rankColumn >= 0)
+                {
+                    html.Append("<button type=\"button\"");
+                    AppendAttribute(html, "aria-label", label);
+                    html.Append('>');
+                }
                 if (column.HideTitleText is null || !ResolveStaticValue(column.HideTitleText, context))
                     html.Append(WebUtility.HtmlEncode(label));
                 if (sorted && showSortIcon)
@@ -3048,13 +3077,14 @@ public partial class HmiScreenToHtmlConverter
                 if (sorted && showSortIndex)
                     html.Append("<span data-online-table-sort-index style=\"margin-inline-start:.3em;\">")
                         .Append(column.SortIndex!.StaticValue.ToString(CultureInfo.InvariantCulture)).Append("</span>");
+                if (rankColumn >= 0)
+                    html.Append("</button>");
                 html.Append("</th>");
             }
             html.Append("</tr></thead>");
         }
         if (rows is { Count: > 0 } && visible.Length > 0)
         {
-            var alternateRows = ResolveStaticValue(control.UseAlternatingRowColors, context);
             var useColumnBackground = ResolveStaticValue(control.UseColumnBackgroundColors, context);
             var useColumnForeground = ResolveStaticValue(control.UseColumnForegroundColors, context);
             var grid = new StringBuilder("padding:2px 4px;white-space:nowrap;");
@@ -3070,10 +3100,17 @@ public partial class HmiScreenToHtmlConverter
 
             html.Append("<tbody>");
             var rowNumber = 0;
-            foreach (var row in SortOnlineTableRows(rows, sortColumns))
+            foreach (var (row, originalIndex) in SortOnlineTableRows(rows, sortColumns))
             {
                 rowNumber++;
-                html.Append("<tr>");
+                html.Append("<tr");
+                if (ranks is not null)
+                {
+                    AppendAttribute(html, "data-online-table-row-order", originalIndex.ToString(CultureInfo.InvariantCulture));
+                    AppendAttribute(html, "data-online-table-ranks", string.Join(",", ranks.Select(rank =>
+                        rank[originalIndex].ToString(CultureInfo.InvariantCulture))));
+                }
+                html.Append('>');
                 if (showRowLabels)
                 {
                     html.Append("<th scope=\"row\"");
@@ -3095,12 +3132,19 @@ public partial class HmiScreenToHtmlConverter
                     var colors = GetOnlineTableCellColors(column, value, annotated?.IsUncertain == true);
                     var alternate = alternateRows && rowNumber % 2 == 0;
                     var style = new StringBuilder(grid.ToString());
-                    var background = colors?.BackgroundColor ?? (useColumnBackground ? column.BackgroundColor : null) ??
-                        (alternate ? control.AlternatingRowBackgroundColor : null);
-                    var foreground = colors?.ForegroundColor ?? (useColumnForeground ? column.ForegroundColor : null) ??
-                        (alternate ? control.AlternatingRowForegroundColor : null);
+                    var background = colors?.BackgroundColor ?? (useColumnBackground ? column.BackgroundColor : null);
+                    var foreground = colors?.ForegroundColor ?? (useColumnForeground ? column.ForegroundColor : null);
+                    if (ranks is null && alternate)
+                    {
+                        background ??= control.AlternatingRowBackgroundColor;
+                        foreground ??= control.AlternatingRowForegroundColor;
+                    }
                     AppendColorStyle(style, "background-color", background);
                     AppendColorStyle(style, "color", foreground);
+                    if (ranks is not null && alternateRows && background?.StaticValue is null)
+                        style.Append("background-color:var(--online-table-row-bg,transparent);");
+                    if (ranks is not null && alternateRows && foreground?.StaticValue is null)
+                        style.Append("color:var(--online-table-row-fg,inherit);");
                     if (TryGetStaticValue(column.Alignment, out var alignment))
                         style.Append("text-align:").Append(ToCss(alignment)).Append(';');
                     html.Append("<td");
@@ -3123,40 +3167,65 @@ public partial class HmiScreenToHtmlConverter
         html.Append("</div>");
     }
 
-    private static IEnumerable<IReadOnlyDictionary<string, object?>> SortOnlineTableRows(
+    private static IEnumerable<(IReadOnlyDictionary<string, object?> Row, int Index)> SortOnlineTableRows(
         IReadOnlyList<IReadOnlyDictionary<string, object?>> rows, HmiOnlineTableColumn[] columns)
     {
-        IOrderedEnumerable<IReadOnlyDictionary<string, object?>>? sorted = null;
+        var indexed = rows.Select((row, index) => (Row: row, Index: index));
+        IOrderedEnumerable<(IReadOnlyDictionary<string, object?> Row, int Index)>? sorted = null;
         foreach (var column in columns)
         {
             var descending = column.SortDirection?.StaticValue == 2;
-            var comparer = Comparer<(int Kind, object? Value)>.Create((left, right) =>
-            {
-                if (left.Kind == 0 || right.Kind == 0) return right.Kind.CompareTo(left.Kind);
-                if (descending) (left, right) = (right, left);
-                var kinds = left.Kind.CompareTo(right.Kind);
-                if (kinds != 0) return kinds;
-                return left.Value is string text ? string.CompareOrdinal(text, (string)right.Value!) :
-                    ((IComparable)left.Value!).CompareTo(right.Value);
-            });
-            (int Kind, object? Value) Key(IReadOnlyDictionary<string, object?> row)
-            {
-                if (!row.TryGetValue(column.Name!, out var value)) return default;
-                if (value is HmiOnlineTableCellValue cell) value = cell.Value;
-                switch (value)
-                {
-                    case string text: return (2, text);
-                    case DateTimeOffset time: return (1, (double)time.ToUnixTimeMilliseconds());
-                    case bool flag: return (3, flag);
-                    case sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal:
-                        var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
-                        return double.IsFinite(number) ? (1, number) : default;
-                    default: return default;
-                }
-            }
-            sorted = sorted is null ? rows.OrderBy(Key, comparer) : sorted.ThenBy(Key, comparer);
+            var comparer = Comparer<(int Kind, object? Value)>.Create((left, right) => CompareOnlineTableSortKeys(left, right, descending));
+            (int, object?) Key((IReadOnlyDictionary<string, object?> Row, int Index) entry) => GetOnlineTableSortKey(entry.Row, column.Name!);
+            sorted = sorted is null ? indexed.OrderBy(Key, comparer) : sorted.ThenBy(Key, comparer);
         }
-        return sorted ?? (IEnumerable<IReadOnlyDictionary<string, object?>>)rows;
+        return sorted ?? indexed;
+    }
+
+    private static int[][] GetOnlineTableSortRanks(IReadOnlyList<IReadOnlyDictionary<string, object?>> rows, HmiOnlineTableColumn[] columns)
+    {
+        var comparer = Comparer<(int Kind, object? Value)>.Create((left, right) => CompareOnlineTableSortKeys(left, right, false));
+        return columns.Select(column =>
+        {
+            var rankByRow = new int[rows.Count];
+            var previous = default((int Kind, object? Value));
+            var rank = 0;
+            foreach (var (key, index) in rows.Select((row, index) => (Key: GetOnlineTableSortKey(row, column.Name!), Index: index))
+                .OrderBy(entry => entry.Key, comparer))
+            {
+                if (key.Kind == 0) break;
+                if (CompareOnlineTableSortKeys(previous, key, false) != 0) rank++;
+                rankByRow[index] = rank;
+                previous = key;
+            }
+            return rankByRow;
+        }).ToArray();
+    }
+
+    private static (int Kind, object? Value) GetOnlineTableSortKey(IReadOnlyDictionary<string, object?> row, string name)
+    {
+        if (!row.TryGetValue(name, out var value)) return default;
+        if (value is HmiOnlineTableCellValue cell) value = cell.Value;
+        switch (value)
+        {
+            case string text: return (2, text);
+            case DateTimeOffset time: return (1, (double)time.ToUnixTimeMilliseconds());
+            case bool flag: return (3, flag);
+            case sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal:
+                var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                return double.IsFinite(number) ? (1, number) : default;
+            default: return default;
+        }
+    }
+
+    private static int CompareOnlineTableSortKeys((int Kind, object? Value) left, (int Kind, object? Value) right, bool descending)
+    {
+        if (left.Kind == 0 || right.Kind == 0) return right.Kind.CompareTo(left.Kind);
+        if (descending) (left, right) = (right, left);
+        var kinds = left.Kind.CompareTo(right.Kind);
+        if (kinds != 0) return kinds;
+        return left.Value is string text ? string.CompareOrdinal(text, (string)right.Value!) :
+            ((IComparable)left.Value!).CompareTo(right.Value);
     }
 
     private static HmiOnlineTableCellColorRule? GetOnlineTableCellColors(HmiOnlineTableColumn column, object? value, bool uncertain)

@@ -11,6 +11,8 @@ public class HmiOnlineTableControl : HmiControlWindowBase
     public HmiProperty<bool>? ShowTitle { get; set; }
     public HmiProperty<bool>? ShowColumnHeaders { get; set; }
     public HmiProperty<bool>? ShowRowLabels { get; set; }
+    public HmiProperty<int>? ColumnHeaderSortTrigger { get; set; }
+    public HmiProperty<int>? ColumnSortSequence { get; set; }
     public HmiProperty<bool>? ShowSortIcon { get; set; }
     public HmiProperty<bool>? ShowSortIndex { get; set; }
     public HmiProperty<bool>? ShowToolbar { get; set; }

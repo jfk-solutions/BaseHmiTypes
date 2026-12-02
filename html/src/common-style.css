@@ -169,3 +169,26 @@ input[data-hmi-slider]::-moz-range-track {
   background-color: var(--hmi-alarm-alternating-row-background, inherit);
   color: var(--hmi-alarm-alternating-row-foreground, inherit);
 }
+
+[data-online-table-sort-trigger] tbody tr:nth-child(even) {
+  --online-table-row-bg: var(--online-table-stripe-bg, transparent);
+  --online-table-row-fg: var(--online-table-stripe-fg, inherit);
+}
+
+th[data-online-table-sort] > button {
+  display: block;
+  width: 100%;
+  min-height: 1em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+th[data-online-table-sort] [data-online-table-sort-icon],
+th[data-online-table-sort] [data-online-table-sort-index] {
+  margin-inline-start: .3em;
+}
