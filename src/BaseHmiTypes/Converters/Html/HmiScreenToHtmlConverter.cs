@@ -208,19 +208,19 @@ public partial class HmiScreenToHtmlConverter
                 break;
             case HmiCheckBoxGroup checkBoxGroup:
                 ReportItemDiagnostic(item, context, "HmiCheckBoxGroup", false);
-                await AppendSelectionGroupAsync(html, "hmi-checkbox-group", checkBoxGroup, project, context, cancellationToken).ConfigureAwait(false);
+                await AppendSelectionGroupAsync(html, "hmi-checkbox-group", checkBoxGroup, project, screenStack[^1], context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiRadioButtonGroup radioButtonGroup:
                 ReportItemDiagnostic(item, context, "HmiRadioButtonGroup", false);
-                await AppendSelectionGroupAsync(html, "hmi-radio-button-group", radioButtonGroup, project, context, cancellationToken).ConfigureAwait(false);
+                await AppendSelectionGroupAsync(html, "hmi-radio-button-group", radioButtonGroup, project, screenStack[^1], context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiComboBox comboBox:
                 ReportItemDiagnostic(item, context, "HmiComboBox", false);
-                await AppendSelectionListAsync(html, comboBox, project, context, cancellationToken).ConfigureAwait(false);
+                await AppendSelectionListAsync(html, comboBox, project, screenStack[^1], context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiListBox listBox:
                 ReportItemDiagnostic(item, context, "HmiListBox", false);
-                await AppendSelectionListAsync(html, listBox, project, context, cancellationToken).ConfigureAwait(false);
+                await AppendSelectionListAsync(html, listBox, project, screenStack[^1], context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiButton button:
                 ReportItemDiagnostic(item, context, "HmiButton", false);
@@ -232,7 +232,7 @@ public partial class HmiScreenToHtmlConverter
                 break;
             case HmiSymbolicIOField symbolicIoField:
                 ReportItemDiagnostic(item, context, "HmiSymbolicIOField", false);
-                await AppendSymbolicInputAsync(html, symbolicIoField, project, context, cancellationToken).ConfigureAwait(false);
+                await AppendSymbolicInputAsync(html, symbolicIoField, project, screenStack[^1], context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiTextBox textBox:
                 ReportItemDiagnostic(item, context, "HmiTextBox", false);
@@ -4980,6 +4980,7 @@ public partial class HmiScreenToHtmlConverter
         StringBuilder html,
         HmiSymbolicIOField symbolicIoField,
         IHmiProject? project,
+        HmiScreenBase containingScreen,
         HmiHtmlConvertContext context,
         CancellationToken cancellationToken)
     {
@@ -4990,7 +4991,7 @@ public partial class HmiScreenToHtmlConverter
         {
             disabledForeground = ResolveStaticValue(disabledForegroundProperty, context);
         }
-        var textList = await ResolveSymbolicTextListAsync(symbolicIoField, project, context, cancellationToken).ConfigureAwait(false);
+        var textList = await ResolveSymbolicTextListAsync(symbolicIoField, project, containingScreen, context, cancellationToken).ConfigureAwait(false);
         var graphicListReference = ResolveTagSnapshotValue(symbolicIoField.GraphicListReference, context, allowTypeConversion: false);
         var graphicList = symbolicIoField.States.Count == 0 && textList is null && project is not null
             ? await ResolveProjectListAsync(graphicListReference, project,
@@ -5190,13 +5191,13 @@ public partial class HmiScreenToHtmlConverter
     }
 
     private static async ValueTask<HmiTextList?> ResolveSymbolicTextListAsync(
-        HmiSymbolicIOField field, IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
+        HmiSymbolicIOField field, IHmiProject? project, HmiScreenBase containingScreen, HmiHtmlConvertContext context, CancellationToken cancellationToken)
     {
         var savedReference = ResolveStaticValue(field.ResourceList, context);
         if (project is not null &&
             TryResolveTagSnapshotValue(field.ResourceList, context, allowTypeConversion: false, out var reference) &&
             !string.IsNullOrWhiteSpace(reference) && reference != savedReference &&
-            await ResolveProjectListAsync(reference, project, HmiProjectItemKind.TextList, project.GetTextListAsync, cancellationToken)
+            await ResolveProjectTextListAsync(reference, project, containingScreen, cancellationToken)
                 .ConfigureAwait(false) is { } previewList)
             return previewList;
 
@@ -5204,8 +5205,16 @@ public partial class HmiScreenToHtmlConverter
             return null;
         if (field.TextList is { } attached)
             return attached;
-        return project is null ? null : await ResolveProjectListAsync(savedReference, project,
-            HmiProjectItemKind.TextList, project.GetTextListAsync, cancellationToken).ConfigureAwait(false);
+        return project is null ? null : await ResolveProjectTextListAsync(savedReference, project, containingScreen, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static ValueTask<HmiTextList?> ResolveProjectTextListAsync(string? reference, IHmiProject project,
+        HmiScreenBase containingScreen, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(reference)) return new((HmiTextList?)null);
+        return project is IHmiScopedTextListLookup scoped
+            ? scoped.GetReferencedTextListAsync(containingScreen, reference, cancellationToken)
+            : ResolveProjectListAsync(reference, project, HmiProjectItemKind.TextList, project.GetTextListAsync, cancellationToken);
     }
 
     private static async ValueTask<T?> ResolveProjectListAsync<T>(string? reference, IHmiProject project,
@@ -5427,10 +5436,11 @@ public partial class HmiScreenToHtmlConverter
         string elementName,
         HmiSelectionGroupBase selectionGroup,
         IHmiProject? project,
+        HmiScreenBase containingScreen,
         HmiHtmlConvertContext context,
         CancellationToken cancellationToken)
     {
-        var textRows = await ResolveSelectionGroupTextRowsAsync(selectionGroup, project, context, cancellationToken).ConfigureAwait(false);
+        var textRows = await ResolveSelectionGroupTextRowsAsync(selectionGroup, project, containingScreen, context, cancellationToken).ConfigureAwait(false);
         html.Append('<').Append(elementName);
         AppendCommonAttributes(html, selectionGroup, context);
         var surfaceBackground = context.EffectiveProperties.Resolve(selectionGroup,
@@ -5516,9 +5526,9 @@ public partial class HmiScreenToHtmlConverter
     }
 
     private static async ValueTask<HmiTextListEntry[]> ResolveSelectionGroupTextRowsAsync(
-        HmiSelectionGroupBase selectionGroup, IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
+        HmiSelectionGroupBase selectionGroup, IHmiProject? project, HmiScreenBase containingScreen, HmiHtmlConvertContext context, CancellationToken cancellationToken)
     {
-        var list = await ResolveSelectionTextListAsync(selectionGroup, project, context, cancellationToken).ConfigureAwait(false);
+        var list = await ResolveSelectionTextListAsync(selectionGroup, project, containingScreen, context, cancellationToken).ConfigureAwait(false);
         var limit = list?.RangeType switch
         {
             HmiListRangeType.Binary => 32,
@@ -5534,18 +5544,18 @@ public partial class HmiScreenToHtmlConverter
     }
 
     private static async ValueTask<HmiTextList?> ResolveSelectionTextListAsync(HmiSelectionGroupBase selectionGroup,
-        IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
+        IHmiProject? project, HmiScreenBase containingScreen, HmiHtmlConvertContext context, CancellationToken cancellationToken)
     {
         if (project is null || selectionGroup.TextListReference is null)
             return null;
         var reference = ResolveTagSnapshotValue(selectionGroup.TextListReference, context, allowTypeConversion: false);
-        return await ResolveProjectListAsync(reference, project, HmiProjectItemKind.TextList, project.GetTextListAsync, cancellationToken).ConfigureAwait(false);
+        return await ResolveProjectTextListAsync(reference, project, containingScreen, cancellationToken).ConfigureAwait(false);
     }
 
     private static async ValueTask AppendSelectionListAsync(StringBuilder html, HmiSelectionGroupBase selectionGroup,
-        IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
+        IHmiProject? project, HmiScreenBase containingScreen, HmiHtmlConvertContext context, CancellationToken cancellationToken)
     {
-        var list = await ResolveSelectionTextListAsync(selectionGroup, project, context, cancellationToken).ConfigureAwait(false);
+        var list = await ResolveSelectionTextListAsync(selectionGroup, project, containingScreen, context, cancellationToken).ConfigureAwait(false);
         var binaryList = list?.RangeType == HmiListRangeType.Binary;
         var linkedRows = list is null ? [] : CreateTextListStates(list);
         if (list?.RangeType is HmiListRangeType.Binary or HmiListRangeType.Bit)
