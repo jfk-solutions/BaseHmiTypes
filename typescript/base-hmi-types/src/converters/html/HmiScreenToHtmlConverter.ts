@@ -2251,9 +2251,9 @@ function getBarThresholdFillColor(bar: HmiBar, context: HmiHtmlConvertContext): 
     return undefined;
   const thresholds = bar.thresholds.filter(threshold =>
     threshold.color !== undefined && isBarThresholdMonitored(threshold, context))
-    .sort((left, right) => (resolveBarNumber(left.value, context) ?? NaN) - (resolveBarNumber(right.value, context) ?? NaN));
+    .sort((left, right) => (resolveBarThresholdNumber(bar, left, context) ?? NaN) - (resolveBarThresholdNumber(bar, right, context) ?? NaN));
   for (const threshold of thresholds) {
-    const limit = resolveBarNumber(threshold.value, context);
+    const limit = resolveBarThresholdNumber(bar, threshold, context);
     if (limit !== undefined && Number.isFinite(limit) && value < limit) {
       const color = tryResolveTagSnapshotValue(threshold.color, context, tryConvertFaceplateColorValue);
       return color === undefined ? threshold.color : staticProperty(color);
@@ -2264,6 +2264,12 @@ function getBarThresholdFillColor(bar: HmiBar, context: HmiHtmlConvertContext): 
 
 function isBarThresholdMonitored(threshold: HmiThreshold, context: HmiHtmlConvertContext): boolean {
   return threshold.value !== undefined && resolveBarFlag(threshold.enabled, context, true);
+}
+
+function resolveBarThresholdNumber(bar: HmiBar, threshold: HmiThreshold, context: HmiHtmlConvertContext): number | undefined {
+  const value = resolveBarNumber(threshold.value, context);
+  return value !== undefined && resolveBarFlag(threshold.valueIsPercentOfMaximum, context)
+    ? value * ((resolveBarNumber(bar.endValue, context) ?? 0) / 100) : value;
 }
 
 function getBarOutOfRange(bar: HmiBar, context: HmiHtmlConvertContext): number {
@@ -2315,10 +2321,10 @@ function appendBarThresholds(
   const percentageMode = getStaticValue(bar.thresholdValueMode) === HmiThresholdValueMode.Percentage;
   for (let index = 0; index < bar.thresholds.length; index++) {
     const threshold = bar.thresholds[index]!;
-    const thresholdValue = resolveBarNumber(threshold.value, context);
+    const thresholdValue = resolveBarThresholdNumber(bar, threshold, context);
     if (thresholdValue === undefined || !isBarThresholdMonitored(threshold, context))
       continue;
-    let percentage = percentageMode
+    let percentage = percentageMode && threshold.valueIsPercentOfMaximum === undefined
       ? thresholdValue
       : getScaleRatio(bar, minimum, maximum, thresholdValue, context) * 100;
     percentage = Math.max(0, Math.min(100, percentage));
