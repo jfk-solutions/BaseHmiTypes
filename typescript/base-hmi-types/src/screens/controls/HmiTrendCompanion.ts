@@ -63,6 +63,8 @@ export class HmiTrendCompanion extends HmiCompanionBase {
   rowBackgroundColor?: HmiProperty<HmiColor>;
   rowForegroundColor?: HmiProperty<HmiColor>;
   useAlternatingRowColors?: HmiProperty<boolean>;
+  useSourceForegroundColors?: HmiProperty<boolean>;
+  useSourceBackgroundColors?: HmiProperty<boolean>;
   alternatingRowBackgroundColor?: HmiProperty<HmiColor>;
   alternatingRowForegroundColor?: HmiProperty<HmiColor>;
   columnHeaderBackgroundColor?: HmiProperty<HmiColor>;

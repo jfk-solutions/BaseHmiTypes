@@ -6348,6 +6348,8 @@ function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, cont
   appendStaticAttribute(html, "row-background-color", companion.rowBackgroundColor);
   appendStaticAttribute(html, "row-foreground-color", companion.rowForegroundColor);
   appendStaticBooleanValueAttribute(html, "use-alternating-row-colors", companion.useAlternatingRowColors);
+  appendStaticBooleanValueAttribute(html, "use-source-foreground-colors", companion.useSourceForegroundColors);
+  appendStaticBooleanValueAttribute(html, "use-source-background-colors", companion.useSourceBackgroundColors);
   appendStaticAttribute(html, "alternating-row-background-color", companion.alternatingRowBackgroundColor);
   appendStaticAttribute(html, "alternating-row-foreground-color", companion.alternatingRowForegroundColor);
   appendStaticAttribute(html, "header-background-color", companion.columnHeaderBackgroundColor);
