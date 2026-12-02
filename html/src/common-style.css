@@ -192,3 +192,8 @@ th[data-online-table-sort] [data-online-table-sort-icon],
 th[data-online-table-sort] [data-online-table-sort-index] {
   margin-inline-start: .3em;
 }
+
+td[data-online-table-active-cell] {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}

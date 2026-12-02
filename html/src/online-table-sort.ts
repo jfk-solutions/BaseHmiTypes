@@ -1,3 +1,5 @@
+import { updateOnlineTableStatus } from "./online-table-status.js";
+
 type SortEntry = [column: number, direction: 1 | 2];
 
 function sortOnlineTable(event: MouseEvent): void {
@@ -38,6 +40,8 @@ function sortOnlineTable(event: MouseEvent): void {
     row.querySelector("[data-online-table-selection] input")?.setAttribute("aria-label", `Select row ${index + 1}`);
     body.append(row);
   }
+  const statusRoot = table.closest<HTMLElement>("[data-online-table-status-root]");
+  if (statusRoot) updateOnlineTableStatus(statusRoot);
 
   for (const cell of table.querySelectorAll<HTMLTableCellElement>("th[data-online-table-sort]")) {
     const key = Number(cell.dataset.onlineTableSort);

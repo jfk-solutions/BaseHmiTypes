@@ -2964,6 +2964,11 @@ public partial class HmiScreenToHtmlConverter
             (button.Active is null || ResolveStaticValue(button.Active, context));
         var canExport = rows is { Count: > 0 } && visible.Length > 0 && toolbarButtons.Any(CanExport);
         var exportSelection = canExport && ResolveStaticValue(control.ExportSelection, context) == 1;
+        var showStatusBar = ResolveStaticValue(control.ShowStatusBar, context);
+        var statusPanels = showStatusBar ? control.StatusBarPanels
+            .Where(panel => panel.Visible is null || ResolveStaticValue(panel.Visible, context)).ToArray() : [];
+        var trackStatusCell = statusPanels.Any(panel =>
+            panel.Kind is HmiOnlineTableStatusBarPanelKind.SelectedRow or HmiOnlineTableStatusBarPanelKind.SelectedColumn);
         string? ColumnLabel(HmiOnlineTableColumn column)
         {
             var label = column.Caption?.GetText(culture);
@@ -2993,6 +2998,7 @@ public partial class HmiScreenToHtmlConverter
 
         html.Append("<div");
         AppendCommonAttributes(html, control, context, additionalStyle: "display:flex;flex-direction:column;overflow:hidden;");
+        if (trackStatusCell) html.Append(" data-online-table-status-root");
         if (canExport)
         {
             AppendAttribute(html, "data-online-table-headings", System.Text.Json.JsonSerializer.Serialize(visible.Select(ColumnLabel)));
@@ -3145,8 +3151,10 @@ public partial class HmiScreenToHtmlConverter
                     AppendAttribute(html, "aria-label", $"Select row {rowNumber}");
                     html.Append("></td>");
                 }
+                var columnNumber = 0;
                 foreach (var column in visible)
                 {
+                    columnNumber++;
                     object? value = null;
                     if (column.Name is { Length: > 0 } name) row.TryGetValue(name, out value);
                     var annotated = value as HmiOnlineTableCellValue;
@@ -3170,6 +3178,11 @@ public partial class HmiScreenToHtmlConverter
                     if (TryGetStaticValue(column.Alignment, out var alignment))
                         style.Append("text-align:").Append(ToCss(alignment)).Append(';');
                     html.Append("<td");
+                    if (trackStatusCell)
+                    {
+                        AppendAttribute(html, "data-online-table-cell", columnNumber.ToString(CultureInfo.InvariantCulture));
+                        AppendAttribute(html, "tabindex", rowNumber == 1 && columnNumber == 1 ? "0" : "-1");
+                    }
                     AppendAttribute(html, "style", style.ToString());
                     html.Append('>');
                     html.Append(WebUtility.HtmlEncode(FormatOnlineTableCell(column, value, context)));
@@ -3182,7 +3195,7 @@ public partial class HmiScreenToHtmlConverter
         html.Append("</table></div>");
         if (toolbarAfterTable) AppendToolbar();
         if (sideToolbar) html.Append("</div>");
-        if (control.ShowStatusBar is not null && ResolveStaticValue(control.ShowStatusBar, context))
+        if (showStatusBar)
         {
             var statusStyle = new StringBuilder("flex:none;padding:2px 4px;");
             if (ResolveStaticValue(control.UseStatusBarBackgroundColor, context))
@@ -3190,11 +3203,56 @@ public partial class HmiScreenToHtmlConverter
             AppendColorStyle(statusStyle, "color", control.StatusBarForegroundColor);
             AppendFontStyle(statusStyle, control.StatusBarFont?.GetForCulture(culture?.LCID));
             html.Append("<div role=\"status\"");
+            if (control.StatusBarPanels.Count > 0)
+            {
+                statusStyle.Append("display:flex;gap:.6em;overflow:auto;white-space:nowrap;");
+                AppendAttribute(html, "aria-live", "off");
+            }
             AppendAttribute(html, "style", statusStyle.ToString());
-            html.Append('>').Append(rows is null ? "Archive data not loaded" :
-                    rows.Count == 0 ? "No archive rows" : rows.Count == 1 ? "1 row" :
-                    rows.Count.ToString(CultureInfo.InvariantCulture) + " rows")
-                .Append("</div>");
+            html.Append('>');
+            var snapshotStatus = rows is null ? "Archive data not loaded" :
+                rows.Count == 0 ? "No archive rows" : rows.Count == 1 ? "1 row" :
+                rows.Count.ToString(CultureInfo.InvariantCulture) + " rows";
+            if (control.StatusBarPanels.Count == 0)
+                html.Append(snapshotStatus);
+            foreach (var panel in statusPanels)
+            {
+                html.Append("<span");
+                AppendAttribute(html, "data-online-table-status", panel.Kind.ToString());
+                AppendAttribute(html, "data-status-name", panel.Name);
+                if (control.ShowStatusBarTooltips is null || ResolveStaticValue(control.ShowStatusBarTooltips, context))
+                    AppendAttribute(html, "title", panel.Tooltip?.GetText(culture));
+                var width = ResolveStaticValue(panel.Width, context);
+                if (panel.AutoSize is not null && !ResolveStaticValue(panel.AutoSize, context) && width > 0)
+                    AppendAttribute(html, "style", $"flex:none;width:{ToCss(width)}px;overflow:hidden;text-overflow:ellipsis;");
+                html.Append('>');
+                switch (panel.Kind)
+                {
+                    case HmiOnlineTableStatusBarPanelKind.Date:
+                        html.Append("<hmi-online-table-clock part-type=\"date\"></hmi-online-table-clock>");
+                        break;
+                    case HmiOnlineTableStatusBarPanelKind.Time:
+                        html.Append("<hmi-online-table-clock part-type=\"time\"></hmi-online-table-clock>");
+                        break;
+                    case HmiOnlineTableStatusBarPanelKind.SelectedRow:
+                        html.Append("Row —");
+                        break;
+                    case HmiOnlineTableStatusBarPanelKind.SelectedColumn:
+                        html.Append("Column —");
+                        break;
+                    case HmiOnlineTableStatusBarPanelKind.ConnectionState:
+                        html.Append(snapshotStatus);
+                        break;
+                    case HmiOnlineTableStatusBarPanelKind.TimeBase:
+                        html.Append("UTC");
+                        break;
+                    default:
+                        html.Append(WebUtility.HtmlEncode(panel.Text?.GetText(culture)));
+                        break;
+                }
+                html.Append("</span>");
+            }
+            html.Append("</div>");
         }
         html.Append("</div>");
     }

@@ -22,6 +22,7 @@ public class HmiOnlineTableControl : HmiControlWindowBase
     public HmiProperty<bool>? UseToolbarBackgroundColor { get; set; }
     public HmiProperty<HmiColor>? ToolbarBackgroundColor { get; set; }
     public HmiProperty<bool>? ShowStatusBar { get; set; }
+    public HmiProperty<bool>? ShowStatusBarTooltips { get; set; }
     public HmiProperty<bool>? UseStatusBarBackgroundColor { get; set; }
     public HmiProperty<HmiColor>? StatusBarBackgroundColor { get; set; }
     public HmiProperty<HmiColor>? StatusBarForegroundColor { get; set; }
@@ -42,6 +43,25 @@ public class HmiOnlineTableControl : HmiControlWindowBase
     public HmiProperty<bool>? ExportFileNameChangeable { get; set; }
     public IList<HmiOnlineTableColumn> Columns { get; } = new List<HmiOnlineTableColumn>();
     public IList<HmiOnlineTableToolbarButton> ToolbarButtons { get; } = new List<HmiOnlineTableToolbarButton>();
+    public IList<HmiOnlineTableStatusBarPanel> StatusBarPanels { get; } = new List<HmiOnlineTableStatusBarPanel>();
+}
+
+public enum HmiOnlineTableStatusBarPanelKind
+{
+    Text, SelectedRow, SelectedColumn, ConnectionState, Date, Time, TimeBase
+}
+
+public sealed class HmiOnlineTableStatusBarPanel
+{
+    public string? Name { get; init; }
+    public int? SourceId { get; init; }
+    public int? IconId { get; init; }
+    public HmiOnlineTableStatusBarPanelKind Kind { get; init; }
+    public HmiProperty<bool>? Visible { get; set; }
+    public HmiProperty<bool>? AutoSize { get; set; }
+    public HmiProperty<int>? Width { get; set; }
+    public HmiMultilingualText? Text { get; init; }
+    public HmiMultilingualText? Tooltip { get; init; }
 }
 
 public sealed record HmiOnlineTableToolbarButton(
