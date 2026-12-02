@@ -16,6 +16,9 @@ public sealed class HmiThreshold
 
     public HmiProperty<double>? Value { get; set; }
 
+    /// <summary>Interpret this threshold as a signed percentage of the bar's configured maximum when true.</summary>
+    public HmiProperty<bool>? ValueIsPercentOfMaximum { get; set; }
+
     public HmiProperty<HmiColor>? Color { get; set; }
 
     public HmiProperty<bool>? Blink { get; set; }

@@ -2457,9 +2457,9 @@ public partial class HmiScreenToHtmlConverter
         if (double.IsNaN(value) || double.IsInfinity(value))
             return null;
         foreach (var threshold in bar.Thresholds.Where(x => x.Color is not null && IsBarThresholdMonitored(x, context))
-                     .OrderBy(x => ResolveBarNumber(x.Value, context)))
+                     .OrderBy(x => ResolveBarThresholdNumber(bar, x, context)))
         {
-            var limit = ResolveBarNumber(threshold.Value, context);
+            var limit = ResolveBarThresholdNumber(bar, threshold, context);
             if (!double.IsNaN(limit) && !double.IsInfinity(limit) && value < limit)
                 return TryResolveTagSnapshotValue(threshold.Color, context, allowTypeConversion: false, out var color)
                     ? HmiProperty.Static(color) : threshold.Color;
@@ -2469,6 +2469,13 @@ public partial class HmiScreenToHtmlConverter
 
     private static bool IsBarThresholdMonitored(HmiThreshold threshold, HmiHtmlConvertContext context) =>
         threshold.Value is not null && ResolveBarFlag(threshold.Enabled, context, fallback: true);
+
+    private static double ResolveBarThresholdNumber(HmiBar bar, HmiThreshold threshold, HmiHtmlConvertContext context)
+    {
+        var value = ResolveBarNumber(threshold.Value, context);
+        return ResolveBarFlag(threshold.ValueIsPercentOfMaximum, context)
+            ? value * (ResolveBarNumber(bar.EndValue, context) / 100) : value;
+    }
 
     private static int GetBarOutOfRange(HmiBar bar, HmiHtmlConvertContext context)
     {
@@ -2530,8 +2537,8 @@ public partial class HmiScreenToHtmlConverter
             var threshold = bar.Thresholds[index];
             if (!IsBarThresholdMonitored(threshold, context))
                 continue;
-            var thresholdValue = ResolveBarNumber(threshold.Value, context);
-            var percentage = percentageMode
+            var thresholdValue = ResolveBarThresholdNumber(bar, threshold, context);
+            var percentage = percentageMode && threshold.ValueIsPercentOfMaximum is null
                 ? thresholdValue
                 : GetScaleRatio(bar, minimum, maximum, thresholdValue, context) * 100d;
             percentage = Clamp(percentage, 0d, 100d);
