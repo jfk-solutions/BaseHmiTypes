@@ -239,6 +239,7 @@ export class HmiTrendControl extends HTMLElement {
   private statisticsDrag?: { pointerId: number; target: TrendRulerTarget; handle: 0 | 1; area: [number, number] };
   private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode" | "zoomSelecting">;
   private pausedSnapshot?: RuntimeTrendData;
+  private pausedFunctionTrendData?: string;
   private resumeWhenStatisticsCloses = false;
   private relativeAxis = false;
   private foregroundWindow?: string;
@@ -1097,7 +1098,16 @@ export class HmiTrendControl extends HTMLElement {
 
   private toggleDisplayUpdate(): void {
     let closedStatistics = false;
-    if (this.pausedSnapshot) {
+    if (this.getAttribute("chart-style") === "XYPlot") {
+      if (this.pausedFunctionTrendData === undefined) {
+        const samples = this.getAttribute("xy-runtime-data");
+        if (samples === null) return;
+        this.pausedFunctionTrendData = samples;
+      } else {
+        this.pausedFunctionTrendData = undefined;
+      }
+      this.renderPreservingWindowScroll();
+    } else if (this.pausedSnapshot) {
       closedStatistics = this.statistics?.enabled === true;
       if (this.statistics) this.statistics = { enabled: false };
       this.resumeDisplayUpdate();
@@ -1153,7 +1163,9 @@ export class HmiTrendControl extends HTMLElement {
 
   private notifyDisplayUpdate(): void {
     this.dispatchEvent(new CustomEvent("hmi-trend-display-update-change", {
-      bubbles: true, composed: true, detail: { running: this.pausedSnapshot === undefined },
+      bubbles: true, composed: true,
+      detail: { running: this.getAttribute("chart-style") === "XYPlot"
+        ? this.pausedFunctionTrendData === undefined : this.pausedSnapshot === undefined },
     }));
   }
 
@@ -1212,6 +1224,7 @@ export class HmiTrendControl extends HTMLElement {
     if (oldValue === newValue)
       return;
     if (name === "archive-data" && !this.selectedTimeRange) return;
+    if (name === "xy-runtime-data" && this.pausedFunctionTrendData !== undefined) return;
     if (name === "runtime-data") {
       if (this.pausedSnapshot || this.timeRangeEditor) return;
       this.resetRuntimeViewport();
@@ -1273,7 +1286,8 @@ export class HmiTrendControl extends HTMLElement {
     const snapshot = sourceSnapshot && (this.zoomArea || this.zoomMode)
       ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.zoomMode } : sourceSnapshot;
     const xyPlot = this.getAttribute("chart-style") === "XYPlot";
-    const xySamples = xyPlot && !trendWindows.length ? parseFunctionTrendSamples(this.getAttribute("xy-runtime-data")) : undefined;
+    const xySamples = xyPlot && !trendWindows.length
+      ? parseFunctionTrendSamples(this.pausedFunctionTrendData ?? this.getAttribute("xy-runtime-data")) : undefined;
     const scrollRange = !separateScrollbars && !xyPlot && snapshot ? resolveTrendScrollRange(snapshot, windowPens) : undefined;
     this.scrollRange = scrollRange;
     const from = scrollRange && this.scrollFrom !== undefined
@@ -1503,7 +1517,8 @@ export class HmiTrendControl extends HTMLElement {
     const exportSelection = this.getAttribute("export-selection") ?? "0";
     const canExport = this.exportInput !== undefined && !xyPlot && exportFormat === "CSV" &&
       (exportSelection === "0" || exportSelection === "1") && runtime?.series.some(series => series.points.length > 0) === true;
-    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, this.pausedSnapshot !== undefined, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable, this.foregroundWindow !== undefined, this.trendGroups.size > 0, canCalculate, canExport)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
+    const paused = xyPlot ? this.pausedFunctionTrendData !== undefined : this.pausedSnapshot !== undefined;
+    const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, paused, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable, this.foregroundWindow !== undefined, this.trendGroups.size > 0, canCalculate, canExport)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
     this.root.innerHTML = `
       <style>
         :host {
@@ -1887,7 +1902,7 @@ export class HmiTrendControl extends HTMLElement {
         ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name,
           separateScrollbars ? savedPens : pens, separateScrollbars ? savedValueAxes : configuredValueAxes,
           backgroundColor, foregroundColor, scrolled ?? (this.ruler || this.statistics || this.pausedSnapshot ? runtime : undefined), windowDivider,
-          separateScrollbars, this.ruler, this.statistics, relativeAxis, this.foregroundPens)}</div>` : `<div class="plot">
+          separateScrollbars, this.ruler, this.statistics, relativeAxis, this.foregroundPens, this.pausedFunctionTrendData)}</div>` : `<div class="plot">
           ${curvesBeforeGrid && curves ? `<svg class="trend-curves" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${curves}</svg>` : ""}
           ${rulerBehindGrid ? valueBar + statisticRulers : ""}
           <svg class="grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -2021,6 +2036,7 @@ function renderTrendWindows(
   runtime: RuntimeTrendData | undefined, windowDivider: string, separateScrollbars: boolean,
   ruler: TrendRulerState | undefined, statistics: TrendStatisticsState | undefined,
   relativeAxis: boolean, foregroundPens: ReadonlyMap<string, number>,
+  pausedFunctionTrendData?: string,
 ): string {
   const penWindow = (pen: TrendPen) => pen.renderWindowName ?? pen.trendWindowName ?? defaultWindow;
   const timeAxes = parseTimeAxes(parent.getAttribute("time-axes"));
@@ -2076,6 +2092,7 @@ function renderTrendWindows(
       if (windowRuntime) windowRuntime = { ...windowRuntime, statisticsEnabled: statistics.enabled, statisticsArea: area };
     }
     if (windowRuntime) attributes["runtime-data"] = JSON.stringify(windowRuntime);
+    if (pausedFunctionTrendData !== undefined) attributes["xy-runtime-data"] = pausedFunctionTrendData;
     if (window.backgroundColor) attributes["window-background-color"] = window.backgroundColor;
     if (axes.length && !windowAxes.length) attributes["y-axis-scale-visible"] = "false";
     if (timeAxes.length && !windowTimeAxes.length) attributes["x-axis-scale-visible"] = "false";
@@ -2140,7 +2157,8 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-foreground-navigation="${foreground}"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${foreground} trend</button>`;
     }
     if (button.togglesDisplayUpdate === true) {
-      const disabled = button.enabled === false || button.active === false || (!paused && !source.hasAttribute("runtime-data"));
+      const sampleAttribute = source.getAttribute("chart-style") === "XYPlot" ? "xy-runtime-data" : "runtime-data";
+      const disabled = button.enabled === false || button.active === false || (!paused && !source.hasAttribute(sampleAttribute));
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-update="" aria-label="Pause updates" aria-pressed="${paused}"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${paused ? "Resume" : "Pause"}</button>`;
     }
     if (button.togglesValueRuler === true)

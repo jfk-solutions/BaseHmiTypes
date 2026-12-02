@@ -45,3 +45,15 @@ test("native zoom commands are available across connected visible trend windows"
   control.setAttribute("trend-windows", windows(false));
   assert.ok(buttons().every(button => !button.includes(" disabled")));
 });
+
+test("Function Trend Start/Stop follows the availability of paired samples", () => {
+  const control = new HmiTrendControl();
+  control.setAttribute("chart-style", "XYPlot");
+  control.setAttribute("toolbar-buttons", JSON.stringify([{ sourceType: "StartStopUpdate", togglesDisplayUpdate: true }]));
+  const button = () => control.shadowRoot.innerHTML.match(/<button[^>]*data-trend-toggle-update[^>]*>/u)?.[0];
+  assert.match(button(), / disabled/u);
+  control.setAttribute("runtime-data", JSON.stringify({ from: 0, to: 1, series: [] }));
+  assert.match(button(), / disabled/u);
+  control.setAttribute("xy-runtime-data", "[]");
+  assert.doesNotMatch(button(), / disabled/u);
+});
