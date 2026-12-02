@@ -141,7 +141,7 @@ import { hmiHtmlRuntimeModuleScript } from "./HmiHtmlRuntimeModule.generated.js"
 import { HmiTrendControl } from "../../screens/controls/HmiTrendControl.js";
 import { HmiDataGridControl } from "../../screens/controls/HmiDataGridControl.js";
 import { HmiOnlineTableCellValue, HmiOnlineTableControl, type HmiOnlineTableColumn, type HmiOnlineTableToolbarButton } from "../../screens/controls/HmiOnlineTableControl.js";
-import { HmiPerformanceGanttControl, type HmiPerformanceGanttItem } from "../../screens/controls/HmiPerformanceGanttControl.js";
+import { HmiPerformanceGanttControl, type HmiPerformanceGanttItem, type HmiPerformanceGanttToolbarButton } from "../../screens/controls/HmiPerformanceGanttControl.js";
 import { HmiAuditTrailControl } from "../../screens/controls/HmiAuditTrailControl.js";
 import { HmiAuditTrailViewKind } from "../../screens/controls/HmiAuditTrailViewKind.js";
 import { HmiUserViewControl } from "../../screens/controls/HmiUserViewControl.js";
@@ -2905,6 +2905,11 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
     : [...valid.keys()].map(name => ({ name, begin: undefined, end: undefined }));
   const frames = configured.map(frame => ({ frame, snapshot: valid.get(frame.name) }));
   const hasData = frames.some(({ snapshot }) => snapshot !== undefined);
+  const showToolbar = flag(control.showToolbar);
+  const isZoomButton = (button: HmiPerformanceGanttToolbarButton) =>
+    button.visible !== false && button.enabled !== false && button.active !== false && button.zoomCommand !== undefined;
+  const canZoom = showToolbar && control.toolbarButtons.some(isZoomButton);
+  const zoomLabels = { area: "Zoom Area", in: "Zoom In", out: "Zoom Out", original: "Original View" };
   const allLanes = frames.flatMap(({ snapshot }) => snapshot?.lanes ?? []);
   const equipment: HmiPerformanceGanttItem[] = control.equipment.length
     ? control.equipment.filter(entry => entry.visible !== false)
@@ -2937,8 +2942,9 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
 
   const utc = (value: Date) => value.toISOString().replace("T", " ").replace("Z", " UTC");
   const label = (item: HmiPerformanceGanttItem) => item.displayName?.trim() ? item.displayName : item.name;
-  const header = (title: string) => {
+  const header = (title: string, timeline = false) => {
     html.push('<th scope="col"');
+    if (timeline) html.push(" data-gantt-range-label");
     appendAttribute(html, "style", headerStyle.join(""));
     html.push(">", escapeHtml(title), "</th>");
   };
@@ -2952,12 +2958,16 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
   html.push(" data-performance-gantt>");
   if (flag(control.showTitle))
     html.push('<div style="flex:none;padding:2px 6px;">', escapeHtml(control.caption?.getText(culture) ?? control.name ?? ""), "</div>");
-  if (flag(control.showToolbar)) {
+  if (showToolbar) {
     html.push('<div role="toolbar" aria-label="Performance timeline" style="flex:none;display:flex;overflow:auto;">');
     for (const button of control.toolbarButtons.filter(button => button.visible !== false)) {
-      html.push('<button type="button" disabled');
+      html.push('<button type="button"');
+      if (hasData && isZoomButton(button)) {
+        appendAttribute(html, "data-gantt-zoom-command", button.zoomCommand);
+        if (button.zoomCommand === "area") appendAttribute(html, "aria-pressed", "false");
+      } else html.push(" disabled");
       appendAttribute(html, "title", button.tooltip?.getText(culture));
-      html.push(">", escapeHtml(button.name ?? ""), "</button>");
+      html.push(">", escapeHtml(button.zoomCommand ? zoomLabels[button.zoomCommand] : button.name ?? ""), "</button>");
     }
     html.push("</div>");
   }
@@ -2972,13 +2982,19 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
       const key = pairKey(lane.equipment, lane.operand);
       if (!data.has(key)) data.set(key, lane);
     }
-    html.push('<table style="border-collapse:collapse;width:100%;"><caption>', escapeHtml(frame.name), "</caption><thead><tr>");
+    const zoomable = !!canZoom && snapshot !== undefined;
+    html.push('<table style="border-collapse:collapse;width:100%;"');
+    if (zoomable) {
+      appendAttribute(html, "data-gantt-range-start", String(snapshot.start.getTime()));
+      appendAttribute(html, "data-gantt-range-end", String(snapshot.end.getTime()));
+    }
+    html.push("><caption>", escapeHtml(frame.name), "</caption><thead><tr>");
     if (showNumber) header("No.");
     if (showEquipment) header("Equipment");
     if (showIndicator) header("Indicator");
     if (showPeriod) header("Period (s)");
     if (showFrequency) header("Frequency");
-    header(snapshot ? `${utc(snapshot.start)} – ${utc(snapshot.end)}` : `${frame.begin ?? ""} – ${frame.end ?? ""}`);
+    header(snapshot ? `${utc(snapshot.start)} – ${utc(snapshot.end)}` : `${frame.begin ?? ""} – ${frame.end ?? ""}`, zoomable);
     html.push("</tr></thead><tbody>");
     for (const [index, { equip, operand }] of lanes.entries()) {
       const lane = data.get(pairKey(equip.name, operand.name));
@@ -2999,7 +3015,9 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
         const frequency = lane?.frequency;
         cell(frequency !== undefined && Number.isInteger(frequency) && frequency >= 0 ? String(frequency) : undefined);
       }
-      html.push('<td style="width:100%;min-width:120px;padding:2px 4px;"><div style="height:1em;position:relative;">');
+      html.push('<td style="width:100%;min-width:120px;padding:2px 4px;"><div style="height:1em;position:relative;"');
+      if (zoomable) html.push(" data-gantt-track");
+      html.push(">");
       if (lane && snapshot) {
         const rangeStart = snapshot.start.getTime();
         const rangeEnd = snapshot.end.getTime();
@@ -3014,6 +3032,10 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
           const tooltip = interval.tooltip ?? operand.tooltip;
           const description = `${label(equip)} / ${label(operand)}: ${utc(new Date(start))} – ${utc(new Date(end))}`;
           html.push('<div data-gantt-interval role="img"');
+          if (zoomable) {
+            appendAttribute(html, "data-gantt-interval-start", String(start));
+            appendAttribute(html, "data-gantt-interval-end", String(end));
+          }
           appendAttribute(html, "aria-label", description);
           appendAttribute(html, "title", tooltip?.trim() ? tooltip : description);
           appendAttribute(html, "style", `position:absolute;top:0;bottom:0;left:${toCss(left)}%;width:${toCss(width)}%;background-color:${color ? colorToCss(color) : "#356da4"};`);

@@ -60,4 +60,9 @@ export interface HmiPerformanceGanttToolbarButton {
   name?: string | undefined;
   visible?: boolean | undefined;
   tooltip?: HmiMultilingualText | undefined;
+  enabled?: boolean | undefined;
+  active?: boolean | undefined;
+  zoomCommand?: HmiPerformanceGanttZoomCommand | undefined;
 }
+
+export type HmiPerformanceGanttZoomCommand = "area" | "in" | "out" | "original";
