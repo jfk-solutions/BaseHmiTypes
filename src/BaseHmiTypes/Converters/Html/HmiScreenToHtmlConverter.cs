@@ -1407,7 +1407,7 @@ public partial class HmiScreenToHtmlConverter
             return;
         }
 
-        var (x1, y1, x2, y2) = GetSvgFillVector(item.FillAnimation?.Direction);
+        var (x1, y1, x2, y2) = GetSvgFillVector(ResolveFillAnimationDirection(item.FillAnimation, context));
         html.Append("<defs><linearGradient");
         AppendAttribute(html, "id", GetFillGradientId(svgKey));
         AppendAttribute(html, "x1", x1);
@@ -1642,6 +1642,9 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "fill", "none");
         html.Append("></path>");
     }
+
+    private static HmiFillDirection? ResolveFillAnimationDirection(HmiFillAnimation? animation, HmiHtmlConvertContext context) =>
+        animation?.DirectionBinding is { } binding ? ResolveTagSnapshotValue(binding, context, allowTypeConversion: false) : animation?.Direction;
 
     private static (string x1, string y1, string x2, string y2) GetSvgFillVector(HmiFillDirection? direction) => direction switch
     {
@@ -5941,7 +5944,7 @@ public partial class HmiScreenToHtmlConverter
             !TryGetFillPercentage(item.FillAnimation, context, out var percentage) || GetFillColor(item, context) is not HmiColor fillColor)
             return;
 
-        var direction = item.FillAnimation?.Direction switch
+        var direction = ResolveFillAnimationDirection(item.FillAnimation, context) switch
         {
             HmiFillDirection.Up => "to top",
             HmiFillDirection.Down => "to bottom",

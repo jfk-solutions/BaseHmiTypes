@@ -27,6 +27,8 @@ public class HmiFillAnimation
     public double? FillMaximum { get; set; }
 
     public HmiFillDirection? Direction { get; set; }
+    /// <summary>Overrides the saved direction when the binding supplies a value.</summary>
+    public HmiProperty<HmiFillDirection>? DirectionBinding { get; set; }
 
     public bool? InsideOnly { get; set; }
 }
