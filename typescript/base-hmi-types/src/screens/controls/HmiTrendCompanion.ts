@@ -2,6 +2,7 @@ import { HmiCompanionBase } from "../base/HmiCompanionBase.js";
 import { HmiColor } from "../base/HmiColor.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
 import { HmiProperty } from "../base/HmiProperty.js";
+import { HmiHorizontalAlignment } from "../base/HmiHorizontalAlignment.js";
 import { HmiVerticalAlignment } from "../base/HmiVerticalAlignment.js";
 import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiTrendToolbarButton } from "./HmiTrendToolbarButton.js";
@@ -14,6 +15,7 @@ export class HmiTrendCompanionColumn {
   headerText?: HmiMultilingualText;
   visible?: HmiProperty<boolean>;
   width?: HmiProperty<number>;
+  alignment?: HmiProperty<HmiHorizontalAlignment>;
   useSourceFormat?: boolean;
   decimalPlaces?: number;
   automaticDecimalPlaces?: boolean;
@@ -39,6 +41,11 @@ export class HmiTrendCompanion extends HmiCompanionBase {
   exportFileNameChangeable?: HmiProperty<boolean>;
   readonly toolbarButtons: HmiTrendToolbarButton[] = [];
   readonly columns: HmiTrendCompanionColumn[] = [];
+  showRowLabels?: HmiProperty<boolean>;
+  rowLabelAlignment?: HmiProperty<HmiHorizontalAlignment>;
+  showColumnHeaders?: HmiProperty<boolean>;
+  columnHeaderAlignment?: HmiProperty<HmiHorizontalAlignment>;
+  matchColumnHeaderAlignmentToContent = false;
   rowBackgroundColor?: HmiProperty<HmiColor>;
   rowForegroundColor?: HmiProperty<HmiColor>;
   useAlternatingRowColors?: HmiProperty<boolean>;

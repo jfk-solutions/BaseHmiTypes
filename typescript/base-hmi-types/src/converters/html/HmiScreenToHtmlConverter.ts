@@ -6357,9 +6357,16 @@ function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, cont
   appendStaticAttribute(html, "grid-line-width", companion.gridLineWidth);
   appendStaticAttribute(html, "grid-line-color", companion.gridLineColor);
   appendStaticAttribute(html, "header-grid-line-color", companion.columnHeaderGridLineColor);
+  appendStaticBooleanValueAttribute(html, "show-row-labels", companion.showRowLabels);
+  appendStaticAttribute(html, "row-label-alignment", companion.rowLabelAlignment);
+  appendStaticBooleanValueAttribute(html, "show-column-headers", companion.showColumnHeaders);
+  if (companion.matchColumnHeaderAlignmentToContent)
+    appendAttribute(html, "column-header-alignment", "Content");
+  else
+    appendStaticAttribute(html, "column-header-alignment", companion.columnHeaderAlignment);
   appendAttribute(html, "toolbar-buttons", formatTrendToolbarButtons(companion.toolbarButtons, context));
   appendAttribute(html, "columns", JSON.stringify(companion.columns.map(column => ({
-    mode: column.mode, infoBlock: column.infoBlock, name: column.name,
+    mode: column.mode, infoBlock: column.infoBlock, name: column.name, alignment: getStaticValue(column.alignment),
     header: column.headerText?.getText(context.options.cultureLcid), visible: getStaticValue(column.visible), width: getStaticValue(column.width),
     useSourceFormat: column.useSourceFormat, decimalPlaces: column.decimalPlaces,
     automaticDecimalPlaces: column.automaticDecimalPlaces, exponentialFormat: column.exponentialFormat,
