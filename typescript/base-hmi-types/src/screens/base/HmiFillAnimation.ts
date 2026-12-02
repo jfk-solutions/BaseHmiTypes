@@ -18,5 +18,7 @@ export class HmiFillAnimation {
   fillMinimum?: number;
   fillMaximum?: number;
   direction?: HmiFillDirection;
+  /** Overrides the saved direction when the binding supplies a value. */
+  directionBinding?: HmiProperty<HmiFillDirection>;
   insideOnly?: boolean;
 }

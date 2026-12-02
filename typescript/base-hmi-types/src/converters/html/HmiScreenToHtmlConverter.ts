@@ -1374,7 +1374,7 @@ function appendSvgFillDefinition(html: string[], item: HmiShapeBase, fillColor: 
     return;
   }
 
-  const [x1, y1, x2, y2] = getSvgFillVector(item.fillAnimation?.direction);
+  const [x1, y1, x2, y2] = getSvgFillVector(resolveFillAnimationDirection(item.fillAnimation, context));
   html.push("<defs><linearGradient");
   appendAttribute(html, "id", getFillGradientId(svgKey));
   appendAttribute(html, "x1", x1);
@@ -1586,6 +1586,13 @@ function appendPatternPath(html: string[], data: string, color: string, width: n
   appendAttribute(html, "stroke-width", width.toString());
   appendAttribute(html, "fill", "none");
   html.push("></path>");
+}
+
+function resolveFillAnimationDirection(animation: HmiFillAnimation | undefined, context: HmiHtmlConvertContext): HmiFillDirection | undefined {
+  const binding = animation?.directionBinding;
+  return binding === undefined ? animation?.direction : resolveTagSnapshotValue(binding, context, value =>
+    value === HmiFillDirection.Up || value === HmiFillDirection.Down || value === HmiFillDirection.Left || value === HmiFillDirection.Right
+      ? value : undefined);
 }
 
 function getSvgFillVector(direction: HmiFillDirection | undefined): [string, string, string, string] {
@@ -6332,7 +6339,7 @@ function appendFillAnimationStyle(html: string[], item: HmiShapeBase, context: H
   if (percentage === undefined || fillColor === undefined) return;
 
   let direction: string;
-  switch (item.fillAnimation?.direction) {
+  switch (resolveFillAnimationDirection(item.fillAnimation, context)) {
     case HmiFillDirection.Up:
       direction = "to top";
       break;
