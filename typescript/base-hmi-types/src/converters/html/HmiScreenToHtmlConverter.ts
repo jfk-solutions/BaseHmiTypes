@@ -140,7 +140,7 @@ import { hmiHtmlCommonStyle } from "./HmiHtmlCommonStyle.generated.js";
 import { hmiHtmlRuntimeModuleScript } from "./HmiHtmlRuntimeModule.generated.js";
 import { HmiTrendControl } from "../../screens/controls/HmiTrendControl.js";
 import { HmiDataGridControl } from "../../screens/controls/HmiDataGridControl.js";
-import { HmiOnlineTableCellValue, HmiOnlineTableControl, type HmiOnlineTableColumn } from "../../screens/controls/HmiOnlineTableControl.js";
+import { HmiOnlineTableCellValue, HmiOnlineTableControl, type HmiOnlineTableColumn, type HmiOnlineTableToolbarButton } from "../../screens/controls/HmiOnlineTableControl.js";
 import { HmiAuditTrailControl } from "../../screens/controls/HmiAuditTrailControl.js";
 import { HmiAuditTrailViewKind } from "../../screens/controls/HmiAuditTrailViewKind.js";
 import { HmiUserViewControl } from "../../screens/controls/HmiUserViewControl.js";
@@ -2914,6 +2914,18 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   }).sort((left, right) => left.index - right.index);
   const showSortIcon = flag(control.showSortIcon);
   const showSortIndex = flag(control.showSortIndex);
+  const toolbarButtons = flag(control.showToolbar) === true
+    ? control.toolbarButtons.filter(button => flag(button.visible) !== false)
+    : [];
+  const canExportButton = (button: HmiOnlineTableToolbarButton) =>
+    button.exportsData === true && flag(button.enabled) !== false && flag(button.active) !== false;
+  const canExport = rows !== undefined && rows.length > 0 && visible.length > 0 && toolbarButtons.some(canExportButton);
+  const exportSelection = canExport &&
+    resolveStaticValue(control.exportSelection, context, tryConvertFaceplateInt32Value) === 1;
+  const columnLabel = (column: HmiOnlineTableColumn) => {
+    const text = column.caption?.getText(culture);
+    return text?.trim() ? text : column.name;
+  };
 
   const content = ["flex:1 1 auto;min-height:0;overflow:auto;"];
   appendColorStyle(content, "background-color", control.contentBackgroundColor);
@@ -2932,16 +2944,26 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
 
   html.push("<div");
   appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:hidden;");
+  if (canExport) {
+    appendAttribute(html, "data-online-table-headings", JSON.stringify(visible.map(columnLabel)));
+    appendAttribute(html, "data-online-table-name", control.name);
+    appendAttribute(html, "data-export-file-name", control.exportFileName);
+    appendStaticBooleanValueAttribute(html, "data-export-show-dialog", control.exportShowDialog);
+    appendStaticBooleanValueAttribute(html, "data-export-file-name-changeable", control.exportFileNameChangeable);
+  }
   html.push(">");
   if (flag(control.showTitle) === true)
     html.push('<div data-online-table-title style="flex:none;padding:2px 4px;">',
       escapeHtml(control.caption?.getText(culture) ?? control.name ?? ""), "</div>");
   if (flag(control.showToolbar) === true) {
     html.push('<div role="toolbar" aria-label="Online table" style="flex:none;display:flex;overflow:auto;">');
-    for (const button of control.toolbarButtons.filter(button => flag(button.visible) !== false)) {
+    for (const button of toolbarButtons) {
       if (flag(button.beginGroup) === true)
         html.push('<span role="separator" style="border-inline-start:1px solid;margin-inline:3px;"></span>');
-      html.push('<button type="button" disabled');
+      const exportButton = canExport && canExportButton(button);
+      html.push('<button type="button"');
+      if (exportButton) html.push(" data-online-table-export");
+      if (!exportButton || exportSelection) html.push(" disabled");
       appendAttribute(html, "data-command", button.name);
       if (flag(control.showToolbarTooltips) !== false)
         appendAttribute(html, "title", button.tooltip?.getText(culture));
@@ -2957,9 +2979,9 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   if (visible.length > 0 && flag(control.showColumnHeaders) !== false) {
     html.push("<thead><tr>");
     if (showRowLabels) html.push('<th scope="col" aria-label="Row"></th>');
+    if (exportSelection) html.push('<th scope="col" aria-label="Export selection"></th>');
     for (const column of visible) {
-      const caption = column.caption?.getText(culture);
-      const label = caption?.trim() ? caption : column.name;
+      const label = columnLabel(column);
       const style = [...header];
       const width = getStaticValue(column.width);
       if (width !== undefined && width > 0 && Number.isFinite(width)) style.push(`width:${toCss(width)}px;`);
@@ -3003,6 +3025,8 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
         appendAttribute(html, "style", header.join(""));
         html.push(">", String(index + 1), "</th>");
       }
+      if (exportSelection)
+        html.push(`<td data-online-table-selection><input type="checkbox" aria-label="Select row ${index + 1}"></td>`);
       for (const column of visible) {
         const cell = column.name ? row.get(column.name) : undefined;
         const value = cell instanceof HmiOnlineTableCellValue ? cell.value : cell;

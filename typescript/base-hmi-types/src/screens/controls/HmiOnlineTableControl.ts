@@ -30,6 +30,10 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
   showVerticalGridLines?: HmiProperty<boolean> | undefined;
   gridLineColor?: HmiProperty<HmiColor> | undefined;
   gridLineWidth?: HmiProperty<number> | undefined;
+  exportFileName?: string | undefined;
+  exportSelection?: HmiProperty<number> | undefined;
+  exportShowDialog?: HmiProperty<boolean> | undefined;
+  exportFileNameChangeable?: HmiProperty<boolean> | undefined;
   readonly columns: HmiOnlineTableColumn[] = [];
   readonly toolbarButtons: HmiOnlineTableToolbarButton[] = [];
 }
@@ -76,6 +80,9 @@ export class HmiOnlineTableCellValue {
 export interface HmiOnlineTableToolbarButton {
   sourceId?: number | undefined;
   name?: string | undefined;
+  exportsData?: boolean | undefined;
+  enabled?: HmiProperty<boolean> | undefined;
+  active?: HmiProperty<boolean> | undefined;
   visible?: HmiProperty<boolean> | undefined;
   beginGroup?: HmiProperty<boolean> | undefined;
   text?: HmiMultilingualText | undefined;
