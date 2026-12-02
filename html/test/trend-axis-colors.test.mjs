@@ -117,6 +117,36 @@ test("Function Trend plots paired samples in order with independent automatic ra
   assert.doesNotMatch(control.shadowRoot.innerHTML, /data-function-trend-pen/u);
 });
 
+test("Function Trend rectangle zoom requires two visible measured pairs", () => {
+  const control = new HmiTrendControl();
+  control.setAttribute("chart-style", "XYPlot");
+  control.setAttribute("pens", JSON.stringify([
+    { number: 1, xValueAxisName: "X", valueAxisName: "Y" },
+    { number: 2, xValueAxisName: "X", valueAxisName: "Y", visible: false },
+  ]));
+  control.setAttribute("x-value-axes", JSON.stringify([{ name: "X", minimum: 0, maximum: 100 }]));
+  control.setAttribute("value-axes", JSON.stringify([{ number: 1, valueAxisName: "Y", minimum: 0, maximum: 100 }]));
+  control.setAttribute("xy-runtime-data", JSON.stringify([
+    { number: 1, points: [{ x: 0, y: 0 }, { x: 100, y: 100 }, { x: 50, y: 50, quality: "bad" }, { x: 60, y: 60 }, { x: 72, y: 72, quality: "uncertain" }] },
+    { number: 2, points: [{ x: 65, y: 50 }] },
+  ]));
+  control.setAttribute("xy-viewport", JSON.stringify({ from: 0, to: 100, zoomY: [0, 100], mode: "Area" }));
+  const events = [];
+  control.dispatchEvent = event => events.push(event.detail);
+  const select = (left, top, right, bottom) => {
+    control.zoomDrag = {
+      rect: { left: 0, top: 0, width: 100, height: 100 }, x: left / 100, y: top / 100,
+      from: 0, to: 100, functionPoints: control.functionZoomPoints,
+      listeners: new AbortController(), capture: { hasPointerCapture: () => false },
+    };
+    control.finishZoomDrag({ clientX: right, clientY: bottom });
+  };
+  select(40, 35, 67, 50);
+  assert.deepEqual(events, []);
+  select(25, 25, 75, 50);
+  assert.deepEqual(events, [{ xPercent: [25, 75], yPercent: [25, 50], zoomed: true }]);
+});
+
 test("XY numeric axes retain independent ranges, side order, colors, visibility and automatic-range state", () => {
   const control = new HmiTrendControl();
   control.setAttribute("chart-style", "XYPlot");
