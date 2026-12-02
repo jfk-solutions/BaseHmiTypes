@@ -77,6 +77,20 @@ export class HmiTrendCompanion extends HmiCompanionBase {
   gridLineWidth?: HmiProperty<number>;
   gridLineColor?: HmiProperty<HmiColor>;
   columnHeaderGridLineColor?: HmiProperty<HmiColor>;
+  selectionType?: HmiProperty<number>;
+  selectionColoring?: HmiProperty<number>;
+  useSystemSelectionColors?: HmiProperty<boolean>;
+  selectedCellBackgroundColor?: HmiProperty<HmiColor>;
+  selectedCellForegroundColor?: HmiProperty<HmiColor>;
+  selectedRowBackgroundColor?: HmiProperty<HmiColor>;
+  selectedRowForegroundColor?: HmiProperty<HmiColor>;
+  useSelectedHeaderColors?: HmiProperty<boolean>;
+  selectedHeaderBackgroundColor?: HmiProperty<HmiColor>;
+  selectedHeaderForegroundColor?: HmiProperty<HmiColor>;
+  selectionFrameMode?: HmiProperty<number>;
+  selectionFrameWidth?: HmiProperty<number>;
+  selectionFrameColor?: HmiProperty<HmiColor>;
+  useSystemSelectionFrameColor?: HmiProperty<boolean>;
   constructor() {
     super();
     this.hmiObjectType = HmiObjectType.HmiTrendCompanion;
