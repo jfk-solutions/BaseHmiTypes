@@ -1151,6 +1151,13 @@ public partial class HmiScreenToHtmlConverter
         AppendSvgOpen(html, shape, GetSvgWidth(shape), GetSvgHeight(shape), context);
         html.Append('<').Append(elementName);
         AppendAttribute(html, "points", string.Join(" ", shape.Points.Select(point => ToSvgPoint(shape, point))));
+        AppendAttribute(html, "stroke-linejoin", shape.LineJoin switch
+        {
+            HmiLineJoin.Round => "round",
+            HmiLineJoin.Bevel => "bevel",
+            HmiLineJoin.Miter => "miter",
+            _ => null,
+        });
         AppendStrokeAttributes(html, shape, fill ? GetFillColor(shape, context) : null, svgKey, context);
         html.Append("></").Append(elementName).Append('>');
         AppendSvgFillDefinition(html, shape, fill ? GetFillColor(shape, context) : null, svgKey, context);
