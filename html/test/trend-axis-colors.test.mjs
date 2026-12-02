@@ -117,6 +117,15 @@ test("Function Trend plots paired samples in order with independent automatic ra
   assert.doesNotMatch(control.shadowRoot.innerHTML, /data-function-trend-pen/u);
 });
 
+function selectTrendRectangle(control, left, top, right, bottom, flipped = false) {
+  control.zoomDrag = {
+    rect: { left: 0, top: 0, width: 100, height: 100 }, x: left / 100, y: top / 100,
+    from: 0, to: 100, flipped, measuredPoints: control.zoomPoints,
+    listeners: new AbortController(), capture: { hasPointerCapture: () => false },
+  };
+  control.finishZoomDrag({ clientX: right, clientY: bottom });
+}
+
 test("Function Trend rectangle zoom requires two visible measured pairs", () => {
   const control = new HmiTrendControl();
   control.setAttribute("chart-style", "XYPlot");
@@ -133,18 +142,35 @@ test("Function Trend rectangle zoom requires two visible measured pairs", () => 
   control.setAttribute("xy-viewport", JSON.stringify({ from: 0, to: 100, zoomY: [0, 100], mode: "Area" }));
   const events = [];
   control.dispatchEvent = event => events.push(event.detail);
-  const select = (left, top, right, bottom) => {
-    control.zoomDrag = {
-      rect: { left: 0, top: 0, width: 100, height: 100 }, x: left / 100, y: top / 100,
-      from: 0, to: 100, functionPoints: control.functionZoomPoints,
-      listeners: new AbortController(), capture: { hasPointerCapture: () => false },
-    };
-    control.finishZoomDrag({ clientX: right, clientY: bottom });
-  };
-  select(40, 35, 67, 50);
+  selectTrendRectangle(control, 40, 35, 67, 50);
   assert.deepEqual(events, []);
-  select(25, 25, 75, 50);
+  selectTrendRectangle(control, 25, 25, 75, 50);
   assert.deepEqual(events, [{ xPercent: [25, 75], yPercent: [25, 50], zoomed: true }]);
+});
+
+test("Online Trend rectangle zoom counts measurements in the displayed time and value ranges", () => {
+  const control = new HmiTrendControl();
+  control.setAttribute("x-axis-flipped", "true");
+  control.setAttribute("pens", JSON.stringify([
+    { number: 1, minimum: 0, maximum: 100 },
+    { number: 2, minimum: 0, maximum: 100, visible: false },
+  ]));
+  control.setAttribute("runtime-data", JSON.stringify({
+    from: 0, to: 100, zoomSelecting: "Area", series: [
+      { number: 1, points: [
+        { time: 20, value: 50 }, { time: 22, value: 1000 }, { time: 24, value: null },
+        { time: 25, value: 55, quality: "bad" }, { time: 30, value: 60, quality: "uncertain" },
+        { time: 70, value: 60 },
+      ] },
+      { number: 2, points: [{ time: 22, value: 55 }] },
+    ],
+  }));
+  const events = [];
+  control.dispatchEvent = event => events.push(event.detail);
+  selectTrendRectangle(control, 75, 0, 100, 75, true);
+  assert.deepEqual(events, []);
+  selectTrendRectangle(control, 62.5, 0, 100, 75, true);
+  assert.deepEqual(events, [{ from: 0, to: 37.5, zoomed: true }]);
 });
 
 test("XY numeric axes retain independent ranges, side order, colors, visibility and automatic-range state", () => {

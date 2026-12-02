@@ -183,11 +183,11 @@ interface TrendZoomArea {
 interface FunctionTrendViewport {
   from: number; to: number; zoomY: [number, number]; mode?: TrendZoomMode;
 }
-interface FunctionTrendPlotPoint { x: number; y: number }
+interface TrendPlotPoint { x: number; y: number }
 interface TrendZoomDrag {
   pointerId: number; capture: HTMLElement; rect: DOMRect; box?: HTMLElement; listeners: AbortController;
   from: number; to: number; flipped: boolean; x: number; y: number;
-  functionPoints?: readonly FunctionTrendPlotPoint[];
+  measuredPoints?: readonly TrendPlotPoint[];
   pan?: { before?: TrendZoomArea; scrollFrom?: number; frame?: number; moveTime: boolean };
 }
 const zoomLabels = { Area: "Zoom area", BothAxes: "Zoom +/-", Time: "Zoom time axis", Value: "Zoom value axis",
@@ -263,7 +263,7 @@ export class HmiTrendControl extends HTMLElement {
   private zoomMode?: TrendZoomMode;
   private zoomArea?: TrendZoomArea;
   private zoomDrag?: TrendZoomDrag;
-  private functionZoomPoints?: FunctionTrendPlotPoint[];
+  private zoomPoints?: TrendPlotPoint[];
   private pausedForZoom = false;
   private selectedTimeRange?: TrendTimeSelection;
   private timeRangeEditor?: { dialog: HTMLDialogElement; snapshot: RuntimeTrendData };
@@ -892,7 +892,7 @@ export class HmiTrendControl extends HTMLElement {
     const pan: TrendZoomDrag["pan"] = move
       ? { before: this.zoomArea, scrollFrom: this.scrollFrom, moveTime: mode === "Move" } : undefined;
     this.zoomDrag = { pointerId: event.pointerId, capture, rect, box, listeners, from, to, x, y, pan,
-      functionPoints: control.functionZoomPoints,
+      measuredPoints: control.zoomPoints,
       flipped: readBooleanAttribute(control, "x-axis-flipped", false) };
     const options = { capture: true, signal: listeners.signal };
     // Keep tracking the rectangle when native scrollbars take pointer capture.
@@ -937,11 +937,11 @@ export class HmiTrendControl extends HTMLElement {
       if (moved) this.notifyZoom();
       return;
     }
-    const { rect, from, to, flipped, functionPoints } = this.zoomDrag!;
+    const { rect, from, to, flipped, measuredPoints } = this.zoomDrag!;
     const [left, right, top, bottom] = this.drawZoomDrag(event);
     this.cancelZoomDrag();
     if ((right - left) * rect.width < 3 || (bottom - top) * rect.height < 3) return;
-    if (functionPoints && !containsTwoFunctionTrendSamples(functionPoints, left * 100, right * 100, top * 100, bottom * 100))
+    if (measuredPoints && !containsTwoTrendSamples(measuredPoints, left * 100, right * 100, top * 100, bottom * 100))
       return;
     const time = to - from;
     const [previousTop, previousBottom] = this.zoomArea?.zoomY ?? [0, 100];
@@ -1546,11 +1546,12 @@ export class HmiTrendControl extends HTMLElement {
       : undefined;
     const rulerBehindGrid = rulerLayer === 0 || rulerLayer === 1;
     const curvesBeforeGrid = rulerLayer === 1;
-    this.functionZoomPoints = functionViewport?.mode === "Area" && !trendWindows.length ? [] : undefined;
+    const zoomMode = functionViewport?.mode ?? runtime?.zoomSelecting;
+    this.zoomPoints = zoomMode === "Area" && !trendWindows.length ? [] : undefined;
     const penCurves = trendWindows.length ? "" : xyPlot
       ? renderFunctionTrendPens(visiblePens, xValueAxes, xySamples, minimumValue, maximumValue, xAxisFlipped,
-        configuredDecimalPlaces, foreground, this.functionZoomPoints)
-      : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime, foreground);
+        configuredDecimalPlaces, foreground, this.zoomPoints)
+      : renderPens(visiblePens, minimumValue, maximumValue, xAxisFlipped, configuredDecimalPlaces, runtime, foreground, this.zoomPoints);
     const curves = (zoomY || xyPlot) && penCurves ? `<svg width="100" height="100" style="overflow:hidden">${penCurves}</svg>` : penCurves;
     const sharedTimeViewport = !xyPlot &&
       (!trendWindows.length || visibleTrendWindows.length > 0 && (!separateScrollbars || visibleTrendWindows.length === 1));
@@ -2462,7 +2463,7 @@ function resolveFunctionTrendRange(pens: readonly TrendPen[], samples: FunctionT
   return { minimum, maximum };
 }
 
-function containsTwoFunctionTrendSamples(points: readonly FunctionTrendPlotPoint[],
+function containsTwoTrendSamples(points: readonly TrendPlotPoint[],
   left: number, right: number, top: number, bottom: number): boolean {
   let count = 0;
   for (const { x, y } of points) {
@@ -2473,7 +2474,7 @@ function containsTwoFunctionTrendSamples(points: readonly FunctionTrendPlotPoint
 
 function renderFunctionTrendPens(pens: readonly TrendPen[], axes: readonly NumericXAxis[], samples: FunctionTrendSamples | undefined,
   minimum: number, maximum: number, flipped: boolean, decimalPlaces: number, foreground?: TrendPen,
-  zoomPoints?: FunctionTrendPlotPoint[]): string {
+  zoomPoints?: TrendPlotPoint[]): string {
   if (!samples) return "";
   const axesByName = new Map(axes.map(axis => [axis.name, axis]));
   const project = (value: number, min: number, max: number, scale: number) => {
@@ -2810,6 +2811,7 @@ function renderPens(
   decimalPlaces: number,
   runtime?: RuntimeTrendData,
   foreground?: TrendPen,
+  zoomPoints?: TrendPlotPoint[],
 ): string {
   const curves = pens.map((pen, index) => {
     const color = normalizePenColor(pen.color, index);
@@ -2846,7 +2848,10 @@ function renderPens(
       }
       const ratio = (value - scaledMinimum) / span;
       const y = 100 - ratio * 100;
-      points.push({x:runtimePosition(runtime,point.time,xAxisFlipped,!runtime.zoomY),y:runtime.zoomY ? y : clamp(y,0,100),value:point.value,uncertain:point.quality === 'uncertain'});
+      const x = runtimePosition(runtime, point.time, xAxisFlipped, false);
+      zoomPoints?.push({ x, y });
+      points.push({ x: runtime.zoomY ? x : clamp(x, 0, 100), y: runtime.zoomY ? y : clamp(y, 0, 100),
+        value: point.value, uncertain: point.quality === "uncertain" });
     }
     else for (let point = 0; point <= 20; point++) {
       const x = xAxisFlipped ? 100 - point * 5 : point * 5;
