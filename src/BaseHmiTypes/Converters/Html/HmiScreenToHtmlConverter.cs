@@ -4931,6 +4931,38 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticAttribute(html, "data-list-background-color", field.ListBackgroundColor, context);
     }
 
+    private static string? CreateSymbolicListDividerStyle(HmiSymbolicIOField field, HmiHtmlConvertContext context)
+    {
+        var width = ResolveStaticValue(field.ListDividerWidth, context);
+        var pattern = field.ListDividerStyle switch
+        {
+            HmiLineStyle.Dash => new[] { 18, 6 },
+            HmiLineStyle.Dot => new[] { 3, 3 },
+            HmiLineStyle.DashDot => new[] { 9, 6, 3, 6 },
+            HmiLineStyle.DashDotDot => new[] { 9, 3, 3, 3, 3, 3 },
+            _ => null,
+        };
+        if (width <= 0 || (pattern is null && field.ListDividerStyle is not HmiLineStyle.Solid) ||
+            !context.EffectiveProperties.TryGetStaticValue(field, nameof(HmiSymbolicIOField.ListDividerColor), field.ListDividerColor, out var color))
+            return null;
+
+        var foreground = ToCss(color);
+        if (pattern is null)
+            return $"--hmi-list-divider: {ToCss(width)}px solid {foreground};";
+
+        var background = context.EffectiveProperties.TryGetStaticValue(field, nameof(HmiSymbolicIOField.ListDividerBackgroundColor),
+            field.ListDividerBackgroundColor, out var backgroundColor) ? ToCss(backgroundColor) : "transparent";
+        var stops = new List<string>(pattern.Length);
+        var start = 0;
+        for (var index = 0; index < pattern.Length; index++)
+        {
+            var end = start + pattern[index];
+            stops.Add($"{(index % 2 == 0 ? foreground : background)} {ToCss(start)}px {ToCss(end)}px");
+            start = end;
+        }
+        return $"--hmi-list-divider: 1px solid {foreground};--hmi-list-divider-image: repeating-linear-gradient(90deg, {string.Join(", ", stops)}) 1 0 0;";
+    }
+
     private static async ValueTask AppendSymbolicInputAsync(
         StringBuilder html,
         HmiSymbolicIOField symbolicIoField,
@@ -5101,7 +5133,10 @@ public partial class HmiScreenToHtmlConverter
             return;
         }
         html.Append("<select");
-        AppendCommonAttributes(html, symbolicIoField, context, additionalStyle: textStateStyle);
+        var dividerStyle = CreateSymbolicListDividerStyle(symbolicIoField, context);
+        AppendCommonAttributes(html, symbolicIoField, context, additionalStyle: textStateStyle + dividerStyle);
+        if (dividerStyle is not null)
+            html.Append(" data-hmi-list-divider");
         AppendSymbolicPaletteAttributes(html, symbolicIoField, context);
         if (context.EffectiveProperties.TryGetStaticValue(symbolicIoField, nameof(HmiSymbolicIOField.ShowDropDownList),
                 symbolicIoField.ShowDropDownList, out var showDropDownList) && !showDropDownList)

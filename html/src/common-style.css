@@ -211,3 +211,8 @@ td[data-online-table-active-cell] {
   background-color: color-mix(in srgb, Highlight 25%, transparent);
   pointer-events: none;
 }
+
+select[data-hmi-list-divider] > option + option {
+  border-top: var(--hmi-list-divider);
+  border-image: var(--hmi-list-divider-image, none);
+}
