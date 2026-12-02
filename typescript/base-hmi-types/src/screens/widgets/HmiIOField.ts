@@ -1,5 +1,5 @@
 import { HmiTextWidgetBase } from "./HmiTextWidgetBase.js";
-import { HmiObjectType, HmiProperty } from "../base.js";
+import { HmiObjectType, HmiProperty, type HmiInputOutputMode } from "../base.js";
 import { HmiDecimalPointMode } from "./HmiDecimalPointMode.js";
 import { HmiFixedPositionOutputMode } from "./HmiFixedPositionOutputMode.js";
 import { HmiEnterHandshakeSettings } from "./HmiEnterHandshakeSettings.js";
@@ -9,7 +9,8 @@ import { HmiConfirmationMode } from "./HmiConfirmationMode.js";
 
 export class HmiIOField extends HmiTextWidgetBase {
   /** Formats a host-supplied output snapshot or recomputes the saved output with resolved limits. Undefined uses the usual text fallback. */
-  formatPreviewOutput(_snapshot: unknown, _format?: string, _minimum?: number, _maximum?: number): string | undefined {
+  formatPreviewOutput(_snapshot: unknown, _format?: string, _minimum?: number, _maximum?: number,
+    _mode?: HmiInputOutputMode): string | undefined {
     return undefined;
   }
 

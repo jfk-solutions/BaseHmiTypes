@@ -57,7 +57,7 @@ import { HmiPaintedScreenItemBase } from "../../screens/base/HmiPaintedScreenIte
 import { HmiOcxControl } from "../../screens/base/HmiOcxControl.js";
 import { staticProperty, getStaticValue, getStaticValueOrDefault, HmiBlinkProperty, HmiBlinkRate, HmiExpressionProperty, HmiFaceplateInterfaceProperty, HmiTagProperty, HmiProperty, HmiPropertyKind } from "../../screens/base/HmiProperty.js";
 import type { HmiDynamicProperty } from "../../screens/base/HmiProperty.js";
-import { evaluateHmiValueMapping, getHmiMappingFlashPeriodMilliseconds } from "../../screens/base/HmiPropertyBindingSettings.js";
+import { HmiInputOutputMode, evaluateHmiValueMapping, getHmiMappingFlashPeriodMilliseconds } from "../../screens/base/HmiPropertyBindingSettings.js";
 import { HmiScreenBase } from "../../screens/base/HmiScreenBase.js";
 import { HmiScreenItemBase } from "../../screens/base/HmiScreenItemBase.js";
 import { HmiSymbolContainer } from "../../screens/base/HmiSymbolContainer.js";
@@ -1960,8 +1960,9 @@ function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConver
   if (!isPreviewEnabled(ioField, context)) appendAttribute(html, "disabled", "disabled");
   const processValue = context.effectiveProperties.resolve(ioField, "processValue", ioField.processValue);
   const format = getStaticValue(ioField.outputFormat);
+  const mode = resolveFieldMode(ioField, context);
   let text = resolveStaticValue(processValue, context, value => typeof value === "string" || typeof value === "number" ? String(value) : undefined)
-    ?? resolveIoFieldOutputSnapshot(ioField, format, context)
+    ?? resolveIoFieldOutputSnapshot(ioField, format, mode, context)
     ?? resolveStaticValue(ioField.text, context, tryConvertFaceplateTextValue)?.getDisplayText(context.options.cultureLcid);
   if (!text?.trim() && ioField.text?.kind === HmiPropertyKind.Expression)
     text = (ioField.text as HmiExpressionProperty<HmiMultilingualText>).expression;
@@ -1970,11 +1971,12 @@ function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConver
   if (digits > 0 && digits <= 32 && /^-?\d+$/.test(text ?? ""))
     text = text!.startsWith("-") ? "-" + text!.slice(1).padStart(digits, "0") : text!.padStart(digits, "0");
   appendAttribute(html, "value", text);
-  if (resolveStaticValue(ioField.readOnly, context, tryConvertFaceplateBooleanValue) === true)
+  if (isFieldReadOnly(ioField, mode, context))
     appendAttribute(html, "readonly", "readonly");
   const maskInput = ioField.inputBehavior?.hiddenInput ?? ioField.maskInput;
   const maskSnapshot = tryResolveTagSnapshotValue(maskInput, context, value => typeof value === "boolean" ? value : undefined);
-  if ((maskSnapshot ?? resolveStaticValue(maskInput, context, tryConvertFaceplateBooleanValue)) === true)
+  if (mode !== HmiInputOutputMode.Output &&
+      (maskSnapshot ?? resolveStaticValue(maskInput, context, tryConvertFaceplateBooleanValue)) === true)
     appendAttribute(html, "type", "password");
   const fieldLength = resolveStaticValue(ioField.fieldLength, context, tryConvertFaceplateInt32Value);
   if (fieldLength !== undefined)
@@ -1983,15 +1985,40 @@ function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConver
   if (hasUnit) html.push('<span data-hmi-engineering-unit style="flex: 0 0 auto;max-width: 100%;overflow: hidden;white-space: pre;">', escapeHtml(unit), '</span></div>');
 }
 
-function resolveIoFieldOutputSnapshot(field: HmiIOField, format: string | undefined, context: HmiHtmlConvertContext): string | undefined {
+function resolveFieldMode(field: HmiTextWidgetBase, context: HmiHtmlConvertContext): HmiInputOutputMode | undefined {
+  function toMode(value: number | undefined): HmiInputOutputMode | undefined {
+    return value === HmiInputOutputMode.Output || value === HmiInputOutputMode.Input ||
+      value === HmiInputOutputMode.InputOutput ? value : undefined;
+  }
+  const property = field.inputBehavior?.fieldMode;
+  return toMode(tryGetFiniteNumberSnapshot(property, context)) ?? toMode(getStaticValue(property));
+}
+
+function isFieldReadOnly(field: HmiTextWidgetBase, mode: HmiInputOutputMode | undefined, context: HmiHtmlConvertContext): boolean {
+  if (mode === HmiInputOutputMode.Output) return true;
+  const writing = field.inputBehavior?.enableWriting;
+  const enabled = tryResolveTagSnapshotValue(writing, context, value => typeof value === "boolean" ? value : undefined);
+  if (enabled !== undefined) return !enabled;
+  if (field.readOnly === undefined || (mode !== undefined && getStaticValue(field.inputBehavior?.fieldMode) === HmiInputOutputMode.Output))
+    return resolveStaticValue(writing, context, tryConvertFaceplateBooleanValue) === false;
+  const readOnly = field instanceof HmiSymbolicIOField
+    ? getStaticValue(field.readOnly) : resolveStaticValue(field.readOnly, context, tryConvertFaceplateBooleanValue);
+  return readOnly === true;
+}
+
+function resolveIoFieldOutputSnapshot(field: HmiIOField, format: string | undefined, mode: HmiInputOutputMode | undefined,
+  context: HmiHtmlConvertContext): string | undefined {
   const output = tryResolveTagSnapshotValue<unknown>(field.text, context, value => value);
   const minimum = tryGetFiniteNumberSnapshot(field.minimumValue, context);
   const maximum = tryGetFiniteNumberSnapshot(field.maximumValue, context);
-  if (output === undefined && minimum === undefined && maximum === undefined)
+  const savedOutputOnly = getStaticValue(field.inputBehavior?.fieldMode) === HmiInputOutputMode.Output;
+  const modeChangedOutput = mode !== undefined && (mode === HmiInputOutputMode.Output) !== savedOutputOnly;
+  if (output === undefined && minimum === undefined && maximum === undefined && !modeChangedOutput)
     return undefined;
   return field.formatPreviewOutput(output, format,
     minimum ?? resolveStaticValue(field.minimumValue, context, tryConvertFaceplateDoubleValue),
-    maximum ?? resolveStaticValue(field.maximumValue, context, tryConvertFaceplateDoubleValue));
+    maximum ?? resolveStaticValue(field.maximumValue, context, tryConvertFaceplateDoubleValue),
+    mode);
 }
 
 function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext): void {
@@ -5754,7 +5781,8 @@ async function appendSymbolicInput(
   }
 
   const textStateStyle = (createSymbolicStateStyle(symbolicIoField, selectedState, disabledForeground, context) ?? "") + (createFontWritingModeStyle(symbolicIoField.font) ?? "");
-  if (getStaticValue(symbolicIoField.readOnly) === true && getStaticValue(symbolicIoField.showDropDownButton) === false) {
+  const readOnly = isFieldReadOnly(symbolicIoField, resolveFieldMode(symbolicIoField, context), context);
+  if (readOnly && getStaticValue(symbolicIoField.showDropDownButton) === false) {
     html.push("<div");
     appendCommonAttributes(html, symbolicIoField, context, true, textStateStyle + "display: flex; align-items: " +
       verticalAlignmentToCss(getStaticValue(symbolicIoField.verticalAlignment) ?? HmiVerticalAlignment.Center) + "; justify-content: " +
@@ -5769,7 +5797,7 @@ async function appendSymbolicInput(
     html.push("</div>");
     return;
   }
-  if (getStaticValue(symbolicIoField.readOnly) === true) {
+  if (readOnly) {
     html.push("<input");
     appendCommonAttributes(html, symbolicIoField, context, true, textStateStyle);
     appendSymbolicPaletteAttributes(html, symbolicIoField, context);

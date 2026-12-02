@@ -94,7 +94,16 @@ export function getHmiMappingFlashPeriodMilliseconds(entry: HmiValueMappingEntry
     }
 }
 export class HmiInputBehavior {
+    /** Field mode using HmiInputOutputMode values. */
+    fieldMode?: HmiProperty<number>;
+    enableWriting?: HmiProperty<boolean>;
     acceptOnDeactivated?: HmiProperty<boolean>;
     clearOnActivate?: HmiProperty<boolean>;
     hiddenInput?: HmiProperty<boolean>;
+}
+
+export enum HmiInputOutputMode {
+    Output = 0,
+    Input = 1,
+    InputOutput = 2,
 }
