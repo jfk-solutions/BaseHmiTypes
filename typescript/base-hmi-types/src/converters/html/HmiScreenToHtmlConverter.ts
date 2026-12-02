@@ -2907,6 +2907,13 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     if (!knownTimes.has(name)) columns.push(...values);
   }
   const visible = [...new Set(columns)].filter(column => flag(column.visible) !== false);
+  const sortColumns = control.columns.flatMap(column => {
+    const direction = getStaticValue(column.sortDirection), index = getStaticValue(column.sortIndex);
+    return column.name && (direction === 1 || direction === 2) && index !== undefined && index > 0
+      ? [{ column, name: column.name, descending: direction === 2, index }] : [];
+  }).sort((left, right) => left.index - right.index);
+  const showSortIcon = flag(control.showSortIcon);
+  const showSortIndex = flag(control.showSortIndex);
 
   const content = ["flex:1 1 auto;min-height:0;overflow:auto;"];
   appendColorStyle(content, "background-color", control.contentBackgroundColor);
@@ -2962,8 +2969,16 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
       appendAttribute(html, "data-time-column", column.timeColumnName);
       appendAttribute(html, "data-source-name", column.dataSourceName);
       appendAttribute(html, "aria-label", label);
+      const sorted = sortColumns.find(entry => entry.column === column);
+      if (sorted && sorted === sortColumns[0])
+        appendAttribute(html, "aria-sort", sorted.descending ? "descending" : "ascending");
       html.push(">");
       if (flag(column.hideTitleText) !== true) html.push(escapeHtml(label ?? ""));
+      if (sorted && showSortIcon)
+        html.push('<span aria-hidden="true" data-online-table-sort-icon style="margin-inline-start:.3em;">',
+          sorted.descending ? "&#8595;" : "&#8593;", "</span>");
+      if (sorted && showSortIndex)
+        html.push('<span data-online-table-sort-index style="margin-inline-start:.3em;">', String(sorted.index), "</span>");
       html.push("</th>");
     }
     html.push("</tr></thead>");
@@ -2981,7 +2996,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     }
 
     html.push("<tbody>");
-    for (const [index, row] of rows.entries()) {
+    for (const [index, row] of sortOnlineTableRows(rows, sortColumns).entries()) {
       html.push("<tr>");
       if (showRowLabels) {
         html.push('<th scope="row"');
@@ -3017,6 +3032,34 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     html.push('<div role="status" style="flex:none;padding:2px 4px;">', status, "</div>");
   }
   html.push("</div>");
+}
+
+function sortOnlineTableRows(rows: ReadonlyArray<ReadonlyMap<string, unknown>>,
+  columns: readonly { name: string; descending: boolean }[]): ReadonlyArray<ReadonlyMap<string, unknown>> {
+  if (!columns.length) return rows;
+  return [...rows].sort((first, second) => {
+    for (const column of columns) {
+      let left = onlineTableSortKey(first.get(column.name)), right = onlineTableSortKey(second.get(column.name));
+      if (left === undefined || right === undefined) {
+        if (left !== right) return left === undefined ? 1 : -1;
+        continue;
+      }
+      if (column.descending) [left, right] = [right, left];
+      const kind = { number: 1, string: 2, boolean: 3 } as const;
+      const leftKind = typeof left as keyof typeof kind, rightKind = typeof right as keyof typeof kind;
+      if (leftKind !== rightKind) return kind[leftKind] - kind[rightKind];
+      if (left !== right) return left < right ? -1 : 1;
+    }
+    return 0;
+  });
+}
+
+function onlineTableSortKey(cell: unknown): number | string | boolean | undefined {
+  const value = cell instanceof HmiOnlineTableCellValue ? cell.value : cell;
+  if (typeof value === "string" || typeof value === "boolean") return value;
+  const number = value instanceof Date ? value.getTime() :
+    typeof value === "number" || typeof value === "bigint" ? Number(value) : NaN;
+  return Number.isFinite(number) ? number : undefined;
 }
 
 function getOnlineTableCellColors(column: HmiOnlineTableColumn, value: unknown, uncertain: boolean) {
