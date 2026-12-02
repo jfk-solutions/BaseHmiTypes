@@ -10,6 +10,8 @@ export class HmiSymbolicIOField extends HmiTextWidgetBase {
   graphicListReference?: HmiProperty<string>;
   /** Shows an icon when a manually configured picture state has no picture to display. */
   showMissingPicturePlaceholder?: boolean;
+  /** For unmatched inline values, use the closest lower configured value or the lowest configured value. */
+  usePrecedingInlineState?: boolean;
   /** Overrides flashing for inline picture states when configured. */
   pictureFlashEnabled?: HmiProperty<boolean>;
   /** Overrides the flash rate for inline picture states when configured. */

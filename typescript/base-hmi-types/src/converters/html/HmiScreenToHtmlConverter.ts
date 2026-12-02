@@ -5635,6 +5635,11 @@ async function appendSymbolicInput(
   if (!binaryList || textList !== undefined || graphicList !== undefined) {
     selectedState ??= rows.find(candidate => candidate.isDefault);
   }
+  if (selectedState === undefined && symbolicIoField.usePrecedingInlineState && selectedValue !== undefined &&
+      (triggerMode === undefined || triggerMode === HmiStateTriggerMode.Value) &&
+      textList === undefined && graphicList === undefined && !graphicListReference) {
+    selectedState = findPrecedingInlineState(rows, selectedValue);
+  }
   const showMissingPicture = symbolicIoField.showMissingPicturePlaceholder === true && textList === undefined &&
     graphicList === undefined && symbolicIoField.graphicListReference?.kind !== HmiPropertyKind.Tag &&
     !graphicListReference?.trim() && (selectedState !== undefined || rows.length === 0);
@@ -5949,6 +5954,26 @@ function tryResolveTagSnapshotValue<T>(
     }
   }
   return undefined;
+}
+
+function findPrecedingInlineState(rows: readonly HmiState[], value: number): HmiState | undefined {
+  let lowest: HmiState | undefined;
+  let preceding: HmiState | undefined;
+  let lowestKey = Infinity;
+  let precedingKey = -Infinity;
+  for (const row of rows) {
+    const key = row.value;
+    if (key === undefined || !Number.isFinite(key)) continue;
+    if (key < lowestKey) {
+      lowest = row;
+      lowestKey = key;
+    }
+    if (key < value && key > precedingKey) {
+      preceding = row;
+      precedingKey = key;
+    }
+  }
+  return preceding ?? lowest;
 }
 
 function matchesStateValue(state: HmiState, value: number): boolean {
