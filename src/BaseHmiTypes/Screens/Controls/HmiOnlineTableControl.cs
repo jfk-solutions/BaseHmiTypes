@@ -26,13 +26,22 @@ public class HmiOnlineTableControl : HmiControlWindowBase
     public HmiProperty<bool>? ShowVerticalGridLines { get; set; }
     public HmiProperty<HmiColor>? GridLineColor { get; set; }
     public HmiProperty<int>? GridLineWidth { get; set; }
+    public string? ExportFileName { get; set; }
+    public HmiProperty<int>? ExportSelection { get; set; }
+    public HmiProperty<bool>? ExportShowDialog { get; set; }
+    public HmiProperty<bool>? ExportFileNameChangeable { get; set; }
     public IList<HmiOnlineTableColumn> Columns { get; } = new List<HmiOnlineTableColumn>();
     public IList<HmiOnlineTableToolbarButton> ToolbarButtons { get; } = new List<HmiOnlineTableToolbarButton>();
 }
 
 public sealed record HmiOnlineTableToolbarButton(
     int? SourceId, string? Name, HmiProperty<bool>? Visible, HmiProperty<bool>? BeginGroup,
-    HmiMultilingualText? Text, HmiMultilingualText? Tooltip);
+    HmiMultilingualText? Text, HmiMultilingualText? Tooltip)
+{
+    public bool ExportsData { get; init; }
+    public HmiProperty<bool>? Enabled { get; init; }
+    public HmiProperty<bool>? Active { get; init; }
+}
 
 public sealed class HmiOnlineTableColumn
 {

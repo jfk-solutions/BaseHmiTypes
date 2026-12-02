@@ -2946,6 +2946,19 @@ public partial class HmiScreenToHtmlConverter
             .OrderBy(column => column.SortIndex!.StaticValue).ToArray();
         var showSortIcon = ResolveStaticValue(control.ShowSortIcon, context);
         var showSortIndex = ResolveStaticValue(control.ShowSortIndex, context);
+        var toolbarButtons = control.ShowToolbar is not null && ResolveStaticValue(control.ShowToolbar, context)
+            ? control.ToolbarButtons.Where(button => button.Visible is null || ResolveStaticValue(button.Visible, context)).ToArray()
+            : [];
+        bool CanExport(HmiOnlineTableToolbarButton button) => button.ExportsData &&
+            (button.Enabled is null || ResolveStaticValue(button.Enabled, context)) &&
+            (button.Active is null || ResolveStaticValue(button.Active, context));
+        var canExport = rows is { Count: > 0 } && visible.Length > 0 && toolbarButtons.Any(CanExport);
+        var exportSelection = canExport && ResolveStaticValue(control.ExportSelection, context) == 1;
+        string? ColumnLabel(HmiOnlineTableColumn column)
+        {
+            var label = column.Caption?.GetText(culture);
+            return string.IsNullOrWhiteSpace(label) ? column.Name : label;
+        }
 
         var content = new StringBuilder("flex:1 1 auto;min-height:0;overflow:auto;");
         AppendColorStyle(content, "background-color", control.ContentBackgroundColor);
@@ -2965,6 +2978,14 @@ public partial class HmiScreenToHtmlConverter
 
         html.Append("<div");
         AppendCommonAttributes(html, control, context, additionalStyle: "display:flex;flex-direction:column;overflow:hidden;");
+        if (canExport)
+        {
+            AppendAttribute(html, "data-online-table-headings", System.Text.Json.JsonSerializer.Serialize(visible.Select(ColumnLabel)));
+            AppendAttribute(html, "data-online-table-name", control.Name);
+            AppendAttribute(html, "data-export-file-name", control.ExportFileName);
+            AppendStaticBooleanValueAttribute(html, "data-export-show-dialog", control.ExportShowDialog);
+            AppendStaticBooleanValueAttribute(html, "data-export-file-name-changeable", control.ExportFileNameChangeable);
+        }
         html.Append('>');
         if (control.ShowTitle is not null && ResolveStaticValue(control.ShowTitle, context))
             html.Append("<div data-online-table-title style=\"flex:none;padding:2px 4px;\">")
@@ -2972,13 +2993,18 @@ public partial class HmiScreenToHtmlConverter
         if (control.ShowToolbar is not null && ResolveStaticValue(control.ShowToolbar, context))
         {
             html.Append("<div role=\"toolbar\" aria-label=\"Online table\" style=\"flex:none;display:flex;overflow:auto;\">");
-            foreach (var button in control.ToolbarButtons.Where(button => button.Visible is null || ResolveStaticValue(button.Visible, context)))
+            foreach (var button in toolbarButtons)
             {
                 if (button.BeginGroup is not null && ResolveStaticValue(button.BeginGroup, context))
                     html.Append("<span role=\"separator\" style=\"border-inline-start:1px solid;margin-inline:3px;\"></span>");
                 var tooltip = button.Tooltip?.GetText(culture);
                 var label = button.Text?.GetText(culture);
-                html.Append("<button type=\"button\" disabled");
+                var exportButton = canExport && CanExport(button);
+                html.Append("<button type=\"button\"");
+                if (exportButton)
+                    html.Append(" data-online-table-export");
+                if (!exportButton || exportSelection)
+                    html.Append(" disabled");
                 AppendAttribute(html, "data-command", button.Name);
                 if (control.ShowToolbarTooltips is null || ResolveStaticValue(control.ShowToolbarTooltips, context))
                     AppendAttribute(html, "title", tooltip);
@@ -2995,10 +3021,11 @@ public partial class HmiScreenToHtmlConverter
             html.Append("<thead><tr>");
             if (showRowLabels)
                 html.Append("<th scope=\"col\" aria-label=\"Row\"></th>");
+            if (exportSelection)
+                html.Append("<th scope=\"col\" aria-label=\"Export selection\"></th>");
             foreach (var column in visible)
             {
-                var label = column.Caption?.GetText(culture);
-                if (string.IsNullOrWhiteSpace(label)) label = column.Name;
+                var label = ColumnLabel(column);
                 var style = new StringBuilder(header.ToString());
                 if (TryGetStaticValue(column.Width, out var width) && width > 0 && IsFinite(width))
                     style.Append("width:").Append(ToCss(width)).Append("px;");
@@ -3052,6 +3079,12 @@ public partial class HmiScreenToHtmlConverter
                     html.Append("<th scope=\"row\"");
                     AppendAttribute(html, "style", header.ToString());
                     html.Append('>').Append(rowNumber.ToString(CultureInfo.InvariantCulture)).Append("</th>");
+                }
+                if (exportSelection)
+                {
+                    html.Append("<td data-online-table-selection><input type=\"checkbox\"");
+                    AppendAttribute(html, "aria-label", $"Select row {rowNumber}");
+                    html.Append("></td>");
                 }
                 foreach (var column in visible)
                 {
