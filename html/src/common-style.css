@@ -197,3 +197,17 @@ td[data-online-table-active-cell] {
   outline: 1px solid currentColor;
   outline-offset: -1px;
 }
+
+[data-gantt-selecting] [data-gantt-track] {
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.gantt-zoom-selection {
+  position: absolute;
+  inset-block: 0;
+  border: 1px solid Highlight;
+  background-color: color-mix(in srgb, Highlight 25%, transparent);
+  pointer-events: none;
+}

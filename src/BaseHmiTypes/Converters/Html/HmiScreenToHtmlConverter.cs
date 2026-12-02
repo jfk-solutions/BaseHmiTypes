@@ -2941,6 +2941,8 @@ public partial class HmiScreenToHtmlConverter
             : control.Timeframes.Where(frame => frame.Visible != false);
         var frames = configured.Select(frame => (Frame: frame, Snapshot: valid[frame.Name].FirstOrDefault())).ToArray();
         var hasData = frames.Any(frame => frame.Snapshot is not null);
+        var showToolbar = ResolveStaticValue(control.ShowToolbar, context);
+        var canZoom = showToolbar && control.ToolbarButtons.Any(IsZoomButton);
         var allLanes = frames.SelectMany(frame => frame.Snapshot?.Lanes ?? []);
         var equipment = control.Equipment.Count == 0
             ? allLanes.Select(lane => lane.Equipment).Distinct(StringComparer.Ordinal).Select(name => new HmiPerformanceGanttItem(name, null, true))
@@ -2972,11 +2974,15 @@ public partial class HmiScreenToHtmlConverter
             headerStyle.Append("border:1px solid ").Append(ToCss(borderColor)).Append(';');
 
         static string Utc(DateTimeOffset value) => value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff 'UTC'", CultureInfo.InvariantCulture);
+        static string EpochMilliseconds(DateTimeOffset value) => (value - DateTimeOffset.UnixEpoch).TotalMilliseconds.ToString(CultureInfo.InvariantCulture);
+        static bool IsZoomButton(HmiPerformanceGanttToolbarButton button) =>
+            button.Visible != false && button.Enabled != false && button.Active != false && button.ZoomCommand.HasValue;
         static string Label(HmiPerformanceGanttItem item) => string.IsNullOrWhiteSpace(item.DisplayName) ? item.Name : item.DisplayName;
 
-        void Header(string title)
+        void Header(string title, bool timeline = false)
         {
             html.Append("<th scope=\"col\"");
+            if (timeline) html.Append(" data-gantt-range-label");
             AppendAttribute(html, "style", headerStyle.ToString());
             html.Append('>').Append(WebUtility.HtmlEncode(title)).Append("</th>");
         }
@@ -2994,14 +3000,29 @@ public partial class HmiScreenToHtmlConverter
         if (ResolveStaticValue(control.ShowTitle, context))
             html.Append("<div style=\"flex:none;padding:2px 6px;\">")
                 .Append(WebUtility.HtmlEncode(control.Caption?.GetText(culture) ?? control.Name)).Append("</div>");
-        if (ResolveStaticValue(control.ShowToolbar, context))
+        if (showToolbar)
         {
             html.Append("<div role=\"toolbar\" aria-label=\"Performance timeline\" style=\"flex:none;display:flex;overflow:auto;\">");
             foreach (var button in control.ToolbarButtons.Where(button => button.Visible != false))
             {
-                html.Append("<button type=\"button\" disabled");
+                html.Append("<button type=\"button\"");
+                if (hasData && IsZoomButton(button))
+                {
+                    AppendAttribute(html, "data-gantt-zoom-command", button.ZoomCommand!.Value.ToString().ToLowerInvariant());
+                    if (button.ZoomCommand == HmiPerformanceGanttZoomCommand.Area)
+                        AppendAttribute(html, "aria-pressed", "false");
+                }
+                else html.Append(" disabled");
                 AppendAttribute(html, "title", button.Tooltip?.GetText(culture));
-                html.Append('>').Append(WebUtility.HtmlEncode(button.Name)).Append("</button>");
+                var name = button.ZoomCommand switch
+                {
+                    HmiPerformanceGanttZoomCommand.Area => "Zoom Area",
+                    HmiPerformanceGanttZoomCommand.In => "Zoom In",
+                    HmiPerformanceGanttZoomCommand.Out => "Zoom Out",
+                    HmiPerformanceGanttZoomCommand.Original => "Original View",
+                    _ => button.Name,
+                };
+                html.Append('>').Append(WebUtility.HtmlEncode(name)).Append("</button>");
             }
             html.Append("</div>");
         }
@@ -3013,14 +3034,21 @@ public partial class HmiScreenToHtmlConverter
         foreach (var (frame, snapshot) in frames)
         {
             var data = snapshot?.Lanes.ToLookup(lane => (lane.Equipment, lane.Operand));
-            html.Append("<table style=\"border-collapse:collapse;width:100%;\"><caption>")
+            var zoomable = canZoom && snapshot is not null;
+            html.Append("<table style=\"border-collapse:collapse;width:100%;\"");
+            if (zoomable)
+            {
+                AppendAttribute(html, "data-gantt-range-start", EpochMilliseconds(snapshot!.Start));
+                AppendAttribute(html, "data-gantt-range-end", EpochMilliseconds(snapshot.End));
+            }
+            html.Append("><caption>")
                 .Append(WebUtility.HtmlEncode(frame.Name)).Append("</caption><thead><tr>");
             if (showNumber) Header("No.");
             if (showEquipment) Header("Equipment");
             if (showIndicator) Header("Indicator");
             if (showPeriod) Header("Period (s)");
             if (showFrequency) Header("Frequency");
-            Header(snapshot is not null ? $"{Utc(snapshot.Start)} – {Utc(snapshot.End)}" : $"{frame.Begin} – {frame.End}");
+            Header(snapshot is not null ? $"{Utc(snapshot.Start)} – {Utc(snapshot.End)}" : $"{frame.Begin} – {frame.End}", zoomable);
             html.Append("</tr></thead><tbody>");
             for (var index = 0; index < lanes.Length; index++)
             {
@@ -3039,7 +3067,9 @@ public partial class HmiScreenToHtmlConverter
                     ? seconds.ToString("0.###", CultureInfo.InvariantCulture) : null);
                 if (showFrequency) Cell(lane?.Frequency is int frequency && frequency >= 0
                     ? frequency.ToString(CultureInfo.InvariantCulture) : null);
-                html.Append("<td style=\"width:100%;min-width:120px;padding:2px 4px;\"><div style=\"height:1em;position:relative;\">");
+                html.Append("<td style=\"width:100%;min-width:120px;padding:2px 4px;\"><div style=\"height:1em;position:relative;\"");
+                if (zoomable) html.Append(" data-gantt-track");
+                html.Append('>');
                 if (lane is not null && snapshot is not null)
                     foreach (var interval in lane.Intervals)
                     {
@@ -3054,6 +3084,11 @@ public partial class HmiScreenToHtmlConverter
                         var tooltip = interval.Tooltip ?? operand.Tooltip;
                         var label = $"{Label(equip)} / {Label(operand)}: {Utc(start)} – {Utc(end)}";
                         html.Append("<div data-gantt-interval role=\"img\"");
+                        if (zoomable)
+                        {
+                            AppendAttribute(html, "data-gantt-interval-start", EpochMilliseconds(start));
+                            AppendAttribute(html, "data-gantt-interval-end", EpochMilliseconds(end));
+                        }
                         AppendAttribute(html, "aria-label", label);
                         AppendAttribute(html, "title", string.IsNullOrWhiteSpace(tooltip) ? label : tooltip);
                         AppendAttribute(html, "style", $"position:absolute;top:0;bottom:0;left:{ToCss(left)}%;width:{ToCss(width)}%;background-color:{(color is { } fill ? ToCss(fill) : "#356da4")};");

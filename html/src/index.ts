@@ -13,6 +13,7 @@ import "./hmi-trend-control.js";
 import "./hmi-trend-companion.js";
 import "./online-table-export.js";
 import "./online-table-sort.js";
+import "./performance-gantt-zoom.js";
 import "./bar-bitmap-pattern.js";
 import "./bar-gradient.js";
 

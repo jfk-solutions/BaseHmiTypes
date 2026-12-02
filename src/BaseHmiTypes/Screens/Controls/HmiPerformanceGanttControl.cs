@@ -34,4 +34,11 @@ public sealed record HmiPerformanceGanttTimeframe(
 
 public sealed record HmiPerformanceGanttVisibility(string Equipment, string Operand, int? IndicatorType, bool Visible);
 
-public sealed record HmiPerformanceGanttToolbarButton(int? SourceId, string? Name, bool? Visible, HmiMultilingualText? Tooltip);
+public sealed record HmiPerformanceGanttToolbarButton(int? SourceId, string? Name, bool? Visible, HmiMultilingualText? Tooltip)
+{
+    public bool? Enabled { get; init; }
+    public bool? Active { get; init; }
+    public HmiPerformanceGanttZoomCommand? ZoomCommand { get; init; }
+}
+
+public enum HmiPerformanceGanttZoomCommand { Area, In, Out, Original }
