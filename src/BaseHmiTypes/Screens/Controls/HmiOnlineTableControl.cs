@@ -11,6 +11,8 @@ public class HmiOnlineTableControl : HmiControlWindowBase
     public HmiProperty<bool>? ShowTitle { get; set; }
     public HmiProperty<bool>? ShowColumnHeaders { get; set; }
     public HmiProperty<bool>? ShowRowLabels { get; set; }
+    public HmiProperty<bool>? ShowSortIcon { get; set; }
+    public HmiProperty<bool>? ShowSortIndex { get; set; }
     public HmiProperty<bool>? ShowToolbar { get; set; }
     public HmiProperty<bool>? ShowToolbarTooltips { get; set; }
     public HmiProperty<bool>? ShowStatusBar { get; set; }
@@ -42,6 +44,8 @@ public sealed class HmiOnlineTableColumn
     public string? SourceProviderId { get; init; }
     public HmiProperty<bool>? Visible { get; init; }
     public HmiProperty<bool>? HideTitleText { get; init; }
+    public HmiProperty<int>? SortDirection { get; init; }
+    public HmiProperty<int>? SortIndex { get; init; }
     public HmiProperty<double>? Width { get; init; }
     public HmiProperty<HmiHorizontalAlignment>? Alignment { get; init; }
     public HmiProperty<HmiColor>? BackgroundColor { get; init; }

@@ -16,7 +16,8 @@ public class HmiHtmlConvertOptions
     /// <summary>Optional tag value snapshot for rendering mapped properties.</summary>
     public IReadOnlyDictionary<string, object?>? TagValues { get; set; }
     /// <summary>
-    /// Supplies a table snapshot in display order. Row keys are saved column names. A null result
+    /// Supplies a table snapshot. The supplied order breaks ties in the table's saved sort, and
+    /// is kept when there is no sort. Row keys are saved column names. A null result
     /// means the archive is unavailable. Use DateTimeOffset for timestamps and scalar values for cells.
     /// Wrap a cell in HmiOnlineTableCellValue to supply its quality.
     /// </summary>

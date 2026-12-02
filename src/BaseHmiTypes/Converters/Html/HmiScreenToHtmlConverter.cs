@@ -2941,6 +2941,11 @@ public partial class HmiScreenToHtmlConverter
             .Distinct()
             .Where(column => column.Visible is null || ResolveStaticValue(column.Visible, context))
             .ToArray();
+        var sortColumns = control.Columns.Where(column => !string.IsNullOrEmpty(column.Name) &&
+                column.SortDirection?.StaticValue is 1 or 2 && column.SortIndex?.StaticValue is > 0)
+            .OrderBy(column => column.SortIndex!.StaticValue).ToArray();
+        var showSortIcon = ResolveStaticValue(control.ShowSortIcon, context);
+        var showSortIndex = ResolveStaticValue(control.ShowSortIndex, context);
 
         var content = new StringBuilder("flex:1 1 auto;min-height:0;overflow:auto;");
         AppendColorStyle(content, "background-color", control.ContentBackgroundColor);
@@ -3003,9 +3008,19 @@ public partial class HmiScreenToHtmlConverter
                 AppendAttribute(html, "data-time-column", column.TimeColumnName);
                 AppendAttribute(html, "data-source-name", column.DataSourceName);
                 AppendAttribute(html, "aria-label", label);
+                var sorted = sortColumns.Contains(column);
+                var descending = column.SortDirection?.StaticValue == 2;
+                if (sorted && column == sortColumns[0])
+                    AppendAttribute(html, "aria-sort", descending ? "descending" : "ascending");
                 html.Append('>');
                 if (column.HideTitleText is null || !ResolveStaticValue(column.HideTitleText, context))
                     html.Append(WebUtility.HtmlEncode(label));
+                if (sorted && showSortIcon)
+                    html.Append("<span aria-hidden=\"true\" data-online-table-sort-icon style=\"margin-inline-start:.3em;\">")
+                        .Append(descending ? "&#8595;" : "&#8593;").Append("</span>");
+                if (sorted && showSortIndex)
+                    html.Append("<span data-online-table-sort-index style=\"margin-inline-start:.3em;\">")
+                        .Append(column.SortIndex!.StaticValue.ToString(CultureInfo.InvariantCulture)).Append("</span>");
                 html.Append("</th>");
             }
             html.Append("</tr></thead>");
@@ -3028,7 +3043,7 @@ public partial class HmiScreenToHtmlConverter
 
             html.Append("<tbody>");
             var rowNumber = 0;
-            foreach (var row in rows)
+            foreach (var row in SortOnlineTableRows(rows, sortColumns))
             {
                 rowNumber++;
                 html.Append("<tr>");
@@ -3073,6 +3088,42 @@ public partial class HmiScreenToHtmlConverter
                     rows.Count.ToString(CultureInfo.InvariantCulture) + " rows")
                 .Append("</div>");
         html.Append("</div>");
+    }
+
+    private static IEnumerable<IReadOnlyDictionary<string, object?>> SortOnlineTableRows(
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> rows, HmiOnlineTableColumn[] columns)
+    {
+        IOrderedEnumerable<IReadOnlyDictionary<string, object?>>? sorted = null;
+        foreach (var column in columns)
+        {
+            var descending = column.SortDirection?.StaticValue == 2;
+            var comparer = Comparer<(int Kind, object? Value)>.Create((left, right) =>
+            {
+                if (left.Kind == 0 || right.Kind == 0) return right.Kind.CompareTo(left.Kind);
+                if (descending) (left, right) = (right, left);
+                var kinds = left.Kind.CompareTo(right.Kind);
+                if (kinds != 0) return kinds;
+                return left.Value is string text ? string.CompareOrdinal(text, (string)right.Value!) :
+                    ((IComparable)left.Value!).CompareTo(right.Value);
+            });
+            (int Kind, object? Value) Key(IReadOnlyDictionary<string, object?> row)
+            {
+                if (!row.TryGetValue(column.Name!, out var value)) return default;
+                if (value is HmiOnlineTableCellValue cell) value = cell.Value;
+                switch (value)
+                {
+                    case string text: return (2, text);
+                    case DateTimeOffset time: return (1, (double)time.ToUnixTimeMilliseconds());
+                    case bool flag: return (3, flag);
+                    case sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal:
+                        var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                        return double.IsFinite(number) ? (1, number) : default;
+                    default: return default;
+                }
+            }
+            sorted = sorted is null ? rows.OrderBy(Key, comparer) : sorted.ThenBy(Key, comparer);
+        }
+        return sorted ?? (IEnumerable<IReadOnlyDictionary<string, object?>>)rows;
     }
 
     private static HmiOnlineTableCellColorRule? GetOnlineTableCellColors(HmiOnlineTableColumn column, object? value, bool uncertain)
