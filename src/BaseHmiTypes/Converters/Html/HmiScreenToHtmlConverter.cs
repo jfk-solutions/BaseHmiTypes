@@ -2210,7 +2210,7 @@ public partial class HmiScreenToHtmlConverter
         var (minimum, maximum) = ResolveScaleRange(bar, context);
         var value = ResolveScaleValue(bar, minimum, maximum, context);
         var direction = ResolveBarDirection(bar.FillDirection, context);
-        var showScale = bar.ShowScale is not null && ResolveStaticValue(bar.ShowScale, context);
+        var showScale = ResolveBarFlag(bar.ShowScale, context);
         var showThresholds = bar.ShowLimitRanges.GetStaticValueOrDefault(true) && bar.Thresholds.Any(threshold =>
             threshold.Value is not null &&
             (threshold.Enabled is null || ResolveStaticValue(threshold.Enabled, context)));
@@ -2218,7 +2218,7 @@ public partial class HmiScreenToHtmlConverter
             GetBarFillOrigin(bar, minimum, maximum, value, context) is not null)
         {
             var vertical = direction is HmiFillDirection.Up or HmiFillDirection.Down;
-            var scaleBefore = showScale && bar.ScaleAfterBar is not null && !ResolveStaticValue(bar.ScaleAfterBar, context);
+            var scaleBefore = showScale && !ResolveBarFlag(bar.ScaleAfterBar, context, fallback: true);
             html.Append("<div");
             AppendCommonAttributes(
                 html,
@@ -2235,10 +2235,10 @@ public partial class HmiScreenToHtmlConverter
                 AppendAttribute(html, "data-scale-side", vertical ? scaleBefore ? "Left" : "Right" : scaleBefore ? "Top" : "Bottom");
             html.Append('>');
             if (scaleBefore)
-                AppendBarScale(html, bar, minimum, maximum, direction, vertical, context);
+                AppendScaleMarks(html, bar, minimum, maximum, direction, vertical, false, context, false);
             AppendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, context);
             if (showScale && !scaleBefore)
-                AppendBarScale(html, bar, minimum, maximum, direction, vertical, context);
+                AppendScaleMarks(html, bar, minimum, maximum, direction, vertical, true, context, false);
             html.Append("</div>");
             return;
         }
@@ -2520,17 +2520,6 @@ public partial class HmiScreenToHtmlConverter
             html.Append("></span>");
         }
     }
-
-    private static void AppendBarScale(
-        StringBuilder html,
-        HmiBar bar,
-        double minimum,
-        double maximum,
-        HmiFillDirection direction,
-        bool vertical,
-        HmiHtmlConvertContext context)
-        => AppendScaleMarks(html, bar, minimum, maximum, direction, vertical,
-            bar.ScaleAfterBar is null || ResolveStaticValue(bar.ScaleAfterBar, context), context, false);
 
     private static void AppendScaleMarks(
         StringBuilder html,
@@ -4925,6 +4914,17 @@ public partial class HmiScreenToHtmlConverter
         value = default;
         return TryGetDirectTagSnapshot(property, context, out var snapshot) &&
             snapshot is not (bool or string or char) && TryConvertPreviewValue<double>(snapshot, out value) && IsFinite(value);
+    }
+
+    private static bool ResolveBarFlag(HmiProperty<bool>? property, HmiHtmlConvertContext context, bool fallback = false)
+    {
+        if (property is null) return fallback;
+        if (TryResolveTagSnapshotValue(property, context, allowTypeConversion: false, out var boolean))
+            return boolean;
+        if (TryGetBarNumberSnapshot(property, context, out var number) &&
+            number is >= int.MinValue and <= int.MaxValue && number == Math.Truncate(number))
+            return number != 0;
+        return ResolveStaticValue(property, context);
     }
 
     private static string? CreateSymbolicStateStyle(HmiSymbolicIOField field, HmiState? state, HmiColor? disabledForeground, HmiHtmlConvertContext context)
@@ -8103,7 +8103,7 @@ public partial class HmiScreenToHtmlConverter
         var surfaceOpacity = opacity is > 0d and < 1d ? opacity.Value : 1d;
         string Paint(HmiColor color) => WithSurfaceOpacity(ToCss(color), surfaceOpacity);
         var foregroundColor = context.EffectiveProperties.Resolve(item, nameof(HmiPaintedScreenItemBase.ForegroundColor), item.ForegroundColor);
-        if (item is HmiBar bar && !bar.ShowScale.GetStaticValueOrDefault() && GetBarThresholdFillColor(bar, context) is { } thresholdColor)
+        if (item is HmiBar bar && !ResolveBarFlag(bar.ShowScale, context) && GetBarThresholdFillColor(bar, context) is { } thresholdColor)
             foregroundColor = thresholdColor;
         var useDisabledForegroundColor = UsesDisabledForeground(item, context);
         if (useDisabledForegroundColor)
