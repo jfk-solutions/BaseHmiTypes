@@ -6551,7 +6551,8 @@ public partial class HmiScreenToHtmlConverter
             AddTrendJsonNumber(properties, "minimum", axis.MinimumValue?.StaticValue);
             AddTrendJsonNumber(properties, "maximum", axis.MaximumValue?.StaticValue);
             AddTrendJsonNumber(properties, "divisionCount", axis.DivisionCount?.StaticValue);
-            AddTrendJsonNumber(properties, "decimalPlaces", axis.DecimalPlaces?.StaticValue);
+            if (axis.AutoDecimalPlaces?.StaticValue != true)
+                AddTrendJsonNumber(properties, "decimalPlaces", axis.DecimalPlaces?.StaticValue);
             AddTrendJsonNumber(properties, "scaleType", axis.ScaleType is null ? (double?)null : (int)axis.ScaleType.StaticValue);
             AddTrendJsonString(properties, "color", axis.Color?.StaticValue is HmiColor color ? ToCss(color) : null);
             AddTrendJsonString(properties, "alignment", axis.Alignment?.StaticValue.ToString());
@@ -6616,6 +6617,10 @@ public partial class HmiScreenToHtmlConverter
             AddTrendJsonString(properties, "label", pen.LabelText?.GetText(cultureInfo) ?? pen.Label);
             AddTrendJsonString(properties, "trendWindowName", pen.TrendWindowName);
             AddTrendJsonString(properties, "timeAxisName", pen.TimeAxisName);
+            AddTrendJsonString(properties, "xValueAxisName", pen.XValueAxisName);
+            AddTrendJsonString(properties, "xDataSourceName", pen.XDataSourceName);
+            if (pen.XValueAxisName is not null || pen.XDataSourceName is not null)
+                AddTrendJsonString(properties, "yDataSourceName", pen.DataSourceName);
             AddTrendJsonString(properties, "color", pen.Color?.StaticValue is HmiColor color ? ToCss(color) : null);
             AddTrendJsonBoolean(properties, "visible", pen.Visible?.StaticValue);
             AddTrendJsonNumber(properties, "width", pen.Width?.StaticValue);

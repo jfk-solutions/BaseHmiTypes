@@ -13,6 +13,7 @@ public sealed class HmiTrendXValueAxis
     public HmiProperty<bool>? AutoRange { get; set; }
     public HmiProperty<int>? DivisionCount { get; set; }
     public HmiProperty<int>? DecimalPlaces { get; set; }
+    public HmiProperty<bool>? AutoDecimalPlaces { get; set; }
     public HmiProperty<HmiTrendAxisScaleType>? ScaleType { get; set; }
     public HmiProperty<bool>? ExponentialFormat { get; set; }
     public HmiProperty<HmiColor>? Color { get; set; }

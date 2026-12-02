@@ -92,6 +92,7 @@ interface TrendPen {
   trendWindowName?: string;
   renderWindowName?: string;
   timeAxisName?: string;
+  xValueAxisName?: string;
   color?: string;
   visible?: boolean;
   width?: number;
@@ -2010,6 +2011,10 @@ function renderTrendWindows(
   const timeAxisWindow = (axis: TimeAxis) => axis.trendWindowName
     ?? pens.find(pen => pen.timeAxisName === axis.name)?.renderWindowName
     ?? pens.find(pen => pen.timeAxisName === axis.name)?.trendWindowName ?? defaultWindow;
+  const xValueAxisWindow = (axis: NumericXAxis) => {
+    const pen = pens.find(candidate => candidate.xValueAxisName === axis.name);
+    return axis.trendWindowName ?? (pen ? penWindow(pen) : defaultWindow);
+  };
   const axisWindow = (axis: TrendPen) => axis.trendWindowName
     ?? pens.find(pen => pen.valueAxisName === axis.valueAxisName)?.renderWindowName
     ?? pens.find(pen => pen.valueAxisName === axis.valueAxisName)?.trendWindowName ?? defaultWindow;
@@ -2032,7 +2037,7 @@ function renderTrendWindows(
       pens: JSON.stringify(windowPens),
       "value-axes": JSON.stringify(windowAxes),
       "time-axes": JSON.stringify(windowTimeAxes.map(axis => axis.configuration)),
-      "x-value-axes": JSON.stringify(xValueAxes.filter(axis => (axis.trendWindowName ?? defaultWindow) === window.name)),
+      "x-value-axes": JSON.stringify(xValueAxes.filter(axis => xValueAxisWindow(axis) === window.name)),
     });
     const foreground = foregroundPens.get(window.name);
     if (foreground !== undefined) attributes["foreground-pen"] = String(foreground);
@@ -2882,6 +2887,7 @@ function parsePens(value: string | null): TrendPen[] {
       if (typeof source.label === "string") pen.label = source.label;
       if (typeof source.trendWindowName === "string") pen.trendWindowName = source.trendWindowName;
       if (typeof source.timeAxisName === "string") pen.timeAxisName = source.timeAxisName;
+      if (typeof source.xValueAxisName === "string") pen.xValueAxisName = source.xValueAxisName;
       if (typeof source.color === "string") pen.color = source.color;
       if (typeof source.visible === "boolean") pen.visible = source.visible;
       if (typeof source.width === "number" && Number.isFinite(source.width)) pen.width = source.width;

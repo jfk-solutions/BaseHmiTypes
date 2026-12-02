@@ -19,6 +19,7 @@ public sealed class HmiTrendPen
 
     /// <summary>The named time axis assigned to this pen.</summary>
     public string? TimeAxisName { get; set; }
+    public string? XValueAxisName { get; set; }
 
     public HmiProperty<double>? Value { get; set; }
 
@@ -127,6 +128,7 @@ public sealed class HmiTrendPen
     public string? DataLogModelName { get; set; }
 
     public string? DataSourceName { get; set; }
+    public string? XDataSourceName { get; set; }
 
     public string? DataSourcePath { get; set; }
 
