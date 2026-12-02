@@ -3032,9 +3032,8 @@ function getOnlineTableCellColors(column: HmiOnlineTableColumn, value: unknown, 
 
 function formatOnlineTableCell(column: HmiOnlineTableColumn, value: unknown, context: HmiHtmlConvertContext): string {
   if (column.isTimeColumn && value instanceof Date && Number.isFinite(value.getTime())) {
-    const [date, time] = value.toISOString().slice(0, -1).split("T");
     const showDate = resolveStaticValue(column.showDate, context, tryConvertFaceplateBooleanValue) !== false;
-    return showDate ? `${date} ${time} UTC` : `${time} UTC`;
+    return formatOnlineTableTimestamp(column, value, showDate);
   }
   if (typeof value === "string" || typeof value === "boolean") return String(value);
   if (typeof value !== "bigint" && !(typeof value === "number" && Number.isFinite(value))) return "";
@@ -3050,6 +3049,34 @@ function formatOnlineTableCell(column: HmiOnlineTableColumn, value: unknown, con
   const digits = typeof value === "bigint" ? String(value).replace(/^-|0+$/gu, "") :
     (value.toExponential().split("e")[0] ?? "").replace(/[-.]/gu, "");
   return formatScaleLabel(value, Math.max(0, digits.length - 1), true);
+}
+
+const onlineTableMonthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatOnlineTableTimestamp(column: HmiOnlineTableColumn, timestamp: Date, showDate: boolean): string {
+  const iso = timestamp.toISOString();
+  const timeSeparator = iso.indexOf("T");
+  let date = iso.slice(0, timeSeparator);
+  let time = iso.slice(timeSeparator + 1, -1);
+  const datePattern = column.dateFormat?.trim();
+  if (showDate && datePattern && /^(?:dd|MMM?|yyyy|yy)(?:[ ./,-]+(?:dd|MMM?|yyyy|yy))*$/u.test(datePattern)) {
+    const year = date.slice(0, -6);
+    const tokens: Record<string, string> = {
+      yyyy: year, yy: year.slice(-2), MM: date.slice(-5, -3), dd: date.slice(-2),
+      MMM: onlineTableMonthNames[timestamp.getUTCMonth()] ?? "",
+    };
+    date = datePattern.replace(/yyyy|yy|MMM|MM|dd/gu, token => tokens[token] ?? "");
+  }
+  const timePattern = column.timeFormat?.trim();
+  if (timePattern && /^(?:HH|hh):mm:ss(?:\.ms)?(?: tt)?$/u.test(timePattern)) {
+    const hour = timestamp.getUTCHours();
+    const tokens: Record<string, string> = {
+      HH: time.slice(0, 2), hh: String(hour % 12 || 12).padStart(2, "0"), mm: time.slice(3, 5),
+      ss: time.slice(6, 8), ms: time.slice(9), tt: hour < 12 ? "AM" : "PM",
+    };
+    time = timePattern.replace(/HH|hh|mm|ss|ms|tt/gu, token => tokens[token] ?? "");
+  }
+  return showDate ? `${date} ${time} UTC` : `${time} UTC`;
 }
 
 function appendDataGridControl(html: string[], dataGridControl: HmiDataGridControl, context: HmiHtmlConvertContext): void {
