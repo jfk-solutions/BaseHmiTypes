@@ -4,6 +4,7 @@ import type { HmiFaceplateContainer } from "../../screens/base/HmiFaceplateConta
 import type { HmiFaceplateType } from "../../screens/base/HmiFaceplateType.js";
 import type { HmiMultiBitSelection } from "../../screens/base/HmiPropertyBindingSettings.js";
 import type { HmiOnlineTableControl } from "../../screens/controls/HmiOnlineTableControl.js";
+import type { HmiFunctionTrendControl } from "../../screens/controls/HmiFunctionTrendControl.js";
 
 export class HmiHtmlConvertOptions {
     /** Optional instance-aware resolution. An undefined result suppresses project fallback. */
@@ -25,10 +26,24 @@ export class HmiHtmlConvertOptions {
      * Wrap a cell in HmiOnlineTableCellValue to supply its quality.
      */
     onlineTableRows?: (control: HmiOnlineTableControl) => ReadonlyArray<ReadonlyMap<string, unknown>> | undefined;
+    /** Supplies paired samples keyed by trend number, in their original order. */
+    functionTrendSeries?: (control: HmiFunctionTrendControl) => readonly HmiFunctionTrendSeries[] | undefined;
     /** How the target visualization selects a row when a multi-bit mapping is active. */
     multiBitSelection?: HmiMultiBitSelection;
     missingScreenPlaceholderCssClass = "hmi-missing-screen";
     unsupportedItemPlaceholderCssClass = "hmi-unsupported-item";
+}
+
+export interface HmiFunctionTrendSeries {
+  number: number;
+  points: readonly HmiFunctionTrendPoint[];
+}
+
+/** A missing coordinate or bad quality breaks the curve. */
+export interface HmiFunctionTrendPoint {
+  x: number | null;
+  y: number | null;
+  quality?: string;
 }
 
 

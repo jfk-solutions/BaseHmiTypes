@@ -6736,6 +6736,12 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   appendAttribute(html, "pens", formatTrendPens(trendControl.pens, context.options.cultureLcid));
   appendAttribute(html, "value-axes", formatTrendValueAxes(trendControl.valueAxes, context.options.cultureLcid));
   appendAttribute(html, "x-value-axes", formatTrendXValueAxes(trendControl.xValueAxes));
+  if (trendControl instanceof HmiFunctionTrendControl) {
+    const series = context.options.functionTrendSeries?.(trendControl);
+    if (series) appendAttribute(html, "xy-runtime-data", JSON.stringify(series.map(trend => ({
+      number: trend.number, points: trend.points.map(point => ({ x: point.x, y: point.y, quality: point.quality ?? null })),
+    }))));
+  }
   appendAttribute(html, "trend-windows", formatTrendWindows(trendControl.trendWindows));
   appendStaticBooleanValueAttribute(html, "connect-trend-windows", trendControl.connectTrendWindows);
   appendStaticAttribute(html, "trend-window-divider-width", trendControl.trendWindowDividerWidth);
