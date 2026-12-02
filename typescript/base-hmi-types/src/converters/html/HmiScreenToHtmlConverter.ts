@@ -1988,7 +1988,9 @@ function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext):
   const showScale = resolveBarFlag(bar.showScale, context);
   const showThresholds = resolveBarFlag(bar.showLimitRanges, context, true) &&
     bar.thresholds.some(threshold => isBarThresholdMonitored(threshold, context));
-  if (showScale || showThresholds || getBarOutOfRange(bar, context) !== 0 || getBarFillOrigin(bar, minimum, maximum, value, context) !== undefined) {
+  const indicators = resolveBarRangeIndicators(bar, context);
+  if (showScale || showThresholds || indicators.below !== undefined || indicators.above !== undefined ||
+      getBarFillOrigin(bar, minimum, maximum, value, context) !== undefined) {
     const vertical = direction === HmiFillDirection.Up || direction === HmiFillDirection.Down;
     const scaleAfter = resolveBarFlag(bar.scaleAfterBar, context, true);
     const scaleBefore = showScale && !scaleAfter;
@@ -2009,7 +2011,7 @@ function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext):
     html.push(">");
     if (scaleBefore)
       appendScaleMarks(html, bar, minimum, maximum, direction, vertical, false, false, context);
-    appendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, markerSide, context);
+    appendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, markerSide, scaleAfter, indicators, context);
     if (showScale && !scaleBefore)
       appendScaleMarks(html, bar, minimum, maximum, direction, vertical, true, false, context);
     html.push("</div>");
@@ -2034,15 +2036,21 @@ function appendBarMeterRegion(
   direction: HmiFillDirection,
   vertical: boolean,
   markerSide: HmiTickDirection | undefined,
+  scaleAfter: boolean,
+  indicators: BarRangeIndicators,
   context: HmiHtmlConvertContext,
 ): void {
+  const { rawValue, below, above } = indicators;
+  const scaleSideIndicators = bar.showScaleRangeIndicators && (below !== undefined || above !== undefined);
   html.push("<div");
   appendAttribute(html, "data-hmi-bar-meter", "true");
   let style = "position: relative; display: flex; flex: 1; min-width: 0; min-height: 0;";
-  if (markerSide === HmiTickDirection.Up || markerSide === HmiTickDirection.Down)
+  if (!vertical && (markerSide !== undefined || scaleSideIndicators))
     style += " flex-direction: column;";
   appendAttribute(html, "style", style);
   html.push(">");
+  if (scaleSideIndicators && !scaleAfter)
+    appendBarRangeIndicatorStrip(html, bar, direction, vertical, false, indicators, context);
   if (markerSide === HmiTickDirection.Left || markerSide === HmiTickDirection.Up)
     appendBarThresholdStrip(html, bar, minimum, maximum, direction, markerSide, context);
   appendBarMeter(html, bar, minimum, maximum, value, direction, vertical, context);
@@ -2050,7 +2058,14 @@ function appendBarMeterRegion(
     appendBarThresholdStrip(html, bar, minimum, maximum, direction, markerSide, context);
   else if (markerSide === undefined)
     appendBarThresholds(html, bar, minimum, maximum, direction, context);
-  appendBarOutOfRangeArrow(html, bar, direction, context);
+  if (scaleSideIndicators) {
+    if (scaleAfter)
+      appendBarRangeIndicatorStrip(html, bar, direction, vertical, true, indicators, context);
+  } else if (below !== undefined) {
+    appendBarOutOfRangeArrow(html, direction, true, rawValue, below, "#000000", 12);
+  } else if (above !== undefined) {
+    appendBarOutOfRangeArrow(html, direction, false, rawValue, above, "#000000", 12);
+  }
   html.push("</div>");
 }
 
@@ -2340,40 +2355,74 @@ function resolveBarThresholdNumber(bar: HmiBar, threshold: HmiThreshold, context
     ? value * ((resolveBarNumber(bar.endValue, context) ?? 0) / 100) : value;
 }
 
-function getBarOutOfRange(bar: HmiBar, context: HmiHtmlConvertContext): number {
-  const value = resolveBarNumber(bar.value, context);
-  if (value === undefined || !Number.isFinite(value)) return 0;
-  const lower = resolveBarNumber(bar.underflowLimit, context);
-  const upper = resolveBarNumber(bar.overflowLimit, context);
-  if (lower !== undefined && Number.isFinite(lower) && value < lower) return -1;
-  if (upper !== undefined && Number.isFinite(upper) && value > upper) return 1;
-  return 0;
+interface BarRangeIndicators {
+  rawValue: number;
+  below: number | undefined;
+  above: number | undefined;
 }
 
-function appendBarOutOfRangeArrow(html: string[], bar: HmiBar, direction: HmiFillDirection, context: HmiHtmlConvertContext): void {
-  const overflow = getBarOutOfRange(bar, context);
-  if (overflow === 0) return;
-  const arrowDirection = overflow > 0 ? direction
+function resolveBarRangeIndicators(bar: HmiBar, context: HmiHtmlConvertContext): BarRangeIndicators {
+  const lowerLimit = bar.showScaleRangeIndicators ? bar.beginValue : bar.underflowLimit;
+  const upperLimit = bar.showScaleRangeIndicators ? bar.endValue : bar.overflowLimit;
+  if (lowerLimit === undefined && upperLimit === undefined)
+    return { rawValue: 0, below: undefined, above: undefined };
+  const rawValue = resolveBarNumber(bar.value, context);
+  if (rawValue === undefined || !Number.isFinite(rawValue))
+    return { rawValue: 0, below: undefined, above: undefined };
+  const lower = resolveBarNumber(lowerLimit, context);
+  const upper = resolveBarNumber(upperLimit, context);
+  return {
+    rawValue,
+    below: lower !== undefined && Number.isFinite(lower) && rawValue < lower ? lower : undefined,
+    above: upper !== undefined && Number.isFinite(upper) && rawValue > upper ? upper : undefined,
+  };
+}
+
+function appendBarRangeIndicatorStrip(html: string[], bar: HmiBar, direction: HmiFillDirection, vertical: boolean,
+  scaleAfter: boolean, indicators: BarRangeIndicators, context: HmiHtmlConvertContext): void {
+  const { rawValue, below, above } = indicators;
+  const side = vertical ? (scaleAfter ? "Right" : "Left") : (scaleAfter ? "Bottom" : "Top");
+  const indicatorColor = resolveTagSnapshotValue(bar.scaleRangeIndicatorColor, context, tryConvertFaceplateColorValue);
+  const color = indicatorColor === undefined ? "#000000" : colorToCss(indicatorColor);
+  html.push("<div");
+  appendAttribute(html, "data-hmi-bar-range-indicator-strip", side);
+  appendAttribute(html, "style", "position: relative; flex: 0 1 8px; min-width: 0; min-height: 0; overflow: hidden;");
+  html.push(">");
+  if (below !== undefined)
+    appendBarOutOfRangeArrow(html, direction, true, rawValue, below, color, 8, vertical);
+  if (above !== undefined)
+    appendBarOutOfRangeArrow(html, direction, false, rawValue, above, color, 8, vertical);
+  html.push("</div>");
+}
+
+function appendBarOutOfRangeArrow(html: string[], direction: HmiFillDirection, below: boolean, rawValue: number,
+  limit: number, color: string, size: number, useNumericVerticalDirection = false): void {
+  const edge = !below ? direction
     : direction === HmiFillDirection.Up ? HmiFillDirection.Down
     : direction === HmiFillDirection.Down ? HmiFillDirection.Up
     : direction === HmiFillDirection.Left ? HmiFillDirection.Right : HmiFillDirection.Left;
-  const [position, points] = arrowDirection === HmiFillDirection.Up
-    ? ["top: 0; left: calc(50% - 6px);", "6,0 0,12 12,12"]
-    : arrowDirection === HmiFillDirection.Down
-    ? ["bottom: 0; left: calc(50% - 6px);", "6,12 0,0 12,0"]
-    : arrowDirection === HmiFillDirection.Left
-    ? ["left: 0; top: calc(50% - 6px);", "0,6 12,0 12,12"]
-    : ["right: 0; top: calc(50% - 6px);", "12,6 0,0 0,12"];
+  const center = `calc(50% - ${size / 2}px)`;
+  const position = edge === HmiFillDirection.Up ? `top: 0; left: ${center};`
+    : edge === HmiFillDirection.Down ? `bottom: 0; left: ${center};`
+    : edge === HmiFillDirection.Left ? `left: 0; top: ${center};` : `right: 0; top: ${center};`;
+  // Classic vertical arrows point down for underflow and up for overflow even on a descending scale.
+  const arrowDirection = useNumericVerticalDirection ? (below ? HmiFillDirection.Down : HmiFillDirection.Up) : edge;
+  const points = arrowDirection === HmiFillDirection.Up ? "6,0 0,12 12,12"
+    : arrowDirection === HmiFillDirection.Down ? "6,12 0,0 12,0"
+    : arrowDirection === HmiFillDirection.Left ? "0,6 12,0 12,12" : "12,6 0,0 0,12";
   html.push("<svg");
   appendAttribute(html, "xmlns", "http://www.w3.org/2000/svg");
-  appendAttribute(html, "data-hmi-bar-out-of-range", overflow < 0 ? "Below" : "Above");
-  appendAttribute(html, "data-raw-value", toCss(resolveBarNumber(bar.value, context)!));
-  appendAttribute(html, "data-limit-value", toCss(resolveBarNumber(overflow < 0 ? bar.underflowLimit : bar.overflowLimit, context)!));
+  appendAttribute(html, "data-hmi-bar-out-of-range", below ? "Below" : "Above");
+  appendAttribute(html, "data-raw-value", toCss(rawValue));
+  appendAttribute(html, "data-limit-value", toCss(limit));
   appendAttribute(html, "role", "img");
-  appendAttribute(html, "aria-label", overflow < 0 ? "Below lower limit" : "Above upper limit");
+  appendAttribute(html, "aria-label", below ? "Below lower limit" : "Above upper limit");
   appendAttribute(html, "viewBox", "0 0 12 12");
-  appendAttribute(html, "style", `position: absolute; pointer-events: none; z-index: 2; width: 12px; height: 12px; ${position}`);
-  html.push(`><polygon fill="#000000" points="${points}"></polygon></svg>`);
+  appendAttribute(html, "style", `position: absolute; pointer-events: none; z-index: 2; width: ${size}px; height: ${size}px; ${position}`);
+  html.push("><polygon");
+  appendAttribute(html, "fill", color);
+  appendAttribute(html, "points", points);
+  html.push("></polygon></svg>");
 }
 
 function appendBarThresholds(

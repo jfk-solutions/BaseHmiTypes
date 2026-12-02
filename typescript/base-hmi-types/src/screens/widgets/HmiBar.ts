@@ -42,6 +42,10 @@ export class HmiBar extends HmiScaleWidgetBase {
   underflowLimit?: HmiProperty<number>;
   /** Show a black end arrow when the raw value is strictly above this limit. */
   overflowLimit?: HmiProperty<number>;
+  /** Show arrows beside the scale for raw values outside the configured beginValue and endValue. */
+  showScaleRangeIndicators = false;
+  /** Color of the scale-side range arrows. Omitted uses black. */
+  scaleRangeIndicatorColor?: HmiProperty<HmiColor>;
 
   constructor() {
     super();
