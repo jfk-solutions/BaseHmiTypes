@@ -1,0 +1,42 @@
+using BaseHmiTypes.Common;
+using BaseHmiTypes.Screens.Base;
+
+namespace BaseHmiTypes.Screens.Controls;
+
+public class HmiOnlineTableControl : HmiControlWindowBase
+{
+    public HmiOnlineTableControl() => HmiObjectType = nameof(HmiOnlineTableControl);
+
+    public HmiMultilingualText? Caption { get; set; }
+    public HmiProperty<bool>? ShowTitle { get; set; }
+    public HmiProperty<bool>? ShowColumnHeaders { get; set; }
+    public HmiProperty<bool>? ShowToolbar { get; set; }
+    public HmiProperty<bool>? ShowToolbarTooltips { get; set; }
+    public HmiProperty<bool>? ShowStatusBar { get; set; }
+    public HmiProperty<HmiHorizontalAlignment>? ColumnHeaderAlignment { get; set; }
+    public IList<HmiOnlineTableColumn> Columns { get; } = new List<HmiOnlineTableColumn>();
+    public IList<HmiOnlineTableToolbarButton> ToolbarButtons { get; } = new List<HmiOnlineTableToolbarButton>();
+}
+
+public sealed record HmiOnlineTableToolbarButton(
+    int? SourceId, string? Name, HmiProperty<bool>? Visible, HmiProperty<bool>? BeginGroup,
+    HmiMultilingualText? Text, HmiMultilingualText? Tooltip);
+
+public sealed class HmiOnlineTableColumn
+{
+    public string? Name { get; init; }
+    public HmiMultilingualText? Caption { get; init; }
+    public bool IsTimeColumn { get; init; }
+    public string? TimeColumnName { get; init; }
+    public string? DataSourceName { get; init; }
+    public string? SourceProviderId { get; init; }
+    public HmiProperty<bool>? Visible { get; init; }
+    public HmiProperty<bool>? HideTitleText { get; init; }
+    public HmiProperty<double>? Width { get; init; }
+    public HmiProperty<int>? DecimalPlaces { get; init; }
+    public HmiProperty<bool>? AutoDecimalPlaces { get; init; }
+    public HmiProperty<bool>? ExponentialFormat { get; init; }
+    public HmiProperty<bool>? ShowDate { get; init; }
+    public string? DateFormat { get; init; }
+    public string? TimeFormat { get; init; }
+}

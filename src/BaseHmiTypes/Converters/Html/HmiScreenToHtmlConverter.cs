@@ -382,6 +382,10 @@ public partial class HmiScreenToHtmlConverter
                 ReportItemDiagnostic(item, context, "HmiScreenWindow", false);
                 await AppendScreenWindowAsync(html, screenWindow, project, context, screenStack, cancellationToken).ConfigureAwait(false);
                 break;
+            case HmiOnlineTableControl onlineTable:
+                ReportItemDiagnostic(item, context, "HmiOnlineTableControl", false);
+                AppendOnlineTableControl(html, onlineTable, context);
+                break;
             case HmiDataGridControl dataGridControl:
                 ReportItemDiagnostic(item, context, "HmiDataGridControl", false);
                 AppendDataGridControl(html, dataGridControl, context);
@@ -2921,6 +2925,91 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<iframe title=\"Web browser\" sandbox=\"allow-scripts allow-forms allow-same-origin\" referrerpolicy=\"no-referrer\" style=\"flex: 1 1 auto; width: 100%; min-height: 0; border: 0;\"");
         AppendAttribute(html, "src", frameUrl);
         html.Append("></iframe></div>");
+    }
+
+    private static void AppendOnlineTableControl(StringBuilder html, HmiOnlineTableControl control, HmiHtmlConvertContext context)
+    {
+        var culture = context.CultureInfo;
+        var columns = control.Columns.Where(column => column.IsTimeColumn).ToList();
+        var valuesByTime = control.Columns.Where(column => !column.IsTimeColumn)
+            .ToLookup(column => column.TimeColumnName, StringComparer.Ordinal);
+        var knownTimes = columns.Select(column => column.Name).ToHashSet(StringComparer.Ordinal);
+        var visible = columns.SelectMany(column => new[] { column }.Concat(valuesByTime[column.Name]))
+            .Concat(valuesByTime.Where(group => !knownTimes.Contains(group.Key)).SelectMany(group => group))
+            .Distinct()
+            .Where(column => column.Visible is null || ResolveStaticValue(column.Visible, context))
+            .ToArray();
+
+        var content = new StringBuilder("flex:1 1 auto;min-height:0;overflow:auto;");
+        AppendColorStyle(content, "background-color", control.ContentBackgroundColor);
+        AppendColorStyle(content, "color", control.ContentForegroundColor);
+        AppendFontStyle(content, control.ContentFont?.GetForCulture(culture?.LCID));
+        var header = new StringBuilder("padding:2px 4px;white-space:nowrap;");
+        AppendColorStyle(header, "background-color", control.HeaderBackgroundColor);
+        AppendColorStyle(header, "color", control.HeaderForegroundColor);
+        if (control.HeaderBorderColor is not null)
+        {
+            header.Append("border:1px solid;");
+            AppendColorStyle(header, "border-color", control.HeaderBorderColor);
+        }
+        AppendFontStyle(header, control.HeaderFont?.GetForCulture(culture?.LCID));
+        if (control.ColumnHeaderAlignment is not null)
+            header.Append("text-align:").Append(ToCss(ResolveStaticValue(control.ColumnHeaderAlignment, context))).Append(';');
+
+        html.Append("<div");
+        AppendCommonAttributes(html, control, context, additionalStyle: "display:flex;flex-direction:column;overflow:hidden;");
+        html.Append('>');
+        if (control.ShowTitle is not null && ResolveStaticValue(control.ShowTitle, context))
+            html.Append("<div data-online-table-title style=\"flex:none;padding:2px 4px;\">")
+                .Append(WebUtility.HtmlEncode(control.Caption?.GetText(culture) ?? control.Name)).Append("</div>");
+        if (control.ShowToolbar is not null && ResolveStaticValue(control.ShowToolbar, context))
+        {
+            html.Append("<div role=\"toolbar\" aria-label=\"Online table\" style=\"flex:none;display:flex;overflow:auto;\">");
+            foreach (var button in control.ToolbarButtons.Where(button => button.Visible is null || ResolveStaticValue(button.Visible, context)))
+            {
+                if (button.BeginGroup is not null && ResolveStaticValue(button.BeginGroup, context))
+                    html.Append("<span role=\"separator\" style=\"border-inline-start:1px solid;margin-inline:3px;\"></span>");
+                var tooltip = button.Tooltip?.GetText(culture);
+                var label = button.Text?.GetText(culture);
+                html.Append("<button type=\"button\" disabled");
+                AppendAttribute(html, "data-command", button.Name);
+                if (control.ShowToolbarTooltips is null || ResolveStaticValue(control.ShowToolbarTooltips, context))
+                    AppendAttribute(html, "title", tooltip);
+                html.Append('>').Append(WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(label) ? button.Name : label)).Append("</button>");
+            }
+            html.Append("</div>");
+        }
+
+        html.Append("<div");
+        AppendAttribute(html, "style", content.ToString());
+        html.Append("><table style=\"border-collapse:collapse;min-width:100%;\">");
+        if (visible.Length > 0 && (control.ShowColumnHeaders is null || ResolveStaticValue(control.ShowColumnHeaders, context)))
+        {
+            html.Append("<thead><tr>");
+            foreach (var column in visible)
+            {
+                var label = column.Caption?.GetText(culture);
+                if (string.IsNullOrWhiteSpace(label)) label = column.Name;
+                var style = new StringBuilder(header.ToString());
+                if (TryGetStaticValue(column.Width, out var width) && width > 0 && IsFinite(width))
+                    style.Append("width:").Append(ToCss(width)).Append("px;");
+                html.Append("<th scope=\"col\"");
+                AppendAttribute(html, "style", style.ToString());
+                AppendAttribute(html, "data-column-name", column.Name);
+                AppendAttribute(html, "data-time-column", column.TimeColumnName);
+                AppendAttribute(html, "data-source-name", column.DataSourceName);
+                AppendAttribute(html, "aria-label", label);
+                html.Append('>');
+                if (column.HideTitleText is null || !ResolveStaticValue(column.HideTitleText, context))
+                    html.Append(WebUtility.HtmlEncode(label));
+                html.Append("</th>");
+            }
+            html.Append("</tr></thead>");
+        }
+        html.Append("</table></div>");
+        if (control.ShowStatusBar is not null && ResolveStaticValue(control.ShowStatusBar, context))
+            html.Append("<div role=\"status\" style=\"flex:none;padding:2px 4px;\">Archive data not loaded</div>");
+        html.Append("</div>");
     }
 
     private static void AppendDataGridControl(StringBuilder html, HmiDataGridControl dataGridControl, HmiHtmlConvertContext context)
