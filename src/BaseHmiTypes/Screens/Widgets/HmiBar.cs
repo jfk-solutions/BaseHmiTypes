@@ -41,6 +41,9 @@ public class HmiBar : HmiScaleWidgetBase
     /// <summary>Pivot in normalized percentage units for Tangent mapping. Omitted uses the normalized OriginValue, or 50 when there is no origin.</summary>
     public HmiProperty<double>? TangentPivotPercent { get; set; }
 
+    /// <summary>Derive the tangent pivot from the current origin and configured endpoints as origin − begin × 100 / (end − begin).</summary>
+    public bool TangentPivotUsesAbsoluteOrigin { get; set; }
+
     /// <summary>Use the color of the lowest enabled threshold strictly above the current value; otherwise retain the foreground color.</summary>
     public HmiProperty<bool>? UseThresholdFillColors { get; set; }
 

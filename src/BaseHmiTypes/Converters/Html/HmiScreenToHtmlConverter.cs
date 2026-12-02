@@ -4869,8 +4869,16 @@ public partial class HmiScreenToHtmlConverter
             IsFinite(GetBarTangentPivot(bar, minimum, maximum, context)));
 
     private static double GetBarTangentPivot(HmiBar bar, double minimum, double maximum, HmiHtmlConvertContext context)
-        => bar.TangentPivotPercent is not null ? ResolveStaticValue(bar.TangentPivotPercent, context)
+    {
+        if (bar.TangentPivotUsesAbsoluteOrigin)
+        {
+            var begin = ResolveBarNumber(bar.BeginValue, context);
+            var end = ResolveBarNumber(bar.EndValue, context);
+            return ResolveBarNumber(bar.OriginValue, context) - begin * (100 / (end - begin));
+        }
+        return bar.TangentPivotPercent is not null ? ResolveStaticValue(bar.TangentPivotPercent, context)
             : bar.OriginValue is not null ? (ResolveBarNumber(bar.OriginValue, context) - minimum) * 100 / (maximum - minimum) : 50;
+    }
 
     private static double MapBarTangent(double ratio, double pivot)
     {
