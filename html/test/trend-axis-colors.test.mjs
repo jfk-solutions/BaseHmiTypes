@@ -98,6 +98,10 @@ test("Function Trend plots paired samples in order with independent automatic ra
   assert.match(html, /points="0,100 100,50 0,0"/u);
   assert.match(html, /points="50,100 100,0"/u);
   assert.doesNotMatch(html, /Automatic X range unavailable|Function trend data not loaded/u);
+  control.setAttribute("xy-viewport", JSON.stringify({ from: 25, to: 75, zoomY: [25, 75] }));
+  assert.match(control.shadowRoot.innerHTML, /points="-50,150 150,50 -50,-50"/u);
+  assert.match(control.shadowRoot.innerHTML, /style="overflow:hidden"/u);
+  control.setAttribute("xy-viewport", "");
   control.setAttribute("pens", JSON.stringify([
     { number: 1, xValueAxisName: "X", valueAxisName: "Y", color: "#123456" },
     { number: 2, xValueAxisName: "X", valueAxisName: "Y", color: "#654321" },
