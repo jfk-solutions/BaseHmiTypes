@@ -123,7 +123,7 @@ import { HmiRadioButtonGroup } from "../../screens/widgets/HmiRadioButtonGroup.j
 import { HmiScale } from "../../screens/widgets/HmiScale.js";
 import { HmiScaleWidgetBase } from "../../screens/widgets/HmiScaleWidgetBase.js";
 import { HmiTickDirection } from "../../screens/widgets/HmiTickDirection.js";
-import { type HmiThreshold, HmiThresholdValueMode } from "../../screens/widgets/HmiThreshold.js";
+import { type HmiThreshold, HmiThresholdLimitSide, HmiThresholdValueMode } from "../../screens/widgets/HmiThreshold.js";
 import { HmiSelectionGroupBase, HmiSelectionGroupItem } from "../../screens/widgets/HmiSelectionGroupBase.js";
 import { HmiSwitchType } from "../../screens/widgets/HmiSwitchType.js";
 import { HmiSymbolicIOField } from "../../screens/widgets/HmiSymbolicIOField.js";
@@ -2112,16 +2112,6 @@ function getBarFillOrigin(bar: HmiBar, minimum: number, maximum: number, value: 
 function appendBarOriginMeter(html: string[], bar: HmiBar, minimum: number, maximum: number,
   value: number, origin: number, direction: HmiFillDirection, context: HmiHtmlConvertContext): void {
   const originPercent = Math.min(100, Math.max(0, getScaleRatio(bar, minimum, maximum, origin, context) * 100));
-  const valuePercent = Math.min(100, Math.max(0, getScaleRatio(bar, minimum, maximum, value, context) * 100));
-  const start = Math.min(originPercent, valuePercent);
-  const length = Math.abs(valuePercent - originPercent);
-  const position = direction === HmiFillDirection.Up
-    ? `left: 0; right: 0; bottom: ${toCss(start)}%; height: ${toCss(length)}%;`
-    : direction === HmiFillDirection.Down
-      ? `left: 0; right: 0; top: ${toCss(start)}%; height: ${toCss(length)}%;`
-      : direction === HmiFillDirection.Left
-        ? `top: 0; bottom: 0; right: ${toCss(start)}%; width: ${toCss(length)}%;`
-        : `top: 0; bottom: 0; left: ${toCss(start)}%; width: ${toCss(length)}%;`;
   html.push("<div");
   appendAttribute(html, "data-hmi-bar-origin-meter", "true");
   appendAttribute(html, "style", "position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--hmi-bar-track-background, #eeeeee);");
@@ -2130,19 +2120,41 @@ function appendBarOriginMeter(html: string[], bar: HmiBar, minimum: number, maxi
   appendAttribute(html, "min", toCss(minimum));
   appendAttribute(html, "max", toCss(maximum));
   appendAttribute(html, "value", toCss(value));
-  html.push(`>${toCss(value)}</meter><span`);
-  appendAttribute(html, "aria-hidden", "true");
-  appendAttribute(html, "data-hmi-bar-origin-fill", "true");
-  appendAttribute(html, "data-origin-value", toCss(origin));
-  const style = ["position: absolute; pointer-events: none; background: currentColor; " + position];
+  html.push(`>${toCss(value)}</meter>`);
   const disabledColor = getStaticValue(bar.enabled) === false && getStaticValue(bar.useDisabledForegroundColor) === true
     ? context.effectiveProperties.resolve(bar, "DisabledForegroundColor", bar.disabledForegroundColor) : undefined;
-  const thresholdColor = getBarThresholdFillColor(bar, context);
+  const paints = bar.segmentThresholdColors !== undefined && disabledColor === undefined
+    ? resolveBarLimitPaints(bar, value, origin, context) : [{ endpoint: value, color: undefined }];
+  for (const [index, { endpoint, color }] of paints.entries()) {
+    const endPercent = Math.min(100, Math.max(0, getScaleRatio(bar, minimum, maximum, endpoint, context) * 100));
+    appendBarOriginFill(html, bar, origin, originPercent, endPercent, direction, disabledColor, color, index > 0, context);
+  }
+  html.push("</div>");
+}
+
+function appendBarOriginFill(html: string[], bar: HmiBar, origin: number, originPercent: number,
+  endPercent: number, direction: HmiFillDirection, disabledColor: HmiProperty<HmiColor> | undefined,
+  limitColor: HmiColor | undefined, segment: boolean, context: HmiHtmlConvertContext): void {
+  const start = Math.min(originPercent, endPercent);
+  const length = Math.abs(endPercent - originPercent);
+  const position = direction === HmiFillDirection.Up
+    ? `left: 0; right: 0; bottom: ${toCss(start)}%; height: ${toCss(length)}%;`
+    : direction === HmiFillDirection.Down
+      ? `left: 0; right: 0; top: ${toCss(start)}%; height: ${toCss(length)}%;`
+      : direction === HmiFillDirection.Left
+        ? `top: 0; bottom: 0; right: ${toCss(start)}%; width: ${toCss(length)}%;`
+        : `top: 0; bottom: 0; left: ${toCss(start)}%; width: ${toCss(length)}%;`;
+  html.push("<span");
+  appendAttribute(html, "aria-hidden", "true");
+  appendAttribute(html, segment ? "data-hmi-bar-limit-segment" : "data-hmi-bar-origin-fill", "true");
+  appendAttribute(html, "data-origin-value", toCss(origin));
+  const style = ["position: absolute; pointer-events: none; background: currentColor; " + position];
+  const thresholdColor = limitColor === undefined ? getBarThresholdFillColor(bar, context) : staticProperty(limitColor);
   if (disabledColor !== undefined) appendColorStyle(style, "color", disabledColor);
   else if (thresholdColor !== undefined) appendColorStyle(style, "color", thresholdColor);
-  style.push(getBarFillOverrideStyle(bar, context));
+  style.push(getBarFillOverrideStyle(bar, context, limitColor));
   style.push(getBarGradientStyle(bar, context));
-  appendBarNativeGradientAttributes(html, bar, context);
+  appendBarNativeGradientAttributes(html, bar, context, limitColor);
   const bitmapRows = getBarBitmapRows(bar, context);
   if (bitmapRows !== undefined || isBarHatch(bar, context)) {
     appendAttribute(html, "data-hmi-bar-bitmap", bitmapRows);
@@ -2151,7 +2163,7 @@ function appendBarOriginMeter(html: string[], bar: HmiBar, minimum: number, maxi
     appendAttribute(html, "data-hmi-bar-pattern-color", colorToCss(patternColor));
   }
   appendAttribute(html, "style", style.join(""));
-  html.push("></span></div>");
+  html.push("></span>");
 }
 
 function getBarBitmapRows(bar: HmiBar, context: HmiHtmlConvertContext): string | undefined {
@@ -2188,14 +2200,14 @@ function hasBarNativeGradient(bar: HmiBar, context: HmiHtmlConvertContext): bool
   return isBarGradient(bar, context) && context.effectiveProperties.resolve(bar, "GradientMode", bar.gradientMode) !== undefined;
 }
 
-function appendBarNativeGradientAttributes(html: string[], bar: HmiBar, context: HmiHtmlConvertContext): void {
+function appendBarNativeGradientAttributes(html: string[], bar: HmiBar, context: HmiHtmlConvertContext, limitColor: HmiColor | undefined): void {
   if (!hasBarNativeGradient(bar, context)) return;
   const mode = getStaticValue(context.effectiveProperties.resolve(bar, "GradientMode", bar.gradientMode)) ?? -1;
   appendAttribute(html, "data-hmi-bar-gradient-mode", toCss(mode));
   if (!Number.isInteger(mode) || mode < 0 || mode > 3) return;
   const disabled = getStaticValue(bar.enabled) !== true && getStaticValue(bar.useDisabledForegroundColor) === true
     ? context.effectiveProperties.resolve(bar, "DisabledForegroundColor", bar.disabledForegroundColor) : undefined;
-  const start = getStaticValue(disabled ?? getBarThresholdFillColor(bar, context) ??
+  const start = getStaticValue(disabled) ?? limitColor ?? getStaticValue(getBarThresholdFillColor(bar, context) ??
     context.effectiveProperties.resolve(bar, "FillColor", bar.fillColor) ??
     context.effectiveProperties.resolve(bar, "ForegroundColor", bar.foregroundColor)) ?? hmiColorFromArgb(255, 0, 0, 0);
   const end = getStaticValue(context.effectiveProperties.resolve(bar, "FillEndColor", bar.fillEndColor) ??
@@ -2232,7 +2244,7 @@ function appendBarColorAttributes(html: string[], bar: HmiBar, context: HmiHtmlC
     appendAttribute(html, "data-hmi-bar-fill", "true");
 }
 
-function getBarFillOverrideStyle(bar: HmiBar, context: HmiHtmlConvertContext): string {
+function getBarFillOverrideStyle(bar: HmiBar, context: HmiHtmlConvertContext, limitColor?: HmiColor): string {
   const hatch = getStaticValue(context.effectiveProperties.resolve(bar, "HatchStyle", bar.hatchStyle)) ?? -1;
   if (getStaticValue(context.effectiveProperties.resolve(bar, "FillStyle", bar.fillStyle)) === HmiBarFillStyle.Transparent ||
       isBarHatch(bar, context) && (!Number.isInteger(hatch) || hatch < 0 || hatch > 52))
@@ -2241,8 +2253,64 @@ function getBarFillOverrideStyle(bar: HmiBar, context: HmiHtmlConvertContext): s
   if (explicitColor === undefined) return "";
   const disabledColor = getStaticValue(bar.enabled) !== true && getStaticValue(bar.useDisabledForegroundColor) === true
     ? context.effectiveProperties.resolve(bar, "DisabledForegroundColor", bar.disabledForegroundColor) : undefined;
-  const color = getStaticValue(disabledColor ?? getBarThresholdFillColor(bar, context) ?? explicitColor);
+  const color = getStaticValue(disabledColor) ?? limitColor ?? getStaticValue(getBarThresholdFillColor(bar, context) ?? explicitColor);
   return color === undefined ? "" : `color: ${colorToCss(color)} !important;`;
+}
+
+interface BarDirectionalLimit {
+  value: number;
+  isLower: boolean;
+  color: HmiColor;
+}
+
+function crossedLimitDistance(limit: BarDirectionalLimit, process: number): number {
+  return limit.isLower ? limit.value - process : process - limit.value;
+}
+
+function resolveBarLimitPaints(bar: HmiBar, value: number, origin: number, context: HmiHtmlConvertContext):
+  { endpoint: number; color: HmiColor | undefined }[] {
+  const limits: BarDirectionalLimit[] = [];
+  for (const threshold of bar.thresholds) {
+    if (threshold.color === undefined || threshold.limitSide === undefined || !isBarThresholdMonitored(threshold, context))
+      continue;
+    const limit = resolveBarThresholdNumber(bar, threshold, context);
+    if (limit === undefined || !Number.isFinite(limit)) continue;
+    const color = resolveTagSnapshotValue(threshold.color, context, tryConvertFaceplateColorValue) ?? hmiColorFromArgb(0, 0, 0, 0);
+    limits.push({ value: limit, isLower: threshold.limitSide === HmiThresholdLimitSide.Lower, color });
+  }
+  // The native list is sorted by the converted limit and retains insertion order for ties.
+  limits.sort((left, right) => left.value - right.value);
+  const process = resolveBarFlag(bar.selectThresholdColorFromClampedValue, context) ? value : resolveBarNumber(bar.value, context) ?? 0;
+  let selected = -1;
+  let nearest = Number.MAX_VALUE;
+  for (const [index, limit] of limits.entries()) {
+    const distance = crossedLimitDistance(limit, process);
+    if (distance > 0 && distance < nearest) {
+      nearest = distance;
+      selected = index;
+    }
+  }
+  const paints: { endpoint: number; color: HmiColor | undefined }[] = [{ endpoint: value, color: limits[selected]?.color }];
+  if (limits.length === 0 || !resolveBarFlag(bar.segmentThresholdColors, context)) return paints;
+
+  const step = value > origin ? -1 : 1;
+  let first = Math.max(selected, 0);
+  const firstLimit = limits[first]!;
+  let previousLimit = firstLimit.value;
+  let visitedLimit = previousLimit;
+  if (firstLimit.isLower === (step < 0)) first += step;
+  // Each repaint covers the origin through the previous crossed limit.
+  for (let index = first; index >= 0 && index < limits.length && (origin - visitedLimit) * step > 0; index += step) {
+    const limit = limits[index]!;
+    if (crossedLimitDistance(limit, value) > 0) {
+      paints.push({ endpoint: previousLimit, color: limit.color });
+      previousLimit = limit.value;
+    }
+    visitedLimit = limit.value;
+  }
+  if (paints.length > 1 && (origin - previousLimit) * step > 0)
+    paints.push({ endpoint: previousLimit, color: undefined });
+  return paints;
 }
 
 function getBarThresholdFillColor(bar: HmiBar, context: HmiHtmlConvertContext): HmiProperty<HmiColor> | undefined {
