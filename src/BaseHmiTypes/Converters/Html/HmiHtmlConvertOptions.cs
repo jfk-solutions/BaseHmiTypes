@@ -15,6 +15,8 @@ public class HmiHtmlConvertOptions
     public int? CultureLcid { get; set; }
     /// <summary>Optional tag value snapshot for rendering mapped properties.</summary>
     public IReadOnlyDictionary<string, object?>? TagValues { get; set; }
+    /// <summary>Evaluated tag-limit states keyed by the same scoped names as TagValues.</summary>
+    public IReadOnlyDictionary<string, HmiTagLimitState>? TagLimitStates { get; set; }
     /// <summary>
     /// Supplies a table snapshot. The supplied order breaks ties in the table's saved sort, and
     /// is kept when there is no sort. Row keys are saved column names. A null result
@@ -36,6 +38,13 @@ public class HmiHtmlConvertOptions
     public string MissingScreenPlaceholderCssClass { get; set; } = "hmi-missing-screen";
 
     public string UnsupportedItemPlaceholderCssClass { get; set; } = "hmi-unsupported-item";
+}
+
+public enum HmiTagLimitState
+{
+    WithinLimits,
+    AboveUpperLimit,
+    BelowLowerLimit,
 }
 
 public sealed record HmiFunctionTrendSeries(int Number, IReadOnlyList<HmiFunctionTrendPoint> Points);

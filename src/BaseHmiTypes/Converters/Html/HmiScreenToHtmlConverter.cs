@@ -5583,11 +5583,13 @@ public partial class HmiScreenToHtmlConverter
     private static bool TryGetDirectTagSnapshot<T>(HmiProperty<T>? property, HmiHtmlConvertContext context, out object? value)
     {
         value = null;
-        return property is HmiTagProperty<T> tag &&
-            tag.BindingSettings is null or { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: null } &&
-            (tag.BindingSettings?.TagName ?? tag.TagName) is { } tagName &&
-            context.TryGetTagValue(tagName, out value);
+        return GetDirectTagName(property) is { } tagName && context.TryGetTagValue(tagName, out value);
     }
+
+    private static string? GetDirectTagName<T>(HmiProperty<T>? property) =>
+        property is HmiTagProperty<T> tag &&
+        tag.BindingSettings is null or { UseIndirectAddressing: not true, ResourceList: null, ValueConverter: null }
+            ? tag.BindingSettings?.TagName ?? tag.TagName : null;
 
     private static HmiState? FindPrecedingInlineState(IList<HmiState> rows, double value)
     {
@@ -8320,6 +8322,23 @@ public partial class HmiScreenToHtmlConverter
             .Append(ToCss(tileSize / height * 100d)).Append("%;");
     }
 
+    private static HmiColor? ResolveIoFieldLimitBackground(HmiIOField field, HmiHtmlConvertContext context)
+    {
+        if (context.Options.TagLimitStates is not { } states ||
+            !ResolveTagSnapshotValue(field.UseTagLimitBackground, context, allowTypeConversion: false) ||
+            (GetDirectTagName(field.ProcessValue) ?? GetDirectTagName(field.Text)) is not { } tagName ||
+            !states.TryGetValue(context.ScopeTagName(tagName), out var state))
+            return null;
+
+        var color = state switch
+        {
+            HmiTagLimitState.AboveUpperLimit => field.AboveUpperLimitColor,
+            HmiTagLimitState.BelowLowerLimit => field.BelowLowerLimitColor,
+            _ => null,
+        };
+        return color is null ? null : ResolveTagSnapshotValue(color, context, allowTypeConversion: false);
+    }
+
     private static void AppendStyle(StringBuilder html, HmiPaintedScreenItemBase item, HmiHtmlConvertContext context)
     {
         var opacity = item is HmiText { KeepTextOpaqueUnderPartialTransparency: true } ? ResolveItemOpacity(item, context) : null;
@@ -8396,12 +8415,19 @@ public partial class HmiScreenToHtmlConverter
         }
         if (item is not HmiGauge && ResolveColorFlash(backgroundColor, context) is { } backgroundBlink)
         {
+            // Native browser input styling needs a background declaration to paint animated colors.
+            if (item is HmiIOField)
+                html.Append("background-color: ").Append(Paint(backgroundBlink.Primary)).Append(';');
             html.Append("--hmi-background-color-off: ").Append(Paint(backgroundBlink.Primary)).Append(';')
                 .Append("--hmi-background-color-on: ").Append(Paint(backgroundBlink.Alternate)).Append(';');
             var animation = item is HmiRectangle rectangle && TryGetFillPercentage(rectangle.FillAnimation, context, out _)
                 ? "hmi-level-fill-color-flash"
                 : "hmi-background-color-flash";
             animations.Add($"{animation} {backgroundBlink.Duration}s steps(1, end) infinite");
+        }
+        else if (item is HmiIOField ioField && ResolveIoFieldLimitBackground(ioField, context) is { } limitBackground)
+        {
+            html.Append("background-color: ").Append(Paint(limitBackground)).Append(';');
         }
         else if (backgroundColor?.StaticValue != null && item is not HmiGauge)
         {
@@ -8708,20 +8734,22 @@ public partial class HmiScreenToHtmlConverter
         public bool TryGetTagValue(string name, out object? value)
         {
             value = null;
-            if (Options.TagValues is not { } tags) return false;
-            if (TagPrefix is null) return tags.TryGetValue(name, out value);
+            return Options.TagValues is { } tags && tags.TryGetValue(ScopeTagName(name), out value);
+        }
 
+        public string ScopeTagName(string name)
+        {
+            if (TagPrefix is null) return name;
             var separator = name.IndexOf("::", StringComparison.Ordinal);
-            if (separator < 0) return tags.TryGetValue(TagPrefix + name, out value);
+            if (separator < 0) return TagPrefix + name;
             var qualifier = name[..separator];
             var localName = name[(separator + 2)..];
-            var scopedName = qualifier.ToUpperInvariant() switch
+            return qualifier.ToUpperInvariant() switch
             {
                 "@NOTP" or "@NOP" => localName,
                 "@NOSP" => TagPrefix + localName,
                 _ => name[..(separator + 2)] + TagPrefix + localName
             };
-            return tags.TryGetValue(scopedName, out value);
         }
 
         public string AllocateSvgDefinitionKey(HmiShapeBase item)
