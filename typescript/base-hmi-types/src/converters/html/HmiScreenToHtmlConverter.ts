@@ -123,7 +123,7 @@ import { HmiRadioButtonGroup } from "../../screens/widgets/HmiRadioButtonGroup.j
 import { HmiScale } from "../../screens/widgets/HmiScale.js";
 import { HmiScaleWidgetBase } from "../../screens/widgets/HmiScaleWidgetBase.js";
 import { HmiTickDirection } from "../../screens/widgets/HmiTickDirection.js";
-import { HmiThresholdValueMode } from "../../screens/widgets/HmiThreshold.js";
+import { type HmiThreshold, HmiThresholdValueMode } from "../../screens/widgets/HmiThreshold.js";
 import { HmiSelectionGroupBase, HmiSelectionGroupItem } from "../../screens/widgets/HmiSelectionGroupBase.js";
 import { HmiSwitchType } from "../../screens/widgets/HmiSwitchType.js";
 import { HmiSymbolicIOField } from "../../screens/widgets/HmiSymbolicIOField.js";
@@ -1986,8 +1986,8 @@ function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext):
   const direction = resolveTagSnapshotValue(bar.fillDirection, context, value =>
     value === 0 || value === 1 || value === 2 || value === 3 ? value as HmiFillDirection : undefined) ?? HmiFillDirection.Right;
   const showScale = resolveBarFlag(bar.showScale, context);
-  const showThresholds = getStaticValue(bar.showLimitRanges) !== false && bar.thresholds.some(threshold =>
-    threshold.value !== undefined && getStaticValue(threshold.enabled) !== false);
+  const showThresholds = resolveBarFlag(bar.showLimitRanges, context, true) &&
+    bar.thresholds.some(threshold => isBarThresholdMonitored(threshold, context));
   if (showScale || showThresholds || getBarOutOfRange(bar, context) !== 0 || getBarFillOrigin(bar, minimum, maximum, value, context) !== undefined) {
     const vertical = direction === HmiFillDirection.Up || direction === HmiFillDirection.Down;
     const scaleBefore = showScale && !resolveBarFlag(bar.scaleAfterBar, context, true);
@@ -2062,7 +2062,7 @@ function appendBarMeter(
     ? context.effectiveProperties.resolve(bar, "DisabledForegroundColor", bar.disabledForegroundColor)
     : undefined;
   const fillColor = disabledColor === undefined ? getStaticValue(getBarThresholdFillColor(bar, context) ??
-    (getStaticValue(bar.useThresholdFillColors) === true
+    (resolveBarFlag(bar.useThresholdFillColors, context)
       ? context.effectiveProperties.resolve(bar, "ForegroundColor", bar.foregroundColor) : undefined)) : undefined;
   if (fillColor !== undefined) meterStyle += `color: ${colorToCss(fillColor)};`;
   meterStyle += getBarFillOverrideStyle(bar, context);
@@ -2221,17 +2221,23 @@ function getBarFillOverrideStyle(bar: HmiBar, context: HmiHtmlConvertContext): s
 
 function getBarThresholdFillColor(bar: HmiBar, context: HmiHtmlConvertContext): HmiProperty<HmiColor> | undefined {
   const value = resolveBarNumber(bar.value, context);
-  if (getStaticValue(bar.useThresholdFillColors) !== true || value === undefined || !Number.isFinite(value))
+  if (!resolveBarFlag(bar.useThresholdFillColors, context) || value === undefined || !Number.isFinite(value))
     return undefined;
   const thresholds = bar.thresholds.filter(threshold =>
-    threshold.value !== undefined && threshold.color !== undefined && getStaticValue(threshold.enabled) !== false)
+    threshold.color !== undefined && isBarThresholdMonitored(threshold, context))
     .sort((left, right) => (resolveBarNumber(left.value, context) ?? NaN) - (resolveBarNumber(right.value, context) ?? NaN));
   for (const threshold of thresholds) {
     const limit = resolveBarNumber(threshold.value, context);
-    if (limit !== undefined && Number.isFinite(limit) && value < limit)
-      return threshold.color;
+    if (limit !== undefined && Number.isFinite(limit) && value < limit) {
+      const color = tryResolveTagSnapshotValue(threshold.color, context, tryConvertFaceplateColorValue);
+      return color === undefined ? threshold.color : staticProperty(color);
+    }
   }
   return undefined;
+}
+
+function isBarThresholdMonitored(threshold: HmiThreshold, context: HmiHtmlConvertContext): boolean {
+  return threshold.value !== undefined && resolveBarFlag(threshold.enabled, context, true);
 }
 
 function getBarOutOfRange(bar: HmiBar, context: HmiHtmlConvertContext): number {
@@ -2278,12 +2284,12 @@ function appendBarThresholds(
   direction: HmiFillDirection,
   context: HmiHtmlConvertContext,
 ): void {
-  if (getStaticValue(bar.showLimitRanges) === false) return;
+  if (!resolveBarFlag(bar.showLimitRanges, context, true)) return;
   const percentageMode = getStaticValue(bar.thresholdValueMode) === HmiThresholdValueMode.Percentage;
   for (let index = 0; index < bar.thresholds.length; index++) {
     const threshold = bar.thresholds[index]!;
     const thresholdValue = resolveBarNumber(threshold.value, context);
-    if (thresholdValue === undefined || getStaticValue(threshold.enabled) === false)
+    if (thresholdValue === undefined || !isBarThresholdMonitored(threshold, context))
       continue;
     let percentage = percentageMode
       ? thresholdValue
@@ -2296,7 +2302,7 @@ function appendBarThresholds(
         : direction === HmiFillDirection.Left
           ? `top: 0; bottom: 0; right: ${toCss(percentage)}%; width: 2px;`
           : `top: 0; bottom: 0; left: ${toCss(percentage)}%; width: 2px;`;
-    const color = getStaticValue(threshold.color);
+    const color = resolveTagSnapshotValue(threshold.color, context, tryConvertFaceplateColorValue);
     html.push("<span");
     appendAttribute(html, "data-hmi-bar-threshold", (threshold.index ?? index).toString());
     appendAttribute(html, "data-threshold-value", toCss(thresholdValue));
