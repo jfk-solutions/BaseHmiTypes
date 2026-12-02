@@ -9,6 +9,18 @@ public class HmiTrendCompanion : HmiCompanionBase
     /// <summary>0: ruler, 1: statistics area, 2: statistics result.</summary>
     public HmiProperty<int>? Mode { get; set; }
     public IList<HmiTrendCompanionColumn> Columns { get; } = new List<HmiTrendCompanionColumn>();
+    public HmiProperty<HmiColor>? RowBackgroundColor { get; set; }
+    public HmiProperty<HmiColor>? RowForegroundColor { get; set; }
+    public HmiProperty<bool>? UseAlternatingRowColors { get; set; }
+    public HmiProperty<HmiColor>? AlternatingRowBackgroundColor { get; set; }
+    public HmiProperty<HmiColor>? AlternatingRowForegroundColor { get; set; }
+    public HmiProperty<HmiColor>? ColumnHeaderBackgroundColor { get; set; }
+    public HmiProperty<HmiColor>? ColumnHeaderForegroundColor { get; set; }
+    public HmiProperty<bool>? ShowHorizontalGridLines { get; set; }
+    public HmiProperty<bool>? ShowVerticalGridLines { get; set; }
+    public HmiProperty<int>? GridLineWidth { get; set; }
+    public HmiProperty<HmiColor>? GridLineColor { get; set; }
+    public HmiProperty<HmiColor>? ColumnHeaderGridLineColor { get; set; }
     public IList<HmiTrendToolbarButton> ToolbarButtons { get; } = new List<HmiTrendToolbarButton>();
     public HmiProperty<bool>? ShowToolbar { get; set; }
     public HmiProperty<bool>? ShowToolbarTooltips { get; set; }

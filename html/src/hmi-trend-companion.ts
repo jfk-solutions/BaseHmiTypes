@@ -16,12 +16,17 @@ const viewTitles = ["Ruler values", "Statistics area", "Statistics"];
 const buttonLabels: Record<number, string> = {
   1: "Help", 2: "Configure view", 3: viewTitles[0]!, 4: viewTitles[1]!, 5: viewTitles[2]!, 6: "Print", 7: "Export data",
 };
+const tableColorAttributes = [
+  "row-background-color", "row-foreground-color", "alternating-row-background-color", "alternating-row-foreground-color",
+  "header-background-color", "header-foreground-color", "grid-line-color", "header-grid-line-color",
+];
 
 /** Displays evaluated data from an explicit runtime snapshot or a linked trend. */
 export class HmiTrendCompanion extends HTMLElement {
   static get observedAttributes(): string[] {
     return ["columns", "mode", "values", "source-control-name", "source-control-id", "toolbar-buttons",
-      "show-toolbar", "show-toolbar-tooltips", "toolbar-alignment", "export-format-name", "export-selection", "export-show-dialog"];
+      "show-toolbar", "show-toolbar-tooltips", "toolbar-alignment", "export-format-name", "export-selection", "export-show-dialog",
+      "grid-line-width", ...tableColorAttributes];
   }
   private readonly root = this.attachShadow({mode: 'open'});
   private modeDialog?: HTMLDialogElement;
@@ -222,13 +227,34 @@ export class HmiTrendCompanion extends HTMLElement {
     const toolbar = this.renderToolbar(mode, buttons, canExport && (scope === "0" || hasSelection), selectionExport);
     const selectHeading = selectionExport ? '<th scope="col">Select</th>' : "";
     const bottom = this.getAttribute("toolbar-alignment")?.toLowerCase() === "bottom";
-    this.root.innerHTML = `<style>:host{display:block;overflow:auto;box-sizing:border-box}table{width:100%;border-collapse:collapse;font:inherit;color:inherit}th,td{padding:4px 6px;border:1px solid #888;text-align:left;white-space:nowrap}caption{text-align:left;padding:4px 6px}th{background:#8882}.empty{text-align:center;opacity:.7}
+    this.root.innerHTML = `<style>
+      :host{display:block;overflow:auto;box-sizing:border-box}
+      table{width:100%;border-collapse:collapse;font:inherit;color:inherit}
+      th,td{padding:4px 6px;border:var(--grid-line-width,1px) solid var(--grid-line-color,#888);text-align:left;white-space:nowrap}
+      caption{text-align:left;padding:4px 6px}
+      th{background:var(--header-background-color,#8882);color:var(--header-foreground-color,inherit);
+        border-color:var(--header-grid-line-color,var(--grid-line-color,#888))}
+      tbody td{background:var(--row-background-color,transparent);color:var(--row-foreground-color,inherit)}
+      :host([use-alternating-row-colors="true"]) tbody tr[data-evaluation-row]:nth-child(even) td{
+        background:var(--alternating-row-background-color,var(--row-background-color,transparent));
+        color:var(--alternating-row-foreground-color,var(--row-foreground-color,inherit))}
+      :host([show-horizontal-grid-lines="false"]) :is(th,td){border-block-width:0}
+      :host([show-vertical-grid-lines="false"]) :is(th,td){border-inline-width:0}
+      .empty{text-align:center;opacity:.7}
       .toolbar{display:flex;align-items:center;gap:.35rem;overflow:auto;padding:.3rem}
       .toolbar button{font:inherit;white-space:nowrap}.toolbar [aria-pressed=true]{background:Highlight;color:HighlightText}
       .separator{border-inline-start:1px solid currentColor;height:1.2em;margin-inline:.2em}
       dialog{color:CanvasText;background:Canvas;font:14px/1.4 system-ui,sans-serif}
       dialog label{display:grid;gap:.4rem}dialog footer{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem}
       </style>${bottom ? "" : toolbar}<table aria-label="${title}"><caption>${title}${this.getAttribute('source-control-name') ? ` · ${escape(this.getAttribute('source-control-name'))}` : ''}</caption><thead class="head"><tr>${selectHeading}${headings}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${Math.max(1, columns.length)}">No trend evaluation data</td></tr>`}</tbody></table>${bottom ? toolbar : ""}`;
+    const table = this.root.querySelector?.("table");
+    if (!table) return;
+    for (const name of tableColorAttributes) {
+      const color = this.getAttribute(name);
+      if (color && CSS.supports("color", color)) table.style.setProperty("--" + name, color);
+    }
+    const width = Number(this.getAttribute("grid-line-width") ?? 1);
+    if (Number.isFinite(width) && width >= 0) table.style.setProperty("--grid-line-width", width + "px");
   }
 }
 const timestampBlocks = new Set([8, 10, 12, 14, 16, 29]);

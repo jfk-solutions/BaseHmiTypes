@@ -5887,6 +5887,18 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticAttribute(html, "export-selection", companion.ExportSelection);
         AppendStaticBooleanValueAttribute(html, "export-show-dialog", companion.ExportShowDialog);
         AppendStaticBooleanValueAttribute(html, "export-file-name-changeable", companion.ExportFileNameChangeable);
+        AppendStaticAttribute(html, "row-background-color", companion.RowBackgroundColor);
+        AppendStaticAttribute(html, "row-foreground-color", companion.RowForegroundColor);
+        AppendStaticBooleanValueAttribute(html, "use-alternating-row-colors", companion.UseAlternatingRowColors);
+        AppendStaticAttribute(html, "alternating-row-background-color", companion.AlternatingRowBackgroundColor);
+        AppendStaticAttribute(html, "alternating-row-foreground-color", companion.AlternatingRowForegroundColor);
+        AppendStaticAttribute(html, "header-background-color", companion.ColumnHeaderBackgroundColor);
+        AppendStaticAttribute(html, "header-foreground-color", companion.ColumnHeaderForegroundColor);
+        AppendStaticBooleanValueAttribute(html, "show-horizontal-grid-lines", companion.ShowHorizontalGridLines);
+        AppendStaticBooleanValueAttribute(html, "show-vertical-grid-lines", companion.ShowVerticalGridLines);
+        AppendStaticAttribute(html, "grid-line-width", companion.GridLineWidth);
+        AppendStaticAttribute(html, "grid-line-color", companion.GridLineColor);
+        AppendStaticAttribute(html, "header-grid-line-color", companion.ColumnHeaderGridLineColor);
         var columns = companion.Columns.Select(column => {
             var properties = new List<string>();
             AddTrendJsonNumber(properties, "mode", column.Mode);
