@@ -6,6 +6,16 @@ interface TrendCsvRow {
   quality?: string;
 }
 
+interface FunctionTrendCsvRow {
+  trend: string;
+  windowName?: string;
+  xTag?: string;
+  yTag?: string;
+  x: number | null;
+  y: number | null;
+  quality?: string;
+}
+
 export function trendCsvFileName(name: string): string {
   const leaf = name.split(/[\\/]/u).at(-1) ?? "";
   const stem = leaf.replace(/\.csv$/iu, "").replace(/[<>:"|?*\u0000-\u001f]/gu, "_").trim()
@@ -22,6 +32,15 @@ export function formatTrendCsv(rows: readonly TrendCsvRow[]): string {
       quoteCsvText(row.quality ?? "")].join(","));
   }
   return lines.length > 1 ? lines.join("\r\n") + "\r\n" : "";
+}
+
+export function formatFunctionTrendCsv(rows: readonly FunctionTrendCsvRow[]): string {
+  if (!rows.length) return "";
+  const lines = ["Trend,Window,X Tag,X Value,Y Tag,Y Value,Quality"];
+  for (const row of rows)
+    lines.push([quoteCsvText(row.trend), quoteCsvText(row.windowName ?? ""), quoteCsvText(row.xTag ?? ""), row.x ?? "",
+      quoteCsvText(row.yTag ?? ""), row.y ?? "", quoteCsvText(row.quality ?? "")].join(","));
+  return lines.join("\r\n") + "\r\n";
 }
 
 export function formatTableCsv(headings: readonly string[], rows: readonly (readonly string[])[]): string {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatTrendCsv, trendCsvFileName } from "../dist/trend-csv.js";
+import { formatFunctionTrendCsv, formatTrendCsv, trendCsvFileName } from "../dist/trend-csv.js";
 
 test("CSV preserves numeric data and quotes text without spreadsheet formulas", () => {
   const rows = [
@@ -19,4 +19,16 @@ test("downloads use a CSV filename without a saved directory", () => {
   assert.equal(trendCsvFileName("C:\\Export\\Tank.CSV"), "Tank.csv");
   assert.equal(trendCsvFileName("../../Tank:Temperature"), "Tank_Temperature.csv");
   assert.equal(trendCsvFileName(".."), "trend.csv");
+});
+
+test("Function Trend CSV keeps pair order, both tag names, and quality", () => {
+  const rows = [
+    { trend: "Curve", windowName: "Plot", xTag: "007", yTag: "@Tag", x: 2, y: -3, quality: "uncertain" },
+    { trend: "Curve", windowName: "Plot", xTag: "007", yTag: "@Tag", x: 1, y: null, quality: "bad" },
+  ];
+  assert.equal(formatFunctionTrendCsv(rows),
+    'Trend,Window,X Tag,X Value,Y Tag,Y Value,Quality\r\n' +
+    '"Curve","Plot","007",2,"\'@Tag",-3,"uncertain"\r\n' +
+    '"Curve","Plot","007",1,"\'@Tag",,"bad"\r\n');
+  assert.equal(formatFunctionTrendCsv([]), "");
 });

@@ -57,3 +57,18 @@ test("Function Trend Start/Stop follows the availability of paired samples", () 
   control.setAttribute("xy-runtime-data", "[]");
   assert.doesNotMatch(button(), / disabled/u);
 });
+
+test("Function Trend CSV selection limits export to visible trends with samples", () => {
+  const control = new HmiTrendControl();
+  control.setAttribute("chart-style", "XYPlot");
+  control.setAttribute("toolbar-buttons", JSON.stringify([{ sourceType: "Export", exportsData: true }]));
+  control.setAttribute("pens", JSON.stringify([{ number: 1 }, { number: 2, visible: false }]));
+  control.setAttribute("xy-runtime-data", JSON.stringify([{ number: 2, points: [{ x: 1, y: 2 }] }]));
+  const button = () => control.shadowRoot.innerHTML.match(/<button[^>]*data-trend-export[^>]*>/u)?.[0];
+  assert.doesNotMatch(button(), / disabled/u);
+  control.setAttribute("export-selection", "1");
+  assert.match(button(), / disabled/u);
+  control.setAttribute("export-selection", "0");
+  control.setAttribute("export-format-name", "TXT");
+  assert.match(button(), / disabled/u);
+});

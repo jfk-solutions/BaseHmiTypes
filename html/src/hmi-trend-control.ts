@@ -1,5 +1,5 @@
 import { summarizeTrendSamples } from "./trend-statistics.js";
-import { downloadTrendCsv, formatTrendCsv, trendCsvFileName } from "./trend-csv.js";
+import { downloadTrendCsv, formatFunctionTrendCsv, formatTrendCsv, trendCsvFileName } from "./trend-csv.js";
 
 const trendControlProperties = {
   runtimeData: String,
@@ -94,6 +94,8 @@ interface TrendPen {
   renderWindowName?: string;
   timeAxisName?: string;
   xValueAxisName?: string;
+  xDataSourceName?: string;
+  yDataSourceName?: string;
   color?: string;
   visible?: boolean;
   width?: number;
@@ -240,6 +242,7 @@ export class HmiTrendControl extends HTMLElement {
   private displayedInterval?: Pick<RuntimeTrendData, "from" | "to" | "selectionMode" | "zoomSelecting">;
   private pausedSnapshot?: RuntimeTrendData;
   private pausedFunctionTrendData?: string;
+  private functionExportInput?: { samples: FunctionTrendSamples; pens: readonly TrendPen[]; visible: ReadonlySet<number> };
   private resumeWhenStatisticsCloses = false;
   private relativeAxis = false;
   private foregroundWindow?: string;
@@ -447,6 +450,23 @@ export class HmiTrendControl extends HTMLElement {
   private exportTrendData(): void {
     if (this.exportDialog) return;
     const selection = this.getAttribute("export-selection") === "1";
+    const csv = this.getAttribute("chart-style") === "XYPlot" ? this.exportFunctionTrendCsv(selection) : this.exportTimeTrendCsv(selection);
+    this.showTrendExport(csv, selection);
+  }
+
+  private exportFunctionTrendCsv(selection: boolean): string {
+    const input = this.functionExportInput;
+    if (!input) return "";
+    return formatFunctionTrendCsv(input.pens.flatMap(pen => {
+      if (selection && !input.visible.has(pen.number)) return [];
+      return (input.samples.get(pen.number) ?? []).map(point => ({
+        ...point, trend: pen.name || `Trend ${pen.number}`, windowName: pen.renderWindowName ?? pen.trendWindowName,
+        xTag: pen.xDataSourceName, yTag: pen.yDataSourceName,
+      }));
+    }));
+  }
+
+  private exportTimeTrendCsv(selection: boolean): string {
     const children = [...this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]")];
     const rows = (selection && children.length ? children : [this]).flatMap(control => {
       const input = control.exportInput;
@@ -462,7 +482,10 @@ export class HmiTrendControl extends HTMLElement {
       });
     });
     rows.sort((a, b) => a.time - b.time);
-    const csv = formatTrendCsv(rows);
+    return formatTrendCsv(rows);
+  }
+
+  private showTrendExport(csv: string, selection: boolean): void {
     const savedName = this.getAttribute("export-file-name") || "@OBJECTNAME";
     const initialName = trendCsvFileName(savedName.replace(/@OBJECTNAME/giu, () => this._controlName || this.id || "trend"));
     const download = (name: string) => downloadTrendCsv(this, "hmi-trend-export", name, csv);
@@ -1286,8 +1309,11 @@ export class HmiTrendControl extends HTMLElement {
     const snapshot = sourceSnapshot && (this.zoomArea || this.zoomMode)
       ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.zoomMode } : sourceSnapshot;
     const xyPlot = this.getAttribute("chart-style") === "XYPlot";
-    const xySamples = xyPlot && !trendWindows.length
-      ? parseFunctionTrendSamples(this.pausedFunctionTrendData ?? this.getAttribute("xy-runtime-data")) : undefined;
+    const functionSamples = xyPlot ? parseFunctionTrendSamples(this.pausedFunctionTrendData ?? this.getAttribute("xy-runtime-data")) : undefined;
+    const xySamples = trendWindows.length ? undefined : functionSamples;
+    this.functionExportInput = functionSamples ? {
+      samples: functionSamples, pens: savedPens, visible: new Set(windowPens.filter(pen => pen.visible !== false).map(pen => pen.number)),
+    } : undefined;
     const scrollRange = !separateScrollbars && !xyPlot && snapshot ? resolveTrendScrollRange(snapshot, windowPens) : undefined;
     this.scrollRange = scrollRange;
     const from = scrollRange && this.scrollFrom !== undefined
@@ -1515,8 +1541,9 @@ export class HmiTrendControl extends HTMLElement {
     const canCalculate = this.statisticsInput !== undefined && windowPens.some(pen => pen.visible !== false);
     const exportFormat = this.getAttribute("export-format-name")?.trim().toUpperCase() || "CSV";
     const exportSelection = this.getAttribute("export-selection") ?? "0";
-    const canExport = this.exportInput !== undefined && !xyPlot && exportFormat === "CSV" &&
-      (exportSelection === "0" || exportSelection === "1") && runtime?.series.some(series => series.points.length > 0) === true;
+    const hasExportData = xyPlot ? savedPens.some(pen => (exportSelection !== "1" || this.functionExportInput?.visible.has(pen.number)) &&
+      !!functionSamples?.get(pen.number)?.length) : this.exportInput !== undefined && runtime?.series.some(series => series.points.length > 0) === true;
+    const canExport = exportFormat === "CSV" && (exportSelection === "0" || exportSelection === "1") && hasExportData;
     const paused = xyPlot ? this.pausedFunctionTrendData !== undefined : this.pausedSnapshot !== undefined;
     const toolbarMarkup = showToolbar ? `<div class="toolbar" role="region" aria-label="Trend toolbar" tabindex="0">${renderToolbarButtons(this, toolbarButtons, rulerEnabled, statisticsEnabled, paused, scrollRange?.archiveFirst !== undefined, relativeAvailable ? relativeAxis : undefined, zoomAvailable ? this.zoomMode ?? null : undefined, timeRangeAvailable, this.foregroundWindow !== undefined, this.trendGroups.size > 0, canCalculate, canExport)}${renderPenLegend(visiblePens, displayPenIcons, useTrendNameAsLabel)}</div>` : "";
     this.root.innerHTML = `
@@ -3013,6 +3040,8 @@ function parsePens(value: string | null): TrendPen[] {
       if (typeof source.trendWindowName === "string") pen.trendWindowName = source.trendWindowName;
       if (typeof source.timeAxisName === "string") pen.timeAxisName = source.timeAxisName;
       if (typeof source.xValueAxisName === "string") pen.xValueAxisName = source.xValueAxisName;
+      if (typeof source.xDataSourceName === "string") pen.xDataSourceName = source.xDataSourceName;
+      if (typeof source.yDataSourceName === "string") pen.yDataSourceName = source.yDataSourceName;
       if (typeof source.color === "string") pen.color = source.color;
       if (typeof source.visible === "boolean") pen.visible = source.visible;
       if (typeof source.width === "number" && Number.isFinite(source.width)) pen.width = source.width;
