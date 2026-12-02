@@ -29,6 +29,8 @@ public class HmiTrendCompanion : HmiCompanionBase
     public HmiProperty<HmiColor>? RowBackgroundColor { get; set; }
     public HmiProperty<HmiColor>? RowForegroundColor { get; set; }
     public HmiProperty<bool>? UseAlternatingRowColors { get; set; }
+    public HmiProperty<bool>? UseSourceForegroundColors { get; set; }
+    public HmiProperty<bool>? UseSourceBackgroundColors { get; set; }
     public HmiProperty<HmiColor>? AlternatingRowBackgroundColor { get; set; }
     public HmiProperty<HmiColor>? AlternatingRowForegroundColor { get; set; }
     public HmiProperty<HmiColor>? ColumnHeaderBackgroundColor { get; set; }

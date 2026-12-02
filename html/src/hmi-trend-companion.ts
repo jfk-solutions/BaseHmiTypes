@@ -1,4 +1,4 @@
-import { formatTimeLabel, HmiTrendControl, type TrendCompanionFormat } from "./hmi-trend-control.js";
+import { formatTimeLabel, HmiTrendControl, type TrendCompanionAppearance, type TrendCompanionFormat } from "./hmi-trend-control.js";
 import { downloadTrendCsv, formatTableCsv, trendCsvFileName } from "./trend-csv.js";
 
 interface CompanionColumn {
@@ -8,7 +8,11 @@ interface CompanionColumn {
   useSourceFormat?: boolean; decimalPlaces?: number; automaticDecimalPlaces?: boolean; exponentialFormat?: boolean;
   timeFormat?: string; dateFormat?: string; showDate?: boolean; durationFormat?: string;
 }
-interface CompanionRow { values?: Record<string, unknown>; sourceFormat?: TrendCompanionFormat }
+interface CompanionRow {
+  values?: Record<string, unknown>;
+  sourceFormat?: TrendCompanionFormat;
+  sourceAppearance?: TrendCompanionAppearance;
+}
 interface CompanionSort { column: number; direction: 1 | 2 }
 interface CompanionButton {
   controlId?: number; sourceType?: string; visible?: boolean; enabled?: boolean;
@@ -33,6 +37,7 @@ export class HmiTrendCompanion extends HTMLElement {
       "show-row-labels", "row-label-alignment", "show-column-headers", "column-header-alignment",
       "column-header-sort-trigger", "show-sort-icon", "show-sort-index",
       "auto-complete-rows", "auto-complete-columns",
+      "use-source-foreground-colors", "use-source-background-colors",
       "shorten-cell-contents", ...tableLengthAttributes, ...tableColorAttributes];
   }
   private readonly root = this.attachShadow({mode: 'open'});
@@ -41,7 +46,8 @@ export class HmiTrendCompanion extends HTMLElement {
   private layoutObserver?: ResizeObserver;
   private readonly sortByMode = new Map<number, CompanionSort[]>();
   private readonly refreshLinked = (event: Event): void => {
-    if (!this.hasAttribute("values") && event.target === this.sourceTrend()) this.render();
+    if ((!this.hasAttribute("values") || this.getAttribute("use-source-background-colors") === "true") &&
+        event.target === this.sourceTrend()) this.render();
   };
   constructor() {
     super();
@@ -300,8 +306,11 @@ export class HmiTrendCompanion extends HTMLElement {
     const viewColumns = this.viewColumns(mode);
     const columns = viewColumns.map((column, index) => ({ column, index })).filter(({ column }) => column.visible !== false);
     const supplied = this.hasAttribute("values");
+    const useSourceForeground = this.getAttribute("use-source-foreground-colors") === "true";
+    const useSourceBackground = this.getAttribute("use-source-background-colors") === "true";
+    const source = !supplied || useSourceBackground ? this.sourceTrend() : undefined;
     const rows = supplied ? array<CompanionRow>(this.getAttribute('values'))
-      : this.sourceTrend()?.readCompanionRows(mode) ?? [];
+      : source?.readCompanionRows(mode) ?? [];
     const locale = this.closest("[lang]")?.getAttribute("lang") || undefined;
     const title = viewTitles[mode] ?? "Trend evaluation";
     const buttons = this.getAttribute("show-toolbar") === "false" ? []
@@ -355,7 +364,10 @@ export class HmiTrendCompanion extends HTMLElement {
       }).join('');
       const rowLabel = showRowLabels
         ? `<th scope="row"${rowAlignment ? ` style="${rowAlignment}"` : ""}>${index + 1}</th>` : "";
-      return `<tr data-evaluation-row>${rowLabel}${select}${cells}</tr>`;
+      const appearance = supplied ? undefined : row.sourceAppearance;
+      const style = (useSourceForeground ? colorStyle("--source-row-foreground", appearance?.foreground) : "") +
+        (useSourceBackground ? colorStyle("--source-row-background", appearance?.background) : "");
+      return `<tr data-evaluation-row${style ? ` style="${escape(style)}"` : ""}>${rowLabel}${select}${cells}</tr>`;
     }).join('');
     const toolbar = this.renderToolbar(mode, buttons, canExport && (scope === "0" || hasSelection), selectionExport);
     const rowLabelHeading = showRowLabels ? '<th aria-hidden="true"></th>' : "";
@@ -370,10 +382,11 @@ export class HmiTrendCompanion extends HTMLElement {
       caption{text-align:left;padding:4px 6px}
       th{background:var(--header-background-color,#8882);color:var(--header-foreground-color,inherit);
         border-color:var(--header-grid-line-color,var(--grid-line-color,#888))}
-      tbody td{background:var(--row-background-color,transparent);color:var(--row-foreground-color,inherit)}
+      tbody td{background:var(--source-row-background,var(--row-background-color,transparent));
+        color:var(--source-row-foreground,var(--row-foreground-color,inherit))}
       :host([use-alternating-row-colors="true"]) tbody tr:is([data-evaluation-row],[data-empty-row]):nth-child(even) td{
-        background:var(--alternating-row-background-color,var(--row-background-color,transparent));
-        color:var(--alternating-row-foreground-color,var(--row-foreground-color,inherit))}
+        background:var(--source-row-background,var(--alternating-row-background-color,var(--row-background-color,transparent)));
+        color:var(--source-row-foreground,var(--alternating-row-foreground-color,var(--row-foreground-color,inherit)))}
       :host([show-horizontal-grid-lines="false"]) :is(th,td){border-block-width:0}
       :host([show-vertical-grid-lines="false"]) :is(th,td){border-inline-width:0}
       :host([shorten-column-titles]) .heading-text,.cell-text{display:block;overflow:hidden;max-inline-size:var(--column-text-width,none)}
@@ -401,6 +414,8 @@ export class HmiTrendCompanion extends HTMLElement {
       const color = this.getAttribute(name);
       if (color && CSS.supports("color", color)) table.style.setProperty("--" + name, color);
     }
+    const sourceBackground = useSourceBackground ? source?.readCompanionBackground() : undefined;
+    if (sourceBackground) table.style.setProperty("--source-row-background", sourceBackground);
     for (const name of tableLengthAttributes) {
       const value = this.getAttribute(name);
       if (value !== null && value.trim() !== "") {
@@ -461,6 +476,10 @@ function alignmentStyle(value: string | null | undefined): string {
 
 function cssPixels(value: number | undefined): string {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? `${value}px` : "";
+}
+
+function colorStyle(name: string, value: string | undefined): string {
+  return value && CSS.supports("color", value) ? `${name}:${value};` : "";
 }
 
 function formatCell(value: unknown, column: CompanionColumn, source: TrendCompanionFormat | undefined, locale?: string): string {

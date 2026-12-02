@@ -5890,6 +5890,8 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticAttribute(html, "row-background-color", companion.RowBackgroundColor);
         AppendStaticAttribute(html, "row-foreground-color", companion.RowForegroundColor);
         AppendStaticBooleanValueAttribute(html, "use-alternating-row-colors", companion.UseAlternatingRowColors);
+        AppendStaticBooleanValueAttribute(html, "use-source-foreground-colors", companion.UseSourceForegroundColors);
+        AppendStaticBooleanValueAttribute(html, "use-source-background-colors", companion.UseSourceBackgroundColors);
         AppendStaticAttribute(html, "alternating-row-background-color", companion.AlternatingRowBackgroundColor);
         AppendStaticAttribute(html, "alternating-row-foreground-color", companion.AlternatingRowForegroundColor);
         AppendStaticAttribute(html, "header-background-color", companion.ColumnHeaderBackgroundColor);

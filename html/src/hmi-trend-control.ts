@@ -163,7 +163,12 @@ export interface TrendCompanionFormat {
   showDate: boolean;
   timeZone: string | null | undefined;
 }
-interface TrendCompanionRow { values: Record<string, unknown>; sourceFormat: TrendCompanionFormat }
+export interface TrendCompanionAppearance { foreground: string; background: string }
+interface TrendCompanionRow {
+  values: Record<string, unknown>;
+  sourceFormat: TrendCompanionFormat;
+  sourceAppearance: TrendCompanionAppearance;
+}
 interface TrendZoomArea {
   from: number; to: number; zoomY: [number, number]; zoomReference: { from: number; to: number };
   originalScrollFrom?: number;
@@ -235,6 +240,7 @@ export class HmiTrendControl extends HTMLElement {
   private foregroundWindow?: string;
   private foregroundOptions = new Map<string, number[]>();
   private readonly foregroundPens = new Map<string, number>();
+  private plotBackgroundColor = "#ffffff";
   private readonly trendGroups = new Map<string, TrendPen[]>();
   private readonly trendVisibility = new Map<number, boolean>();
   private trendSelectionEditor?: HTMLDialogElement;
@@ -495,17 +501,18 @@ export class HmiTrendControl extends HTMLElement {
       if (!input) return [];
       const [from, to] = input.bounds;
       const series = new Map(input.data.series.map(trace => [trace.number, trace.points]));
-      return input.pens.map(pen => ({
+      return input.pens.map((pen, index) => ({
         result: {
           number: pen.number, name: pen.name || `Trend ${pen.number}`, windowName: control.dataset.trendWindow,
           from, to, ...summarizeTrendSamples(series.get(pen.number) ?? [], from, to, pen.lineType),
         },
         sourceFormat: control.readCompanionFormat(pen),
+        sourceAppearance: control.readCompanionAppearance(pen, index),
       }));
     });
     const results = evaluated.map(entry => entry.result);
     if (!results.length) return;
-    this.statisticResultRows = evaluated.map(({ result: row, sourceFormat }) => ({ sourceFormat, values: {
+    this.statisticResultRows = evaluated.map(({ result: row, sourceFormat, sourceAppearance }) => ({ sourceFormat, sourceAppearance, values: {
       1: row.name, 2: row.number, 4: true, 13: row.minimum, 14: rulerTimestamp(row.minimumTime),
       15: row.maximum, 16: rulerTimestamp(row.maximumTime), 17: row.mean,
       18: row.standardDeviation, 19: row.integral, 20: row.weightedMean, 21: (row.to - row.from) / 1000, 22: row.count,
@@ -1027,6 +1034,14 @@ export class HmiTrendControl extends HTMLElement {
     };
   }
 
+  readCompanionBackground(): string {
+    return this.plotBackgroundColor;
+  }
+
+  private readCompanionAppearance(pen: TrendPen, index: number): TrendCompanionAppearance {
+    return { foreground: normalizePenColor(pen.color, index), background: this.plotBackgroundColor };
+  }
+
   readCompanionRows(mode: number): TrendCompanionRow[] {
     if (mode === 2) return this.statisticResultRows;
     if (mode !== 0 && mode !== 1) return [];
@@ -1035,7 +1050,7 @@ export class HmiTrendControl extends HTMLElement {
       const input = mode === 0 ? control.rulerInput : control.statisticsInput;
       if (!input) return [];
       const traces = new Map(input.data.series.map(trace => [trace.number, trace.points]));
-      return input.pens.map(pen => {
+      return input.pens.map((pen, index) => {
         const values: Record<string, unknown> = { 1: pen.name ?? `Trend ${pen.number}`, 2: pen.number, 3: pen.label, 4: true };
         const points = traces.get(pen.number) ?? [];
         if ("time" in input) {
@@ -1048,7 +1063,7 @@ export class HmiTrendControl extends HTMLElement {
           values[11] = valueAtRuler(points, upper, pen.lineType);
           values[12] = rulerTimestamp(upper);
         }
-        return { values, sourceFormat: control.readCompanionFormat(pen) };
+        return { values, sourceFormat: control.readCompanionFormat(pen), sourceAppearance: control.readCompanionAppearance(pen, index) };
       });
     });
   }
@@ -1206,6 +1221,7 @@ export class HmiTrendControl extends HTMLElement {
     const computed = getComputedStyle(this);
     const backgroundColor = normalizeTransparent(computed.backgroundColor, "#ffffff");
     const windowBackgroundColor = normalizeCssColor(this.getAttribute("window-background-color"), backgroundColor, true);
+    this.plotBackgroundColor = windowBackgroundColor;
     const foregroundColor = normalizeTransparent(computed.color, "#5a5d64");
     const borderColor = normalizeTransparent(computed.borderTopColor, "#a8acb2");
     const rawBorderWidth = parseFloat(computed.borderTopWidth);
