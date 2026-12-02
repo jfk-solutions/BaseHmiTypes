@@ -2952,7 +2952,11 @@ public partial class HmiScreenToHtmlConverter
         var rankColumns = sortable ? visible.Concat(sortColumns).Where(column => !string.IsNullOrEmpty(column.Name)).Distinct().ToArray() : [];
         var ranks = rankColumns.Length == 0 ? null : GetOnlineTableSortRanks(rows!, rankColumns);
         var alternateRows = ResolveStaticValue(control.UseAlternatingRowColors, context);
-        var toolbarButtons = control.ShowToolbar is not null && ResolveStaticValue(control.ShowToolbar, context)
+        var showToolbar = ResolveStaticValue(control.ShowToolbar, context);
+        var toolbarAlignment = ResolveStaticValue(control.ToolbarAlignment, context);
+        var sideToolbar = showToolbar && toolbarAlignment is 2 or 3;
+        var toolbarAfterTable = toolbarAlignment is 1 or 3;
+        var toolbarButtons = showToolbar
             ? control.ToolbarButtons.Where(button => button.Visible is null || ResolveStaticValue(button.Visible, context)).ToArray()
             : [];
         bool CanExport(HmiOnlineTableToolbarButton button) => button.ExportsData &&
@@ -2966,7 +2970,7 @@ public partial class HmiScreenToHtmlConverter
             return string.IsNullOrWhiteSpace(label) ? column.Name : label;
         }
 
-        var content = new StringBuilder("flex:1 1 auto;min-height:0;overflow:auto;");
+        var content = new StringBuilder("flex:1 1 auto;min-height:0;min-width:0;overflow:auto;");
         AppendColorStyle(content, "background-color", control.ContentBackgroundColor);
         AppendColorStyle(content, "color", control.ContentForegroundColor);
         AppendFontStyle(content, control.ContentFont?.GetForCulture(culture?.LCID));
@@ -3001,13 +3005,27 @@ public partial class HmiScreenToHtmlConverter
         if (control.ShowTitle is not null && ResolveStaticValue(control.ShowTitle, context))
             html.Append("<div data-online-table-title style=\"flex:none;padding:2px 4px;\">")
                 .Append(WebUtility.HtmlEncode(control.Caption?.GetText(culture) ?? control.Name)).Append("</div>");
-        if (control.ShowToolbar is not null && ResolveStaticValue(control.ShowToolbar, context))
+        void AppendToolbar()
         {
-            html.Append("<div role=\"toolbar\" aria-label=\"Online table\" style=\"flex:none;display:flex;overflow:auto;\">");
+            if (!showToolbar) return;
+            var style = new StringBuilder("flex:none;display:flex;overflow:auto;");
+            if (sideToolbar) style.Append("flex-direction:column;max-width:100%;");
+            if (ResolveStaticValue(control.UseToolbarBackgroundColor, context))
+                AppendColorStyle(style, "background-color", control.ToolbarBackgroundColor);
+            var buttonSize = ResolveStaticValue(control.ToolbarButtonSize, context);
+            var buttonStyle = control.ToolbarButtonSize is not null && buttonSize is >= 0 and <= 280
+                ? $"flex:none;min-width:{ToCss(Math.Max(28, buttonSize))}px;min-height:{ToCss(Math.Max(28, buttonSize))}px;"
+                : null;
+            html.Append("<div role=\"toolbar\" aria-label=\"Online table\"");
+            if (sideToolbar) AppendAttribute(html, "aria-orientation", "vertical");
+            AppendAttribute(html, "style", style.ToString());
+            html.Append('>');
             foreach (var button in toolbarButtons)
             {
                 if (button.BeginGroup is not null && ResolveStaticValue(button.BeginGroup, context))
-                    html.Append("<span role=\"separator\" style=\"border-inline-start:1px solid;margin-inline:3px;\"></span>");
+                    html.Append(sideToolbar
+                        ? "<span role=\"separator\" style=\"flex:none;border-block-start:1px solid;margin-block:3px;\"></span>"
+                        : "<span role=\"separator\" style=\"border-inline-start:1px solid;margin-inline:3px;\"></span>");
                 var tooltip = button.Tooltip?.GetText(culture);
                 var label = button.Text?.GetText(culture);
                 var exportButton = canExport && CanExport(button);
@@ -3017,6 +3035,7 @@ public partial class HmiScreenToHtmlConverter
                 if (!exportButton || exportSelection)
                     html.Append(" disabled");
                 AppendAttribute(html, "data-command", button.Name);
+                AppendAttribute(html, "style", buttonStyle);
                 if (control.ShowToolbarTooltips is null || ResolveStaticValue(control.ShowToolbarTooltips, context))
                     AppendAttribute(html, "title", tooltip);
                 html.Append('>').Append(WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(label) ? button.Name : label)).Append("</button>");
@@ -3024,6 +3043,9 @@ public partial class HmiScreenToHtmlConverter
             html.Append("</div>");
         }
 
+        if (sideToolbar)
+            html.Append("<div style=\"display:flex;flex:1 1 auto;min-height:0;min-width:0;\">");
+        if (!toolbarAfterTable) AppendToolbar();
         html.Append("<div");
         AppendAttribute(html, "style", content.ToString());
         if (ranks is not null)
@@ -3158,12 +3180,22 @@ public partial class HmiScreenToHtmlConverter
             html.Append("</tbody>");
         }
         html.Append("</table></div>");
+        if (toolbarAfterTable) AppendToolbar();
+        if (sideToolbar) html.Append("</div>");
         if (control.ShowStatusBar is not null && ResolveStaticValue(control.ShowStatusBar, context))
-            html.Append("<div role=\"status\" style=\"flex:none;padding:2px 4px;\">")
-                .Append(rows is null ? "Archive data not loaded" :
+        {
+            var statusStyle = new StringBuilder("flex:none;padding:2px 4px;");
+            if (ResolveStaticValue(control.UseStatusBarBackgroundColor, context))
+                AppendColorStyle(statusStyle, "background-color", control.StatusBarBackgroundColor);
+            AppendColorStyle(statusStyle, "color", control.StatusBarForegroundColor);
+            AppendFontStyle(statusStyle, control.StatusBarFont?.GetForCulture(culture?.LCID));
+            html.Append("<div role=\"status\"");
+            AppendAttribute(html, "style", statusStyle.ToString());
+            html.Append('>').Append(rows is null ? "Archive data not loaded" :
                     rows.Count == 0 ? "No archive rows" : rows.Count == 1 ? "1 row" :
                     rows.Count.ToString(CultureInfo.InvariantCulture) + " rows")
                 .Append("</div>");
+        }
         html.Append("</div>");
     }
 

@@ -17,7 +17,15 @@ public class HmiOnlineTableControl : HmiControlWindowBase
     public HmiProperty<bool>? ShowSortIndex { get; set; }
     public HmiProperty<bool>? ShowToolbar { get; set; }
     public HmiProperty<bool>? ShowToolbarTooltips { get; set; }
+    public HmiProperty<int>? ToolbarAlignment { get; set; }
+    public HmiProperty<int>? ToolbarButtonSize { get; set; }
+    public HmiProperty<bool>? UseToolbarBackgroundColor { get; set; }
+    public HmiProperty<HmiColor>? ToolbarBackgroundColor { get; set; }
     public HmiProperty<bool>? ShowStatusBar { get; set; }
+    public HmiProperty<bool>? UseStatusBarBackgroundColor { get; set; }
+    public HmiProperty<HmiColor>? StatusBarBackgroundColor { get; set; }
+    public HmiProperty<HmiColor>? StatusBarForegroundColor { get; set; }
+    public HmiFont? StatusBarFont { get; set; }
     public HmiProperty<HmiHorizontalAlignment>? ColumnHeaderAlignment { get; set; }
     public HmiProperty<bool>? UseAlternatingRowColors { get; set; }
     public HmiProperty<HmiColor>? AlternatingRowBackgroundColor { get; set; }
