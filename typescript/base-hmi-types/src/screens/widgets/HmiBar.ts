@@ -30,6 +30,8 @@ export class HmiBar extends HmiScaleWidgetBase {
   tangentPivotUsesAbsoluteOrigin = false;
   /** True places the scale right/below; false places it left/above. Omitted uses right/below. */
   scaleAfterBar?: HmiProperty<boolean>;
+  /** Reserve room on the side opposite the scale for arrows pointing at the monitored thresholds. */
+  thresholdsUseSideArrows = false;
   /** Use the lowest enabled threshold strictly above the value; otherwise retain the foreground color. */
   useThresholdFillColors?: HmiProperty<boolean>;
   /** Show a black end arrow when the raw value is strictly below this limit. */

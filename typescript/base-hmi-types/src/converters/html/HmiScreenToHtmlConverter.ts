@@ -1990,7 +1990,12 @@ function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext):
     bar.thresholds.some(threshold => isBarThresholdMonitored(threshold, context));
   if (showScale || showThresholds || getBarOutOfRange(bar, context) !== 0 || getBarFillOrigin(bar, minimum, maximum, value, context) !== undefined) {
     const vertical = direction === HmiFillDirection.Up || direction === HmiFillDirection.Down;
-    const scaleBefore = showScale && !resolveBarFlag(bar.scaleAfterBar, context, true);
+    const scaleAfter = resolveBarFlag(bar.scaleAfterBar, context, true);
+    const scaleBefore = showScale && !scaleAfter;
+    const markerSide = showThresholds && bar.thresholdsUseSideArrows
+      ? vertical ? (scaleAfter ? HmiTickDirection.Left : HmiTickDirection.Right)
+                 : (scaleAfter ? HmiTickDirection.Up : HmiTickDirection.Down)
+      : undefined;
     html.push("<div");
     appendCommonAttributes(html, bar, context, true, showScale
       ? vertical
@@ -2004,7 +2009,7 @@ function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext):
     html.push(">");
     if (scaleBefore)
       appendScaleMarks(html, bar, minimum, maximum, direction, vertical, false, false, context);
-    appendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, context);
+    appendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, markerSide, context);
     if (showScale && !scaleBefore)
       appendScaleMarks(html, bar, minimum, maximum, direction, vertical, true, false, context);
     html.push("</div>");
@@ -2028,15 +2033,36 @@ function appendBarMeterRegion(
   value: number,
   direction: HmiFillDirection,
   vertical: boolean,
+  markerSide: HmiTickDirection | undefined,
   context: HmiHtmlConvertContext,
 ): void {
   html.push("<div");
   appendAttribute(html, "data-hmi-bar-meter", "true");
-  appendAttribute(html, "style", "position: relative; display: flex; flex: 1; min-width: 0; min-height: 0;");
+  let style = "position: relative; display: flex; flex: 1; min-width: 0; min-height: 0;";
+  if (markerSide === HmiTickDirection.Up || markerSide === HmiTickDirection.Down)
+    style += " flex-direction: column;";
+  appendAttribute(html, "style", style);
   html.push(">");
+  if (markerSide === HmiTickDirection.Left || markerSide === HmiTickDirection.Up)
+    appendBarThresholdStrip(html, bar, minimum, maximum, direction, markerSide, context);
   appendBarMeter(html, bar, minimum, maximum, value, direction, vertical, context);
-  appendBarThresholds(html, bar, minimum, maximum, direction, context);
+  if (markerSide === HmiTickDirection.Right || markerSide === HmiTickDirection.Down)
+    appendBarThresholdStrip(html, bar, minimum, maximum, direction, markerSide, context);
+  else if (markerSide === undefined)
+    appendBarThresholds(html, bar, minimum, maximum, direction, context);
   appendBarOutOfRangeArrow(html, bar, direction, context);
+  html.push("</div>");
+}
+
+function appendBarThresholdStrip(
+  html: string[], bar: HmiBar, minimum: number, maximum: number,
+  direction: HmiFillDirection, side: HmiTickDirection, context: HmiHtmlConvertContext,
+): void {
+  html.push("<div");
+  appendAttribute(html, "data-hmi-bar-threshold-strip", side === HmiTickDirection.Up ? "Top" : side === HmiTickDirection.Down ? "Bottom" : side);
+  appendAttribute(html, "style", "position: relative; flex: 0 1 8px; min-width: 0; min-height: 0; overflow: hidden;");
+  html.push(">");
+  appendBarThresholds(html, bar, minimum, maximum, direction, context, side);
   html.push("</div>");
 }
 
@@ -2283,6 +2309,7 @@ function appendBarThresholds(
   maximum: number,
   direction: HmiFillDirection,
   context: HmiHtmlConvertContext,
+  markerSide?: HmiTickDirection,
 ): void {
   if (!resolveBarFlag(bar.showLimitRanges, context, true)) return;
   const percentageMode = getStaticValue(bar.thresholdValueMode) === HmiThresholdValueMode.Percentage;
@@ -2295,7 +2322,8 @@ function appendBarThresholds(
       ? thresholdValue
       : getScaleRatio(bar, minimum, maximum, thresholdValue, context) * 100;
     percentage = Math.max(0, Math.min(100, percentage));
-    const position = direction === HmiFillDirection.Up
+    const position = markerSide !== undefined ? getBarThresholdArrowStyle(direction, markerSide, percentage)
+      : direction === HmiFillDirection.Up
       ? `left: 0; right: 0; bottom: ${toCss(percentage)}%; height: 2px;`
       : direction === HmiFillDirection.Down
         ? `left: 0; right: 0; top: ${toCss(percentage)}%; height: 2px;`
@@ -2310,6 +2338,19 @@ function appendBarThresholds(
       `position: absolute; pointer-events: none; z-index: 1; background-color: ${color === undefined ? "currentColor" : colorToCss(color)}; ${position}`);
     html.push("></span>");
   }
+}
+
+function getBarThresholdArrowStyle(direction: HmiFillDirection, side: HmiTickDirection, percentage: number): string {
+  const coordinate = toCss(percentage);
+  const position = direction === HmiFillDirection.Up ? `bottom: ${coordinate}%; transform: translateY(50%);`
+    : direction === HmiFillDirection.Down ? `top: ${coordinate}%; transform: translateY(-50%);`
+    : direction === HmiFillDirection.Left ? `right: ${coordinate}%; transform: translateX(50%);`
+    : `left: ${coordinate}%; transform: translateX(-50%);`;
+  const [size, points] = side === HmiTickDirection.Left ? ["left: 0; width: 100%; height: 10px;", "0 0, 100% 50%, 0 100%"]
+    : side === HmiTickDirection.Right ? ["left: 0; width: 100%; height: 10px;", "100% 0, 0 50%, 100% 100%"]
+    : side === HmiTickDirection.Up ? ["top: 0; width: 10px; height: 100%;", "0 0, 50% 100%, 100% 0"]
+    : ["top: 0; width: 10px; height: 100%;", "0 100%, 50% 0, 100% 100%"];
+  return `${position} ${size} clip-path: polygon(${points});`;
 }
 
 function appendScaleMarks(
