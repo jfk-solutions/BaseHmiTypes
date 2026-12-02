@@ -1981,13 +1981,14 @@ function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConver
 }
 
 function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext): void {
-  const [minimum, maximum] = resolveScaleRange(bar);
-  const value = resolveScaleValue(bar, minimum, maximum);
-  const direction = getStaticValue(bar.fillDirection) ?? HmiFillDirection.Right;
+  const [minimum, maximum] = resolveScaleRange(bar, context);
+  const value = resolveScaleValue(bar, minimum, maximum, context);
+  const direction = resolveTagSnapshotValue(bar.fillDirection, context, value =>
+    value === 0 || value === 1 || value === 2 || value === 3 ? value as HmiFillDirection : undefined) ?? HmiFillDirection.Right;
   const showScale = getStaticValue(bar.showScale) === true;
   const showThresholds = getStaticValue(bar.showLimitRanges) !== false && bar.thresholds.some(threshold =>
     threshold.value !== undefined && getStaticValue(threshold.enabled) !== false);
-  if (showScale || showThresholds || getBarOutOfRange(bar) !== 0 || getBarFillOrigin(bar, minimum, maximum, value, context) !== undefined) {
+  if (showScale || showThresholds || getBarOutOfRange(bar, context) !== 0 || getBarFillOrigin(bar, minimum, maximum, value, context) !== undefined) {
     const vertical = direction === HmiFillDirection.Up || direction === HmiFillDirection.Down;
     const scaleBefore = showScale && getStaticValue(bar.scaleAfterBar) === false;
     html.push("<div");
@@ -2002,10 +2003,10 @@ function appendBar(html: string[], bar: HmiBar, context: HmiHtmlConvertContext):
       appendAttribute(html, "data-scale-side", vertical ? scaleBefore ? "Left" : "Right" : scaleBefore ? "Top" : "Bottom");
     html.push(">");
     if (scaleBefore)
-      appendBarScale(html, bar, minimum, maximum, direction, vertical);
+      appendBarScale(html, bar, minimum, maximum, direction, vertical, context);
     appendBarMeterRegion(html, bar, minimum, maximum, value, direction, vertical, context);
     if (showScale && !scaleBefore)
-      appendBarScale(html, bar, minimum, maximum, direction, vertical);
+      appendBarScale(html, bar, minimum, maximum, direction, vertical, context);
     html.push("</div>");
     return;
   }
@@ -2034,8 +2035,8 @@ function appendBarMeterRegion(
   appendAttribute(html, "style", "position: relative; display: flex; flex: 1; min-width: 0; min-height: 0;");
   html.push(">");
   appendBarMeter(html, bar, minimum, maximum, value, direction, vertical, context);
-  appendBarThresholds(html, bar, minimum, maximum, direction);
-  appendBarOutOfRangeArrow(html, bar, direction);
+  appendBarThresholds(html, bar, minimum, maximum, direction, context);
+  appendBarOutOfRangeArrow(html, bar, direction, context);
   html.push("</div>");
 }
 
@@ -2060,7 +2061,7 @@ function appendBarMeter(
   const disabledColor = getStaticValue(bar.enabled) === false && getStaticValue(bar.useDisabledForegroundColor) === true
     ? context.effectiveProperties.resolve(bar, "DisabledForegroundColor", bar.disabledForegroundColor)
     : undefined;
-  const fillColor = disabledColor === undefined ? getStaticValue(getBarThresholdFillColor(bar) ??
+  const fillColor = disabledColor === undefined ? getStaticValue(getBarThresholdFillColor(bar, context) ??
     (getStaticValue(bar.useThresholdFillColors) === true
       ? context.effectiveProperties.resolve(bar, "ForegroundColor", bar.foregroundColor) : undefined)) : undefined;
   if (fillColor !== undefined) meterStyle += `color: ${colorToCss(fillColor)};`;
@@ -2074,18 +2075,18 @@ function appendBarMeter(
 }
 
 function getBarFillOrigin(bar: HmiBar, minimum: number, maximum: number, value: number, context: HmiHtmlConvertContext): number | undefined {
-  const origin = getStaticValue(bar.originValue);
+  const origin = resolveBarNumber(bar.originValue, context);
   if (!Number.isFinite(minimum) || !Number.isFinite(maximum) ||
       !Number.isFinite(value) || !Number.isFinite(maximum - minimum) || maximum <= minimum)
     return undefined;
-  if (origin === undefined) return usesNonlinearBarMapping(bar, minimum, maximum) || getBarBitmapRows(bar, context) !== undefined || isBarHatch(bar, context) || isBarGradient(bar, context) ? minimum : undefined;
+  if (origin === undefined) return usesNonlinearBarMapping(bar, minimum, maximum, context) || getBarBitmapRows(bar, context) !== undefined || isBarHatch(bar, context) || isBarGradient(bar, context) ? minimum : undefined;
   return Number.isFinite(origin) ? origin : undefined;
 }
 
 function appendBarOriginMeter(html: string[], bar: HmiBar, minimum: number, maximum: number,
   value: number, origin: number, direction: HmiFillDirection, context: HmiHtmlConvertContext): void {
-  const originPercent = Math.min(100, Math.max(0, getScaleRatio(bar, minimum, maximum, origin) * 100));
-  const valuePercent = Math.min(100, Math.max(0, getScaleRatio(bar, minimum, maximum, value) * 100));
+  const originPercent = Math.min(100, Math.max(0, getScaleRatio(bar, minimum, maximum, origin, context) * 100));
+  const valuePercent = Math.min(100, Math.max(0, getScaleRatio(bar, minimum, maximum, value, context) * 100));
   const start = Math.min(originPercent, valuePercent);
   const length = Math.abs(valuePercent - originPercent);
   const position = direction === HmiFillDirection.Up
@@ -2110,7 +2111,7 @@ function appendBarOriginMeter(html: string[], bar: HmiBar, minimum: number, maxi
   const style = ["position: absolute; pointer-events: none; background: currentColor; " + position];
   const disabledColor = getStaticValue(bar.enabled) === false && getStaticValue(bar.useDisabledForegroundColor) === true
     ? context.effectiveProperties.resolve(bar, "DisabledForegroundColor", bar.disabledForegroundColor) : undefined;
-  const thresholdColor = getBarThresholdFillColor(bar);
+  const thresholdColor = getBarThresholdFillColor(bar, context);
   if (disabledColor !== undefined) appendColorStyle(style, "color", disabledColor);
   else if (thresholdColor !== undefined) appendColorStyle(style, "color", thresholdColor);
   style.push(getBarFillOverrideStyle(bar, context));
@@ -2168,7 +2169,7 @@ function appendBarNativeGradientAttributes(html: string[], bar: HmiBar, context:
   if (!Number.isInteger(mode) || mode < 0 || mode > 3) return;
   const disabled = getStaticValue(bar.enabled) !== true && getStaticValue(bar.useDisabledForegroundColor) === true
     ? context.effectiveProperties.resolve(bar, "DisabledForegroundColor", bar.disabledForegroundColor) : undefined;
-  const start = getStaticValue(disabled ?? getBarThresholdFillColor(bar) ??
+  const start = getStaticValue(disabled ?? getBarThresholdFillColor(bar, context) ??
     context.effectiveProperties.resolve(bar, "FillColor", bar.fillColor) ??
     context.effectiveProperties.resolve(bar, "ForegroundColor", bar.foregroundColor)) ?? hmiColorFromArgb(255, 0, 0, 0);
   const end = getStaticValue(context.effectiveProperties.resolve(bar, "FillEndColor", bar.fillEndColor) ??
@@ -2198,7 +2199,7 @@ function appendBarColorAttributes(html: string[], bar: HmiBar, context: HmiHtmlC
     appendAttribute(html, "data-hmi-bar-track", "true");
   if (getStaticValue(context.effectiveProperties.resolve(bar, "FillStyle", bar.fillStyle)) === HmiBarFillStyle.Transparent ||
       context.effectiveProperties.resolve(bar, "FillColor", bar.fillColor) !== undefined ||
-      getBarThresholdFillColor(bar) !== undefined ||
+      getBarThresholdFillColor(bar, context) !== undefined ||
       context.effectiveProperties.resolve(bar, "ForegroundColor", bar.foregroundColor) !== undefined ||
       (getStaticValue(bar.enabled) === false && getStaticValue(bar.useDisabledForegroundColor) === true &&
        bar.disabledForegroundColor !== undefined))
@@ -2214,37 +2215,37 @@ function getBarFillOverrideStyle(bar: HmiBar, context: HmiHtmlConvertContext): s
   if (explicitColor === undefined) return "";
   const disabledColor = getStaticValue(bar.enabled) !== true && getStaticValue(bar.useDisabledForegroundColor) === true
     ? context.effectiveProperties.resolve(bar, "DisabledForegroundColor", bar.disabledForegroundColor) : undefined;
-  const color = getStaticValue(disabledColor ?? getBarThresholdFillColor(bar) ?? explicitColor);
+  const color = getStaticValue(disabledColor ?? getBarThresholdFillColor(bar, context) ?? explicitColor);
   return color === undefined ? "" : `color: ${colorToCss(color)} !important;`;
 }
 
-function getBarThresholdFillColor(bar: HmiBar): HmiProperty<HmiColor> | undefined {
-  const value = getStaticValue(bar.value);
+function getBarThresholdFillColor(bar: HmiBar, context: HmiHtmlConvertContext): HmiProperty<HmiColor> | undefined {
+  const value = resolveBarNumber(bar.value, context);
   if (getStaticValue(bar.useThresholdFillColors) !== true || value === undefined || !Number.isFinite(value))
     return undefined;
   const thresholds = bar.thresholds.filter(threshold =>
     threshold.value !== undefined && threshold.color !== undefined && getStaticValue(threshold.enabled) !== false)
-    .sort((left, right) => (getStaticValue(left.value) ?? NaN) - (getStaticValue(right.value) ?? NaN));
+    .sort((left, right) => (resolveBarNumber(left.value, context) ?? NaN) - (resolveBarNumber(right.value, context) ?? NaN));
   for (const threshold of thresholds) {
-    const limit = getStaticValue(threshold.value);
+    const limit = resolveBarNumber(threshold.value, context);
     if (limit !== undefined && Number.isFinite(limit) && value < limit)
       return threshold.color;
   }
   return undefined;
 }
 
-function getBarOutOfRange(bar: HmiBar): number {
-  const value = getStaticValue(bar.value);
+function getBarOutOfRange(bar: HmiBar, context: HmiHtmlConvertContext): number {
+  const value = resolveBarNumber(bar.value, context);
   if (value === undefined || !Number.isFinite(value)) return 0;
-  const lower = getStaticValue(bar.underflowLimit);
-  const upper = getStaticValue(bar.overflowLimit);
+  const lower = resolveBarNumber(bar.underflowLimit, context);
+  const upper = resolveBarNumber(bar.overflowLimit, context);
   if (lower !== undefined && Number.isFinite(lower) && value < lower) return -1;
   if (upper !== undefined && Number.isFinite(upper) && value > upper) return 1;
   return 0;
 }
 
-function appendBarOutOfRangeArrow(html: string[], bar: HmiBar, direction: HmiFillDirection): void {
-  const overflow = getBarOutOfRange(bar);
+function appendBarOutOfRangeArrow(html: string[], bar: HmiBar, direction: HmiFillDirection, context: HmiHtmlConvertContext): void {
+  const overflow = getBarOutOfRange(bar, context);
   if (overflow === 0) return;
   const arrowDirection = overflow > 0 ? direction
     : direction === HmiFillDirection.Up ? HmiFillDirection.Down
@@ -2260,8 +2261,8 @@ function appendBarOutOfRangeArrow(html: string[], bar: HmiBar, direction: HmiFil
   html.push("<svg");
   appendAttribute(html, "xmlns", "http://www.w3.org/2000/svg");
   appendAttribute(html, "data-hmi-bar-out-of-range", overflow < 0 ? "Below" : "Above");
-  appendAttribute(html, "data-raw-value", toCss(getStaticValue(bar.value)!));
-  appendAttribute(html, "data-limit-value", toCss(getStaticValue(overflow < 0 ? bar.underflowLimit : bar.overflowLimit)!));
+  appendAttribute(html, "data-raw-value", toCss(resolveBarNumber(bar.value, context)!));
+  appendAttribute(html, "data-limit-value", toCss(resolveBarNumber(overflow < 0 ? bar.underflowLimit : bar.overflowLimit, context)!));
   appendAttribute(html, "role", "img");
   appendAttribute(html, "aria-label", overflow < 0 ? "Below lower limit" : "Above upper limit");
   appendAttribute(html, "viewBox", "0 0 12 12");
@@ -2275,17 +2276,18 @@ function appendBarThresholds(
   minimum: number,
   maximum: number,
   direction: HmiFillDirection,
+  context: HmiHtmlConvertContext,
 ): void {
   if (getStaticValue(bar.showLimitRanges) === false) return;
   const percentageMode = getStaticValue(bar.thresholdValueMode) === HmiThresholdValueMode.Percentage;
   for (let index = 0; index < bar.thresholds.length; index++) {
     const threshold = bar.thresholds[index]!;
-    const thresholdValue = getStaticValue(threshold.value);
+    const thresholdValue = resolveBarNumber(threshold.value, context);
     if (thresholdValue === undefined || getStaticValue(threshold.enabled) === false)
       continue;
     let percentage = percentageMode
       ? thresholdValue
-      : getScaleRatio(bar, minimum, maximum, thresholdValue) * 100;
+      : getScaleRatio(bar, minimum, maximum, thresholdValue, context) * 100;
     percentage = Math.max(0, Math.min(100, percentage));
     const position = direction === HmiFillDirection.Up
       ? `left: 0; right: 0; bottom: ${toCss(percentage)}%; height: 2px;`
@@ -2311,8 +2313,9 @@ function appendBarScale(
   maximum: number,
   direction: HmiFillDirection,
   vertical: boolean,
+  context: HmiHtmlConvertContext,
 ): void {
-  appendScaleMarks(html, bar, minimum, maximum, direction, vertical, getStaticValue(bar.scaleAfterBar) !== false, false);
+  appendScaleMarks(html, bar, minimum, maximum, direction, vertical, getStaticValue(bar.scaleAfterBar) !== false, false, context);
 }
 
 function appendScaleMarks(
@@ -2324,6 +2327,7 @@ function appendScaleMarks(
   vertical: boolean,
   afterBar: boolean,
   standalone: boolean,
+  context: HmiHtmlConvertContext,
 ): void {
   const sections = getStaticValue(bar.divisionCount) ?? 0;
   let tickCount = sections > 0 ? Math.min(100, sections) + 1 : 2;
@@ -2331,7 +2335,7 @@ function appendScaleMarks(
   const scaleMode = getStaticValue(bar.scaleMode) ?? 0;
   const explicitInterval = scaleMode === 0 && Number.isFinite(interval) && interval > 0 && maximum > minimum
     && (maximum - minimum) / interval <= 10000;
-  const positionedTicks = explicitInterval || getBarOriginPosition(bar, minimum, maximum) !== undefined || usesNonlinearBarMapping(bar, minimum, maximum);
+  const positionedTicks = explicitInterval || getBarOriginPosition(bar, minimum, maximum, context) !== undefined || usesNonlinearBarMapping(bar, minimum, maximum, context);
   if (explicitInterval)
     tickCount = Math.floor((maximum - minimum) / interval + 1e-10) + 1;
   const ratios = Array.from({ length: tickCount }, (_, index) => explicitInterval
@@ -2381,7 +2385,7 @@ function appendScaleMarks(
       : decimalPlaces === undefined ? toCss(tick) : formatScaleLabel(tick, decimalPlaces, false);
     html.push("<span");
     if (positionedTicks) {
-      const scaleRatio = getScaleTickRatio(bar, minimum, maximum, ratio);
+      const scaleRatio = getScaleTickRatio(bar, minimum, maximum, ratio, context);
       const position = reverse ? 1 - scaleRatio : scaleRatio;
       const translation = position === 0 ? 0 : position === 1 ? -100 : -50;
       appendAttribute(html, "style", vertical
@@ -2406,7 +2410,7 @@ function appendScaleMarks(
   appendAttribute(html, "stroke-width", tickWidth.toString());
   html.push(">");
   for (let index = 0; index < tickCount; index++) {
-    const scaleRatio = getScaleTickRatio(bar, minimum, maximum, ratios[index]!);
+    const scaleRatio = getScaleTickRatio(bar, minimum, maximum, ratios[index]!, context);
     const percentage = toCss(100 * (reverse ? 1 - scaleRatio : scaleRatio));
     html.push(vertical
       ? `<line x1="0" x2="${tickLength}" y1="${percentage}%" y2="${percentage}%"></line>`
@@ -2420,7 +2424,7 @@ function appendScaleMarks(
     for (let index = 0; index < tickCount - 1; index++) {
       for (let subdivision = 1; subdivision < subdivisions; subdivision++) {
         const ratio = ratios[index]! + (ratios[index + 1]! - ratios[index]!) * subdivision / subdivisions;
-        const scaleRatio = getScaleTickRatio(bar, minimum, maximum, ratio);
+        const scaleRatio = getScaleTickRatio(bar, minimum, maximum, ratio, context);
         const percentage = toCss(100 * (reverse ? 1 - scaleRatio : scaleRatio));
         html.push(vertical
           ? `<line data-hmi-minor-tick="true" stroke-width="1" x1="${shortStart}" x2="${shortEnd}" y1="${percentage}%" y2="${percentage}%"></line>`
@@ -2471,8 +2475,8 @@ function getBarDirectionStyle(direction: HmiFillDirection): string {
 }
 
 function appendSlider(html: string[], slider: HmiSlider, context: HmiHtmlConvertContext): void {
-  const [minimum, maximum] = resolveScaleRange(slider);
-  const value = resolveScaleValue(slider, minimum, maximum);
+  const [minimum, maximum] = resolveScaleRange(slider, context);
+  const value = resolveScaleValue(slider, minimum, maximum, context);
   const orientation = getStaticValue(slider.orientation);
   const direction = orientation === undefined || orientation < 0 || orientation > 3
     ? HmiFillDirection.Right
@@ -2536,7 +2540,7 @@ function getSliderTrackStyle(slider: HmiSlider, direction: HmiFillDirection): st
 }
 
 function appendScale(html: string[], scale: HmiScale, context: HmiHtmlConvertContext): void {
-  const [minimum, maximum] = resolveScaleRange(scale);
+  const [minimum, maximum] = resolveScaleRange(scale, context);
   const tickDirection = getStaticValue(scale.tickDirection) ?? HmiTickDirection.Down;
   const vertical = tickDirection === HmiTickDirection.Left || tickDirection === HmiTickDirection.Right;
   html.push("<div");
@@ -2552,7 +2556,7 @@ function appendScale(html: string[], scale: HmiScale, context: HmiHtmlConvertCon
   html.push(">");
   if (getStaticValue(scale.showScale) !== false)
     appendScaleMarks(html, scale, minimum, maximum, vertical ? HmiFillDirection.Up : HmiFillDirection.Right,
-      vertical, tickDirection === HmiTickDirection.Down || tickDirection === HmiTickDirection.Right, true);
+      vertical, tickDirection === HmiTickDirection.Down || tickDirection === HmiTickDirection.Right, true, context);
   html.push("</div>");
 }
 
@@ -2726,8 +2730,8 @@ function appendArrowIndicator(
   arrowIndicator: HmiArrowIndicator,
   context: HmiHtmlConvertContext,
 ): void {
-  const [minimum, maximum] = resolveScaleRange(arrowIndicator);
-  const value = resolveScaleValue(arrowIndicator, minimum, maximum);
+  const [minimum, maximum] = resolveScaleRange(arrowIndicator, context);
+  const value = resolveScaleValue(arrowIndicator, minimum, maximum, context);
   const ratio = (value - minimum) / (maximum - minimum);
   const vertical = getStaticValue(arrowIndicator.orientation) === 1;
   const position = toCss(ratio * 100);
@@ -5262,46 +5266,46 @@ function resolvePropertyPreview<T>(property: HmiProperty<T> | undefined): string
   return formatAttributeValue(getStaticValue(property));
 }
 
-function resolveScaleRange(scale: HmiScaleWidgetBase): [number, number] {
-  const begin = getStaticValue(scale.beginValue) ?? 0;
-  let end = getStaticValue(scale.endValue) ?? 0;
+function resolveScaleRange(scale: HmiScaleWidgetBase, context: HmiHtmlConvertContext): [number, number] {
+  const begin = resolveScaleNumber(scale, scale.beginValue, context);
+  let end = resolveScaleNumber(scale, scale.endValue, context);
   if (begin === end)
     end = begin + 1;
   let [minimum, maximum]: [number, number] = begin < end ? [begin, end] : [end, begin];
-  const position = getBarOriginPosition(scale, minimum, maximum);
+  const position = getBarOriginPosition(scale, minimum, maximum, context);
   if (position !== undefined) {
-    const origin = getStaticValue(scale.originValue)!;
+    const origin = resolveBarNumber(scale.originValue, context)!;
     if (position === 0 && origin < maximum) minimum = origin;
     if (position === 100 && origin > minimum) maximum = origin;
   }
   return [minimum, maximum];
 }
 
-function getBarOriginPosition(scale: HmiScaleWidgetBase, minimum: number, maximum: number): number | undefined {
+function getBarOriginPosition(scale: HmiScaleWidgetBase, minimum: number, maximum: number, context: HmiHtmlConvertContext): number | undefined {
   if (!(scale instanceof HmiBar) || getStaticValue(scale.useAutoScaling) !== true ||
     scale.originPositionPercent === undefined || scale.originValue === undefined || !Number.isFinite(minimum) ||
     !Number.isFinite(maximum) || maximum <= minimum || !Number.isFinite(maximum - minimum)) return undefined;
-  const position = getStaticValue(scale.originPositionPercent), origin = getStaticValue(scale.originValue);
+  const position = resolveBarNumber(scale.originPositionPercent, context), origin = resolveBarNumber(scale.originValue, context);
   return position !== undefined && Number.isFinite(position) && position >= 0 && position <= 100 &&
     origin !== undefined && Number.isFinite(origin) && origin >= minimum && origin <= maximum ? position : undefined;
 }
 
-function getScaleRatio(scale: HmiScaleWidgetBase, minimum: number, maximum: number, value: number): number {
-  const position = getBarOriginPosition(scale, minimum, maximum);
+function getScaleRatio(scale: HmiScaleWidgetBase, minimum: number, maximum: number, value: number, context: HmiHtmlConvertContext): number {
+  const position = getBarOriginPosition(scale, minimum, maximum, context);
   if (position === undefined) {
     let ratio = maximum === minimum ? 0 : (value - minimum) / (maximum - minimum);
-    if (!usesNonlinearBarMapping(scale, minimum, maximum)) return ratio;
+    if (!usesNonlinearBarMapping(scale, minimum, maximum, context)) return ratio;
     ratio = Math.min(1, Math.max(0, ratio));
     switch (getStaticValue((scale as HmiBar).valueMapping)) {
       case HmiBarValueMapping.NormalizedLogarithmic: return Math.log10(1 + 100 * ratio) / Math.log10(101);
       case HmiBarValueMapping.InverseNormalizedLogarithmic: return 1 - Math.log10(101 - 100 * ratio) / Math.log10(101);
-      case HmiBarValueMapping.Tangent: return mapBarTangent(ratio, getBarTangentPivot(scale as HmiBar, minimum, maximum));
+      case HmiBarValueMapping.Tangent: return mapBarTangent(ratio, getBarTangentPivot(scale as HmiBar, minimum, maximum, context));
       case HmiBarValueMapping.Quadratic: return ratio * ratio;
       case HmiBarValueMapping.Cubic: return ratio * ratio * ratio;
       default: return ratio;
     }
   }
-  const origin = getStaticValue(scale.originValue)!;
+  const origin = resolveBarNumber(scale.originValue, context)!;
   value = Math.min(maximum, Math.max(minimum, value));
   const fraction = position / 100;
   return value < origin
@@ -5309,21 +5313,21 @@ function getScaleRatio(scale: HmiScaleWidgetBase, minimum: number, maximum: numb
     : maximum > origin ? fraction + (1 - fraction) * (value - origin) / (maximum - origin) : fraction;
 }
 
-function getScaleTickRatio(scale: HmiScaleWidgetBase, minimum: number, maximum: number, ratio: number): number {
-  return getBarOriginPosition(scale, minimum, maximum) !== undefined || usesNonlinearBarMapping(scale, minimum, maximum)
-    ? getScaleRatio(scale, minimum, maximum, minimum + (maximum - minimum) * ratio) : ratio;
+function getScaleTickRatio(scale: HmiScaleWidgetBase, minimum: number, maximum: number, ratio: number, context: HmiHtmlConvertContext): number {
+  return getBarOriginPosition(scale, minimum, maximum, context) !== undefined || usesNonlinearBarMapping(scale, minimum, maximum, context)
+    ? getScaleRatio(scale, minimum, maximum, minimum + (maximum - minimum) * ratio, context) : ratio;
 }
 
-function usesNonlinearBarMapping(scale: HmiScaleWidgetBase, minimum: number, maximum: number): boolean {
+function usesNonlinearBarMapping(scale: HmiScaleWidgetBase, minimum: number, maximum: number, context: HmiHtmlConvertContext): boolean {
   return scale instanceof HmiBar && Number.isFinite(minimum) && Number.isFinite(maximum) && maximum > minimum &&
     Number.isFinite(maximum - minimum) && ([HmiBarValueMapping.NormalizedLogarithmic, HmiBarValueMapping.InverseNormalizedLogarithmic,
       HmiBarValueMapping.Quadratic, HmiBarValueMapping.Cubic].includes(getStaticValue(scale.valueMapping) ?? HmiBarValueMapping.Linear) ||
-      getStaticValue(scale.valueMapping) === HmiBarValueMapping.Tangent && Number.isFinite(getBarTangentPivot(scale, minimum, maximum)));
+      getStaticValue(scale.valueMapping) === HmiBarValueMapping.Tangent && Number.isFinite(getBarTangentPivot(scale, minimum, maximum, context)));
 }
 
-function getBarTangentPivot(bar: HmiBar, minimum: number, maximum: number): number {
-  return bar.tangentPivotPercent !== undefined ? getStaticValue(bar.tangentPivotPercent) ?? 0
-    : bar.originValue !== undefined ? ((getStaticValue(bar.originValue) ?? 0) - minimum) * 100 / (maximum - minimum) : 50;
+function getBarTangentPivot(bar: HmiBar, minimum: number, maximum: number, context: HmiHtmlConvertContext): number {
+  return bar.tangentPivotPercent !== undefined ? resolveBarNumber(bar.tangentPivotPercent, context) ?? 0
+    : bar.originValue !== undefined ? ((resolveBarNumber(bar.originValue, context) ?? 0) - minimum) * 100 / (maximum - minimum) : 50;
 }
 
 function mapBarTangent(ratio: number, pivot: number): number {
@@ -5334,11 +5338,19 @@ function mapBarTangent(ratio: number, pivot: number): number {
   return (pivot + Math.tan(angle / span * delta + pi) * (span / Math.tan(angle))) / 100;
 }
 
-function resolveScaleValue(scale: HmiScaleWidgetBase, minimum: number, maximum: number): number {
-  const value = getStaticValue(scale.showFillLevel) === true
-    ? getStaticValue(scale.fillLevel) ?? 0
-    : getStaticValue(scale.value) ?? 0;
+function resolveScaleValue(scale: HmiScaleWidgetBase, minimum: number, maximum: number, context: HmiHtmlConvertContext): number {
+  const property = getStaticValue(scale.showFillLevel) === true ? scale.fillLevel : scale.value;
+  const value = resolveScaleNumber(scale, property, context);
   return Math.min(Math.max(value, minimum), maximum);
+}
+
+function resolveScaleNumber(scale: HmiScaleWidgetBase, property: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number {
+  return (scale instanceof HmiBar ? resolveBarNumber(property, context) : getStaticValue(property)) ?? 0;
+}
+
+function resolveBarNumber(property: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number | undefined {
+  return tryResolveTagSnapshotValue(property, context, value => typeof value === "number" && Number.isFinite(value) ? value : undefined)
+    ?? resolveStaticValue(property, context, tryConvertFaceplateDoubleValue);
 }
 
 function createSymbolicStateStyle(field: HmiSymbolicIOField, state: HmiState | undefined, disabledForeground: HmiColor | undefined, context: HmiHtmlConvertContext): string | undefined {
@@ -8204,7 +8216,7 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
   const useDisabledForegroundColor = usesDisabledForeground(item, context);
   let foregroundColor = context.effectiveProperties.resolve(item, "ForegroundColor", item.foregroundColor);
   if (item instanceof HmiBar && getStaticValue(item.showScale) !== true)
-    foregroundColor = getBarThresholdFillColor(item) ?? foregroundColor;
+    foregroundColor = getBarThresholdFillColor(item, context) ?? foregroundColor;
   if (useDisabledForegroundColor) {
     const disabledForeground = context.effectiveProperties.resolve(
       item,
