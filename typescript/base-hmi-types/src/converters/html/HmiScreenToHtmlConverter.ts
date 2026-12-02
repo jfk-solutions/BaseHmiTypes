@@ -2892,6 +2892,8 @@ function appendWebControl(html: string[], webControl: HmiWebControl, context: Hm
 function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl, context: HmiHtmlConvertContext): void {
   const culture = context.options.cultureLcid;
   const flag = (property: HmiProperty<boolean> | undefined) => resolveStaticValue(property, context, tryConvertFaceplateBooleanValue);
+  const rows = context.options.onlineTableRows?.(control);
+  const showRowLabels = rows !== undefined && flag(control.showRowLabels) === true;
   const times = control.columns.filter(column => column.isTimeColumn);
   const valuesByTime = new Map<string | undefined, HmiOnlineTableColumn[]>();
   for (const column of control.columns.filter(column => !column.isTimeColumn)) {
@@ -2947,6 +2949,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   html.push('><table style="border-collapse:collapse;min-width:100%;">');
   if (visible.length > 0 && flag(control.showColumnHeaders) !== false) {
     html.push("<thead><tr>");
+    if (showRowLabels) html.push('<th scope="col" aria-label="Row"></th>');
     for (const column of visible) {
       const caption = column.caption?.getText(culture);
       const label = caption?.trim() ? caption : column.name;
@@ -2965,10 +2968,41 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     }
     html.push("</tr></thead>");
   }
+  if (rows?.length && visible.length > 0) {
+    html.push("<tbody>");
+    for (const [index, row] of rows.entries()) {
+      html.push("<tr>");
+      if (showRowLabels) {
+        html.push('<th scope="row"');
+        appendAttribute(html, "style", header.join(""));
+        html.push(">", String(index + 1), "</th>");
+      }
+      for (const column of visible) {
+        const value = column.name ? row.get(column.name) : undefined;
+        const cell = formatOnlineTableCell(column, value, flag(column.showDate) !== false);
+        html.push('<td style="padding:2px 4px;white-space:nowrap;">', escapeHtml(cell), "</td>");
+      }
+      html.push("</tr>");
+    }
+    html.push("</tbody>");
+  }
   html.push("</table></div>");
-  if (flag(control.showStatusBar) === true)
-    html.push('<div role="status" style="flex:none;padding:2px 4px;">Archive data not loaded</div>');
+  if (flag(control.showStatusBar) === true) {
+    const status = rows === undefined ? "Archive data not loaded" :
+      rows.length === 0 ? "No archive rows" : rows.length === 1 ? "1 row" : `${rows.length} rows`;
+    html.push('<div role="status" style="flex:none;padding:2px 4px;">', status, "</div>");
+  }
   html.push("</div>");
+}
+
+function formatOnlineTableCell(column: HmiOnlineTableColumn, value: unknown, showDate: boolean): string {
+  if (column.isTimeColumn && value instanceof Date && Number.isFinite(value.getTime())) {
+    const [date, time] = value.toISOString().slice(0, -1).split("T");
+    return showDate ? `${date} ${time} UTC` : `${time} UTC`;
+  }
+  if (typeof value === "string" || typeof value === "boolean" ||
+      typeof value === "bigint" || (typeof value === "number" && Number.isFinite(value))) return String(value);
+  return "";
 }
 
 function appendDataGridControl(html: string[], dataGridControl: HmiDataGridControl, context: HmiHtmlConvertContext): void {

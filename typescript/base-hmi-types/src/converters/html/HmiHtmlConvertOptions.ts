@@ -3,6 +3,7 @@ import type { HmiScreenWindow } from "../../screens/screen/HmiScreenWindow.js";
 import type { HmiFaceplateContainer } from "../../screens/base/HmiFaceplateContainer.js";
 import type { HmiFaceplateType } from "../../screens/base/HmiFaceplateType.js";
 import type { HmiMultiBitSelection } from "../../screens/base/HmiPropertyBindingSettings.js";
+import type { HmiOnlineTableControl } from "../../screens/controls/HmiOnlineTableControl.js";
 
 export class HmiHtmlConvertOptions {
     /** Optional instance-aware resolution. An undefined result suppresses project fallback. */
@@ -17,6 +18,11 @@ export class HmiHtmlConvertOptions {
     cultureLcid?: number;
     /** Optional tag value snapshot for rendering mapped properties. */
     tagValues?: ReadonlyMap<string, unknown>;
+    /**
+     * Supplies a table snapshot in display order. Row keys are saved column names. An undefined
+     * result means the archive is unavailable. Use Date for timestamps and scalar values for cells.
+     */
+    onlineTableRows?: (control: HmiOnlineTableControl) => ReadonlyArray<ReadonlyMap<string, unknown>> | undefined;
     /** How the target visualization selects a row when a multi-bit mapping is active. */
     multiBitSelection?: HmiMultiBitSelection;
     missingScreenPlaceholderCssClass = "hmi-missing-screen";

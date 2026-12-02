@@ -13,6 +13,7 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
   caption?: HmiMultilingualText | undefined;
   showTitle?: HmiProperty<boolean> | undefined;
   showColumnHeaders?: HmiProperty<boolean> | undefined;
+  showRowLabels?: HmiProperty<boolean> | undefined;
   showToolbar?: HmiProperty<boolean> | undefined;
   showToolbarTooltips?: HmiProperty<boolean> | undefined;
   showStatusBar?: HmiProperty<boolean> | undefined;
