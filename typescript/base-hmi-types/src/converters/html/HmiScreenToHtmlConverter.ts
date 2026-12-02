@@ -1922,7 +1922,7 @@ function createStateStyle(state: HmiState | undefined, includeForeground = true)
 
 function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConvertContext): void {
   const unitProperty = context.effectiveProperties.resolve(ioField, "engineeringUnitText", ioField.engineeringUnitText);
-  const unit = resolveStaticValue(unitProperty, context, tryConvertFaceplateTextValue)?.getText(context.options.cultureLcid);
+  const unit = resolveTagSnapshotValue(unitProperty, context, tryConvertFaceplateTextValue)?.getText(context.options.cultureLcid);
   const hasUnit = unit !== undefined && unit !== "";
   if (hasUnit) {
     html.push("<div data-hmi-io-field-unit-container");
