@@ -1938,12 +1938,13 @@ function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConver
     const focusWidth = getStaticValue(ioField.focusWidth);
     const hasFocusWidth = focusWidth !== undefined && Number.isFinite(focusWidth) && focusWidth >= 0;
     if (getStaticValue(ioField.focusColor) !== undefined || hasFocusWidth) appendAttribute(html, "data-hmi-focus-appearance", "true");
-    appendAttribute(html, "style", "flex: 1;min-width: 0;width: 0;height: 100%;box-sizing: border-box;border: 0;background: transparent;color: inherit;font: inherit;text-align: inherit;");
+    appendAttribute(html, "style", "flex: 1;min-width: 0;width: 0;height: 100%;box-sizing: border-box;border: 0;background: transparent;color: inherit;font: inherit;text-align: inherit;" +
+      (usesDisabledForeground(ioField, context) ? "text-shadow: inherit;" : ""));
     appendAttribute(html, "aria-description", unit);
   } else appendCommonAttributes(html, ioField, context, undefined, createFontWritingModeStyle(ioField.font));
   if (unitProperty !== undefined) html.push(' data-engineering-unit="', escapeHtml(unit ?? ""), '"');
   if (unitProperty?.kind === HmiPropertyKind.Tag) appendAttribute(html, "data-engineering-unit-tag", (unitProperty as HmiTagProperty<HmiMultilingualText>).tagName);
-  if (resolveStaticValue(ioField.enabled, context, tryConvertFaceplateBooleanValue) === false) appendAttribute(html, "disabled", "disabled");
+  if (!isPreviewEnabled(ioField, context)) appendAttribute(html, "disabled", "disabled");
   const processValue = context.effectiveProperties.resolve(ioField, "processValue", ioField.processValue);
   let text = resolveStaticValue(processValue, context, value => typeof value === "string" || typeof value === "number" ? String(value) : undefined) ?? resolveStaticValue(ioField.text, context, tryConvertFaceplateTextValue)?.getDisplayText(context.options.cultureLcid);
   if (!text?.trim() && ioField.text?.kind === HmiPropertyKind.Expression)
@@ -8041,8 +8042,18 @@ function appendAdaptBorderToContentStyle(html: string[], item: HmiScreenItemBase
   }
 }
 
+function isPreviewEnabled(item: HmiScreenItemBase, context: HmiHtmlConvertContext): boolean {
+  const resolve = item instanceof HmiIOField ? resolveTagSnapshotValue : resolveStaticValue;
+  return resolve(item.enabled, context, tryConvertFaceplateBooleanValue) ?? true;
+}
+
+function usesDisabledForeground(item: HmiPaintedScreenItemBase, context: HmiHtmlConvertContext): boolean {
+  const resolve = item instanceof HmiIOField ? resolveTagSnapshotValue : resolveStaticValue;
+  return !isPreviewEnabled(item, context) && (resolve(item.useDisabledForegroundColor, context, tryConvertFaceplateBooleanValue) ?? false);
+}
+
 function appendDisabledAttribute(html: string[], item: HmiScreenItemBase, context: HmiHtmlConvertContext): void {
-  if (!(resolveStaticValue(item.enabled, context, tryConvertFaceplateBooleanValue) ?? true)) {
+  if (!isPreviewEnabled(item, context)) {
     appendAttribute(html, "aria-disabled", "true");
   }
   if (item instanceof HmiPaintedScreenItemBase) {
@@ -8053,7 +8064,7 @@ function appendDisabledAttribute(html: string[], item: HmiScreenItemBase, contex
 }
 
 function appendDisabledStyle(html: string[], item: HmiScreenItemBase, context: HmiHtmlConvertContext): void {
-  if (!(resolveStaticValue(item.enabled, context, tryConvertFaceplateBooleanValue) ?? true)) {
+  if (!isPreviewEnabled(item, context)) {
     html.push("pointer-events: none;");
   }
 }
@@ -8163,17 +8174,20 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
   const suppressBorderStyle = item instanceof HmiCheckBoxGroup || item instanceof HmiRadioButtonGroup;
   const borderStyle = getBorderStyleCss(item, context);
   const animations: string[] = [];
-  const useDisabledForegroundColor = !(resolveStaticValue(item.enabled, context, tryConvertFaceplateBooleanValue) ?? true) &&
-    (resolveStaticValue(item.useDisabledForegroundColor, context, tryConvertFaceplateBooleanValue) ?? false);
+  const useDisabledForegroundColor = usesDisabledForeground(item, context);
   let foregroundColor = context.effectiveProperties.resolve(item, "ForegroundColor", item.foregroundColor);
   if (item instanceof HmiBar && getStaticValue(item.showScale) !== true)
     foregroundColor = getBarThresholdFillColor(item) ?? foregroundColor;
   if (useDisabledForegroundColor) {
-    foregroundColor = context.effectiveProperties.resolve(
+    const disabledForeground = context.effectiveProperties.resolve(
       item,
       "DisabledForegroundColor",
       item.disabledForegroundColor,
-    ) ?? foregroundColor;
+    );
+    const snapshot = item instanceof HmiIOField
+      ? tryResolveTagSnapshotValue(disabledForeground, context, tryConvertFaceplateColorValue)
+      : undefined;
+    foregroundColor = snapshot !== undefined ? staticProperty(snapshot) : disabledForeground ?? foregroundColor;
   }
   const foregroundBlink = resolveColorFlash(foregroundColor, context);
   if (foregroundBlink) {
@@ -8184,7 +8198,8 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
     appendColorStyle(html, "color", foregroundColor, context);
   }
   if (useDisabledForegroundColor) {
-    const shadow = resolveStaticValue(context.effectiveProperties.resolve(
+    const resolve = item instanceof HmiIOField ? resolveTagSnapshotValue : resolveStaticValue;
+    const shadow = resolve(context.effectiveProperties.resolve(
       item,
       "DisabledForegroundShadowColor",
       item.disabledForegroundShadowColor,
