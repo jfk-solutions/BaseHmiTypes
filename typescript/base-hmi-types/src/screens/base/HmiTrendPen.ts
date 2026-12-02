@@ -18,6 +18,7 @@ export class HmiTrendPen {
   trendWindowName?: string;
   /** Named time axis assigned to this pen. */
   timeAxisName?: string;
+  xValueAxisName?: string;
   value?: HmiProperty<number>;
   color?: HmiProperty<HmiColor>;
   visible?: HmiProperty<boolean>;
@@ -78,6 +79,7 @@ export class HmiTrendPen {
   linkData?: HmiProperty<boolean>;
   dataLogModelName?: string;
   dataSourceName?: string;
+  xDataSourceName?: string;
   dataSourcePath?: string;
   dataSourceApplication?: string;
   description?: string;

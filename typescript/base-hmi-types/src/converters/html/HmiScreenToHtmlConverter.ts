@@ -6855,7 +6855,8 @@ function formatTrendXValueAxes(axes: readonly HmiTrendXValueAxis[]): string | un
       if (value !== undefined) result[key] = value;
     }
     for (const [key, property] of [["minimum", axis.minimumValue], ["maximum", axis.maximumValue],
-      ["divisionCount", axis.divisionCount], ["decimalPlaces", axis.decimalPlaces], ["scaleType", axis.scaleType]] as const) {
+      ["divisionCount", axis.divisionCount], ["decimalPlaces", getStaticValue(axis.autoDecimalPlaces) === true ? undefined : axis.decimalPlaces],
+      ["scaleType", axis.scaleType]] as const) {
       const value = getStaticValue(property);
       if (value !== undefined && Number.isFinite(value)) result[key] = value;
     }
@@ -6922,6 +6923,10 @@ function formatTrendPens(pens: readonly HmiTrendPen[], cultureLcid?: number): st
     if (label !== undefined) result.label = label;
     if (pen.trendWindowName !== undefined) result.trendWindowName = pen.trendWindowName;
     if (pen.timeAxisName !== undefined) result.timeAxisName = pen.timeAxisName;
+    if (pen.xValueAxisName !== undefined) result.xValueAxisName = pen.xValueAxisName;
+    if (pen.xDataSourceName !== undefined) result.xDataSourceName = pen.xDataSourceName;
+    if ((pen.xValueAxisName !== undefined || pen.xDataSourceName !== undefined) && pen.dataSourceName !== undefined)
+      result.yDataSourceName = pen.dataSourceName;
     const color = getStaticValue(pen.color);
     if (color !== undefined) result.color = colorToCss(color);
     const visible = getStaticValue(pen.visible);

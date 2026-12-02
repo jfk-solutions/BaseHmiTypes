@@ -15,6 +15,7 @@ export class HmiTrendXValueAxis {
   autoRange?: HmiProperty<boolean>;
   divisionCount?: HmiProperty<number>;
   decimalPlaces?: HmiProperty<number>;
+  autoDecimalPlaces?: HmiProperty<boolean>;
   scaleType?: HmiProperty<HmiTrendAxisScaleType>;
   exponentialFormat?: HmiProperty<boolean>;
   color?: HmiProperty<HmiColor>;
