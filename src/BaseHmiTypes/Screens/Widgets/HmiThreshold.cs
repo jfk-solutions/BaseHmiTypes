@@ -8,6 +8,12 @@ public enum HmiThresholdValueMode
     Percentage
 }
 
+public enum HmiThresholdLimitSide
+{
+    Lower,
+    Upper
+}
+
 public sealed class HmiThreshold
 {
     public int? Index { get; set; }
@@ -18,6 +24,8 @@ public sealed class HmiThreshold
 
     /// <summary>Interpret this threshold as a signed percentage of the bar's configured maximum when true.</summary>
     public HmiProperty<bool>? ValueIsPercentOfMaximum { get; set; }
+
+    public HmiThresholdLimitSide? LimitSide { get; set; }
 
     public HmiProperty<HmiColor>? Color { get; set; }
 

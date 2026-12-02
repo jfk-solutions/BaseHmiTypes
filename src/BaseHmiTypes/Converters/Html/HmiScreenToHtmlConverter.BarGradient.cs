@@ -41,7 +41,7 @@ public partial class HmiScreenToHtmlConverter
     private static bool HasBarNativeGradient(HmiBar bar, HmiHtmlConvertContext context) =>
         IsBarGradient(bar, context) && context.EffectiveProperties.Resolve(bar, nameof(HmiBar.GradientMode), bar.GradientMode) is not null;
 
-    private static void AppendBarNativeGradientAttributes(StringBuilder html, HmiBar bar, HmiHtmlConvertContext context)
+    private static void AppendBarNativeGradientAttributes(StringBuilder html, HmiBar bar, HmiHtmlConvertContext context, HmiColor? limitColor)
     {
         if (!HasBarNativeGradient(bar, context)) return;
         var mode = context.EffectiveProperties.Resolve(bar, nameof(HmiBar.GradientMode), bar.GradientMode)?.StaticValue ?? -1;
@@ -49,7 +49,7 @@ public partial class HmiScreenToHtmlConverter
         if (mode is < 0 or > 3) return;
         var disabled = !ResolveStaticValue(bar.Enabled, context) && ResolveStaticValue(bar.UseDisabledForegroundColor, context)
             ? context.EffectiveProperties.Resolve(bar, nameof(HmiPaintedScreenItemBase.DisabledForegroundColor), bar.DisabledForegroundColor) : null;
-        var start = (disabled ?? GetBarThresholdFillColor(bar, context) ??
+        var start = disabled?.StaticValue ?? limitColor ?? (GetBarThresholdFillColor(bar, context) ??
             context.EffectiveProperties.Resolve(bar, nameof(HmiBar.FillColor), bar.FillColor) ??
             context.EffectiveProperties.Resolve(bar, nameof(HmiPaintedScreenItemBase.ForegroundColor), bar.ForegroundColor))?.StaticValue ?? HmiColor.FromArgb(255, 0, 0, 0);
         var end = (context.EffectiveProperties.Resolve(bar, nameof(HmiScaleWidgetBase.FillEndColor), bar.FillEndColor) ??

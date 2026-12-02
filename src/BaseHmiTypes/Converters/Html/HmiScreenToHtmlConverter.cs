@@ -2357,16 +2357,6 @@ public partial class HmiScreenToHtmlConverter
         double value, double origin, HmiFillDirection direction, HmiHtmlConvertContext context)
     {
         var originPercent = Clamp(GetScaleRatio(bar, minimum, maximum, origin, context) * 100, 0, 100);
-        var valuePercent = Clamp(GetScaleRatio(bar, minimum, maximum, value, context) * 100, 0, 100);
-        var start = Math.Min(originPercent, valuePercent);
-        var length = Math.Abs(valuePercent - originPercent);
-        var position = direction switch
-        {
-            HmiFillDirection.Up => $"left: 0; right: 0; bottom: {ToCss(start)}%; height: {ToCss(length)}%;",
-            HmiFillDirection.Down => $"left: 0; right: 0; top: {ToCss(start)}%; height: {ToCss(length)}%;",
-            HmiFillDirection.Left => $"top: 0; bottom: 0; right: {ToCss(start)}%; width: {ToCss(length)}%;",
-            _ => $"top: 0; bottom: 0; left: {ToCss(start)}%; width: {ToCss(length)}%;"
-        };
         html.Append("<div");
         AppendAttribute(html, "data-hmi-bar-origin-meter", "true");
         AppendAttribute(html, "style", "position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--hmi-bar-track-background, #eeeeee);");
@@ -2375,19 +2365,44 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "min", ToCss(minimum));
         AppendAttribute(html, "max", ToCss(maximum));
         AppendAttribute(html, "value", ToCss(value));
-        html.Append('>').Append(ToCss(value)).Append("</meter><span");
-        AppendAttribute(html, "aria-hidden", "true");
-        AppendAttribute(html, "data-hmi-bar-origin-fill", "true");
-        AppendAttribute(html, "data-origin-value", ToCss(origin));
-        var style = new StringBuilder("position: absolute; pointer-events: none; background: currentColor; " + position);
+        html.Append('>').Append(ToCss(value)).Append("</meter>");
         var disabledColor = !ResolveStaticValue(bar.Enabled, context) && ResolveStaticValue(bar.UseDisabledForegroundColor, context)
             ? context.EffectiveProperties.Resolve(bar, nameof(HmiPaintedScreenItemBase.DisabledForegroundColor), bar.DisabledForegroundColor) : null;
-        var thresholdColor = GetBarThresholdFillColor(bar, context);
+        var paints = bar.SegmentThresholdColors is not null && disabledColor is null
+            ? ResolveBarLimitPaints(bar, value, origin, context) : [(value, (HmiColor?)null)];
+        for (var index = 0; index < paints.Count; index++)
+        {
+            var (endpoint, color) = paints[index];
+            var endPercent = Clamp(GetScaleRatio(bar, minimum, maximum, endpoint, context) * 100, 0, 100);
+            AppendBarOriginFill(html, bar, origin, originPercent, endPercent, direction, disabledColor, color, index > 0, context);
+        }
+        html.Append("</div>");
+    }
+
+    private static void AppendBarOriginFill(StringBuilder html, HmiBar bar, double origin, double originPercent,
+        double endPercent, HmiFillDirection direction, HmiProperty<HmiColor>? disabledColor, HmiColor? limitColor,
+        bool segment, HmiHtmlConvertContext context)
+    {
+        var start = Math.Min(originPercent, endPercent);
+        var length = Math.Abs(endPercent - originPercent);
+        var position = direction switch
+        {
+            HmiFillDirection.Up => $"left: 0; right: 0; bottom: {ToCss(start)}%; height: {ToCss(length)}%;",
+            HmiFillDirection.Down => $"left: 0; right: 0; top: {ToCss(start)}%; height: {ToCss(length)}%;",
+            HmiFillDirection.Left => $"top: 0; bottom: 0; right: {ToCss(start)}%; width: {ToCss(length)}%;",
+            _ => $"top: 0; bottom: 0; left: {ToCss(start)}%; width: {ToCss(length)}%;"
+        };
+        html.Append("<span");
+        AppendAttribute(html, "aria-hidden", "true");
+        AppendAttribute(html, segment ? "data-hmi-bar-limit-segment" : "data-hmi-bar-origin-fill", "true");
+        AppendAttribute(html, "data-origin-value", ToCss(origin));
+        var style = new StringBuilder("position: absolute; pointer-events: none; background: currentColor; " + position);
+        var thresholdColor = limitColor is HmiColor color ? HmiProperty.Static(color) : GetBarThresholdFillColor(bar, context);
         if (disabledColor is not null) AppendColorStyle(style, "color", disabledColor);
         else if (thresholdColor is not null) AppendColorStyle(style, "color", thresholdColor);
-        AppendBarFillOverrideStyle(style, bar, context);
+        AppendBarFillOverrideStyle(style, bar, context, limitColor);
         AppendBarGradientStyle(style, bar, context);
-        AppendBarNativeGradientAttributes(html, bar, context);
+        AppendBarNativeGradientAttributes(html, bar, context, limitColor);
         var bitmapRows = GetBarBitmapRows(bar, context);
         if (bitmapRows is not null || IsBarHatch(bar, context))
         {
@@ -2399,7 +2414,7 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "data-hmi-bar-pattern-color", ToCss(patternColor));
         }
         AppendAttribute(html, "style", style.ToString());
-        html.Append("></span></div>");
+        html.Append("></span>");
     }
 
     private static string? GetBarBitmapRows(HmiBar bar, HmiHtmlConvertContext context)
@@ -2429,7 +2444,7 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "data-hmi-bar-fill", "true");
     }
 
-    private static void AppendBarFillOverrideStyle(StringBuilder style, HmiBar bar, HmiHtmlConvertContext context)
+    private static void AppendBarFillOverrideStyle(StringBuilder style, HmiBar bar, HmiHtmlConvertContext context, HmiColor? limitColor = null)
     {
         if (context.EffectiveProperties.TryGetStaticValue(bar, nameof(HmiBar.FillStyle), bar.FillStyle, out var fillStyle) &&
             (fillStyle == HmiBarFillStyle.Transparent || fillStyle == HmiBarFillStyle.HatchPattern &&
@@ -2443,10 +2458,64 @@ public partial class HmiScreenToHtmlConverter
         if (explicitColor is null) return;
         var disabledColor = !ResolveStaticValue(bar.Enabled, context) && ResolveStaticValue(bar.UseDisabledForegroundColor, context)
             ? context.EffectiveProperties.Resolve(bar, nameof(HmiPaintedScreenItemBase.DisabledForegroundColor), bar.DisabledForegroundColor) : null;
-        var color = disabledColor ?? GetBarThresholdFillColor(bar, context) ?? explicitColor;
-        if (color.StaticValue is HmiColor fillColor)
+        var color = disabledColor?.StaticValue ?? limitColor ?? GetBarThresholdFillColor(bar, context)?.StaticValue ?? explicitColor.StaticValue;
+        if (color is HmiColor fillColor)
             // A separate fill must not blink with the widget's general foreground.
             style.Append("color: ").Append(ToCss(fillColor)).Append(" !important;");
+    }
+
+    private readonly record struct BarDirectionalLimit(double Value, bool IsLower, HmiColor Color)
+    {
+        public double CrossedDistance(double process) => IsLower ? Value - process : process - Value;
+    }
+
+    private static List<(double Endpoint, HmiColor? Color)> ResolveBarLimitPaints(HmiBar bar, double value,
+        double origin, HmiHtmlConvertContext context)
+    {
+        // The native list is sorted by the converted limit and retains insertion order for ties.
+        var limits = bar.Thresholds
+            .Where(item => item.Color is not null && item.LimitSide.HasValue && IsBarThresholdMonitored(item, context))
+            .Select(item => new BarDirectionalLimit(ResolveBarThresholdNumber(bar, item, context),
+                item.LimitSide == HmiThresholdLimitSide.Lower,
+                ResolveTagSnapshotValue(item.Color, context, allowTypeConversion: false)))
+            .Where(limit => IsFinite(limit.Value))
+            .OrderBy(limit => limit.Value)
+            .ToArray();
+        var process = ResolveBarFlag(bar.SelectThresholdColorFromClampedValue, context)
+            ? value : ResolveScaleNumber(bar, bar.Value, context);
+        var selected = -1;
+        var nearest = double.MaxValue;
+        for (var index = 0; index < limits.Length; index++)
+        {
+            var distance = limits[index].CrossedDistance(process);
+            if (distance > 0 && distance < nearest)
+            {
+                nearest = distance;
+                selected = index;
+            }
+        }
+        var paints = new List<(double Endpoint, HmiColor? Color)> { (value, selected < 0 ? null : limits[selected].Color) };
+        if (limits.Length == 0 || !ResolveBarFlag(bar.SegmentThresholdColors, context)) return paints;
+
+        var step = value > origin ? -1 : 1;
+        var first = Math.Max(selected, 0);
+        var previousLimit = limits[first].Value;
+        var visitedLimit = previousLimit;
+        if (limits[first].IsLower == (step < 0)) first += step;
+        // Each repaint covers the origin through the previous crossed limit.
+        for (var index = first; index >= 0 && index < limits.Length && (origin - visitedLimit) * step > 0; index += step)
+        {
+            var limit = limits[index];
+            if (limit.CrossedDistance(value) > 0)
+            {
+                paints.Add((previousLimit, limit.Color));
+                previousLimit = limit.Value;
+            }
+            visitedLimit = limit.Value;
+        }
+        if (paints.Count > 1 && (origin - previousLimit) * step > 0)
+            paints.Add((previousLimit, null));
+        return paints;
     }
 
     private static HmiProperty<HmiColor>? GetBarThresholdFillColor(HmiBar bar, HmiHtmlConvertContext context)

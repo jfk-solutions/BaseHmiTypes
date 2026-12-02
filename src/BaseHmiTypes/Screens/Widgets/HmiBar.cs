@@ -47,6 +47,12 @@ public class HmiBar : HmiScaleWidgetBase
     /// <summary>Use the color of the lowest enabled threshold strictly above the current value; otherwise retain the foreground color.</summary>
     public HmiProperty<bool>? UseThresholdFillColors { get; set; }
 
+    /// <summary>Paint directional limits as segments when true, or as one fill color when false. Omitted disables directional limit painting.</summary>
+    public HmiProperty<bool>? SegmentThresholdColors { get; set; }
+
+    /// <summary>Use the clamped display value for selecting a directional limit color.</summary>
+    public HmiProperty<bool>? SelectThresholdColorFromClampedValue { get; set; }
+
     /// <summary>Show a black end arrow when the raw value is strictly below this limit.</summary>
     public HmiProperty<double>? UnderflowLimit { get; set; }
 
