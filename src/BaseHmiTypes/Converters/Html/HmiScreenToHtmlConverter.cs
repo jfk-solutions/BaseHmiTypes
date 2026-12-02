@@ -3095,7 +3095,7 @@ public partial class HmiScreenToHtmlConverter
         if (column.IsTimeColumn && value is DateTimeOffset timestamp)
         {
             var showDate = column.ShowDate is null || ResolveStaticValue(column.ShowDate, context);
-            return timestamp.UtcDateTime.ToString(showDate ? "yyyy-MM-dd HH:mm:ss.fff 'UTC'" : "HH:mm:ss.fff 'UTC'", CultureInfo.InvariantCulture);
+            return FormatOnlineTableTimestamp(column, timestamp.UtcDateTime, showDate);
         }
 
         return value switch
@@ -3108,6 +3108,23 @@ public partial class HmiScreenToHtmlConverter
                 FormatOnlineTableNumber(column, number, context),
             _ => null
         };
+    }
+
+    private static string FormatOnlineTableTimestamp(HmiOnlineTableColumn column, DateTime timestamp, bool showDate)
+    {
+        var datePattern = column.DateFormat?.Trim();
+        if (string.IsNullOrEmpty(datePattern) ||
+            !System.Text.RegularExpressions.Regex.IsMatch(datePattern, @"\A(?:dd|MMM?|yyyy|yy)(?:[ ./,-]+(?:dd|MMM?|yyyy|yy))*\z"))
+            datePattern = "yyyy-MM-dd";
+
+        var timePattern = column.TimeFormat?.Trim();
+        if (string.IsNullOrEmpty(timePattern) ||
+            !System.Text.RegularExpressions.Regex.IsMatch(timePattern, @"\A(?:HH|hh):mm:ss(?:\.ms)?(?: tt)?\z"))
+            timePattern = "HH:mm:ss.fff";
+        else
+            timePattern = timePattern.Replace(".ms", ".fff", StringComparison.Ordinal);
+
+        return timestamp.ToString(showDate ? datePattern + " " + timePattern : timePattern, CultureInfo.InvariantCulture) + " UTC";
     }
 
     private static string FormatOnlineTableNumber(HmiOnlineTableColumn column, IFormattable number, HmiHtmlConvertContext context)
