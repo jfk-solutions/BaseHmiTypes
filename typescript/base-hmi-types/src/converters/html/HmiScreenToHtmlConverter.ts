@@ -2320,7 +2320,7 @@ function appendScaleMarks(
   const sections = getStaticValue(bar.divisionCount) ?? 0;
   let tickCount = sections > 0 ? Math.min(100, sections) + 1 : 2;
   const interval = getStaticValue(bar.majorTickInterval) ?? 0;
-  const scaleMode = getStaticValue(bar.scaleMode) ?? 0;
+  const scaleMode = resolveStaticValue(bar.scaleMode, context, tryConvertFaceplateInt32Value) ?? 0;
   const explicitInterval = scaleMode === 0 && Number.isFinite(interval) && interval > 0 && maximum > minimum
     && (maximum - minimum) / interval <= 10000;
   const positionedTicks = explicitInterval || getBarOriginPosition(bar, minimum, maximum, context) !== undefined || usesNonlinearBarMapping(bar, minimum, maximum, context);
@@ -5270,7 +5270,7 @@ function resolveScaleRange(scale: HmiScaleWidgetBase, context: HmiHtmlConvertCon
 }
 
 function getBarOriginPosition(scale: HmiScaleWidgetBase, minimum: number, maximum: number, context: HmiHtmlConvertContext): number | undefined {
-  if (!(scale instanceof HmiBar) || getStaticValue(scale.useAutoScaling) !== true ||
+  if (!(scale instanceof HmiBar) || resolveStaticValue(scale.useAutoScaling, context, tryConvertFaceplateBooleanValue) !== true ||
     scale.originPositionPercent === undefined || scale.originValue === undefined || !Number.isFinite(minimum) ||
     !Number.isFinite(maximum) || maximum <= minimum || !Number.isFinite(maximum - minimum)) return undefined;
   const position = resolveBarNumber(scale.originPositionPercent, context), origin = resolveBarNumber(scale.originValue, context);
@@ -5284,7 +5284,7 @@ function getScaleRatio(scale: HmiScaleWidgetBase, minimum: number, maximum: numb
     let ratio = maximum === minimum ? 0 : (value - minimum) / (maximum - minimum);
     if (!usesNonlinearBarMapping(scale, minimum, maximum, context)) return ratio;
     ratio = Math.min(1, Math.max(0, ratio));
-    switch (getStaticValue((scale as HmiBar).valueMapping)) {
+    switch (resolveBarValueMapping(scale as HmiBar, context)) {
       case HmiBarValueMapping.NormalizedLogarithmic: return Math.log10(1 + 100 * ratio) / Math.log10(101);
       case HmiBarValueMapping.InverseNormalizedLogarithmic: return 1 - Math.log10(101 - 100 * ratio) / Math.log10(101);
       case HmiBarValueMapping.Tangent: return mapBarTangent(ratio, getBarTangentPivot(scale as HmiBar, minimum, maximum, context));
@@ -5307,13 +5307,24 @@ function getScaleTickRatio(scale: HmiScaleWidgetBase, minimum: number, maximum: 
 }
 
 function usesNonlinearBarMapping(scale: HmiScaleWidgetBase, minimum: number, maximum: number, context: HmiHtmlConvertContext): boolean {
-  return scale instanceof HmiBar && Number.isFinite(minimum) && Number.isFinite(maximum) && maximum > minimum &&
-    Number.isFinite(maximum - minimum) && ([HmiBarValueMapping.NormalizedLogarithmic, HmiBarValueMapping.InverseNormalizedLogarithmic,
-      HmiBarValueMapping.Quadratic, HmiBarValueMapping.Cubic].includes(getStaticValue(scale.valueMapping) ?? HmiBarValueMapping.Linear) ||
-      getStaticValue(scale.valueMapping) === HmiBarValueMapping.Tangent && Number.isFinite(getBarTangentPivot(scale, minimum, maximum, context)));
+  if (!(scale instanceof HmiBar) || !Number.isFinite(minimum) || !Number.isFinite(maximum) ||
+      maximum <= minimum || !Number.isFinite(maximum - minimum)) return false;
+  const mapping = resolveBarValueMapping(scale, context);
+  return mapping === HmiBarValueMapping.NormalizedLogarithmic || mapping === HmiBarValueMapping.InverseNormalizedLogarithmic ||
+    mapping === HmiBarValueMapping.Quadratic || mapping === HmiBarValueMapping.Cubic ||
+    mapping === HmiBarValueMapping.Tangent && Number.isFinite(getBarTangentPivot(scale, minimum, maximum, context));
+}
+
+function resolveBarValueMapping(bar: HmiBar, context: HmiHtmlConvertContext): HmiBarValueMapping | undefined {
+  return resolveStaticValue(bar.valueMapping, context, value => tryConvertFaceplateInt32Value(value) as HmiBarValueMapping | undefined);
 }
 
 function getBarTangentPivot(bar: HmiBar, minimum: number, maximum: number, context: HmiHtmlConvertContext): number {
+  if (bar.tangentPivotUsesAbsoluteOrigin) {
+    const begin = resolveBarNumber(bar.beginValue, context) ?? 0;
+    const end = resolveBarNumber(bar.endValue, context) ?? 0;
+    return (resolveBarNumber(bar.originValue, context) ?? 0) - begin * (100 / (end - begin));
+  }
   return bar.tangentPivotPercent !== undefined ? resolveBarNumber(bar.tangentPivotPercent, context) ?? 0
     : bar.originValue !== undefined ? ((resolveBarNumber(bar.originValue, context) ?? 0) - minimum) * 100 / (maximum - minimum) : 50;
 }

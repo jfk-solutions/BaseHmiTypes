@@ -26,6 +26,8 @@ export class HmiBar extends HmiScaleWidgetBase {
   valueMapping?: HmiProperty<HmiBarValueMapping>;
   /** Tangent pivot in normalized percent. Omitted uses normalized originValue, or 50 without an origin. */
   tangentPivotPercent?: HmiProperty<number>;
+  /** Derive the tangent pivot from the current origin and configured endpoints as origin − begin × 100 / (end − begin). */
+  tangentPivotUsesAbsoluteOrigin = false;
   /** True places the scale right/below; false places it left/above. Omitted uses right/below. */
   scaleAfterBar?: HmiProperty<boolean>;
   /** Use the lowest enabled threshold strictly above the value; otherwise retain the foreground color. */
