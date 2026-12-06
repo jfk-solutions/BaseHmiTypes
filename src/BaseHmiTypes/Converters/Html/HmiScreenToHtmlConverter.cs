@@ -17,6 +17,8 @@ namespace BaseHmiTypes.Converters.Html;
 
 public partial class HmiScreenToHtmlConverter
 {
+    private static readonly DateTimeOffset UnixEpoch = DateTimeOffset.FromUnixTimeSeconds(0);
+
     private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
     private static double Clamp(double value, double min, double max)
@@ -208,19 +210,19 @@ public partial class HmiScreenToHtmlConverter
                 break;
             case HmiCheckBoxGroup checkBoxGroup:
                 ReportItemDiagnostic(item, context, "HmiCheckBoxGroup", false);
-                await AppendSelectionGroupAsync(html, "hmi-checkbox-group", checkBoxGroup, project, screenStack[^1], context, cancellationToken).ConfigureAwait(false);
+                await AppendSelectionGroupAsync(html, "hmi-checkbox-group", checkBoxGroup, project, screenStack[screenStack.Count - 1], context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiRadioButtonGroup radioButtonGroup:
                 ReportItemDiagnostic(item, context, "HmiRadioButtonGroup", false);
-                await AppendSelectionGroupAsync(html, "hmi-radio-button-group", radioButtonGroup, project, screenStack[^1], context, cancellationToken).ConfigureAwait(false);
+                await AppendSelectionGroupAsync(html, "hmi-radio-button-group", radioButtonGroup, project, screenStack[screenStack.Count - 1], context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiComboBox comboBox:
                 ReportItemDiagnostic(item, context, "HmiComboBox", false);
-                await AppendSelectionListAsync(html, comboBox, project, screenStack[^1], context, cancellationToken).ConfigureAwait(false);
+                await AppendSelectionListAsync(html, comboBox, project, screenStack[screenStack.Count - 1], context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiListBox listBox:
                 ReportItemDiagnostic(item, context, "HmiListBox", false);
-                await AppendSelectionListAsync(html, listBox, project, screenStack[^1], context, cancellationToken).ConfigureAwait(false);
+                await AppendSelectionListAsync(html, listBox, project, screenStack[screenStack.Count - 1], context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiButton button:
                 ReportItemDiagnostic(item, context, "HmiButton", false);
@@ -232,7 +234,7 @@ public partial class HmiScreenToHtmlConverter
                 break;
             case HmiSymbolicIOField symbolicIoField:
                 ReportItemDiagnostic(item, context, "HmiSymbolicIOField", false);
-                await AppendSymbolicInputAsync(html, symbolicIoField, project, screenStack[^1], context, cancellationToken).ConfigureAwait(false);
+                await AppendSymbolicInputAsync(html, symbolicIoField, project, screenStack[screenStack.Count - 1], context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiTextBox textBox:
                 ReportItemDiagnostic(item, context, "HmiTextBox", false);
@@ -1057,7 +1059,7 @@ public partial class HmiScreenToHtmlConverter
     private static double ResolveFiniteTagSnapshotNumber(HmiProperty<double>? property, HmiHtmlConvertContext context)
     {
         var value = ResolveTagSnapshotValue(property, context);
-        return double.IsFinite(value) ? value : ResolveStaticValue(property, context);
+        return IsFinite(value) ? value : ResolveStaticValue(property, context);
     }
 
     private static void AppendScreenWindowScrollInitializer(
@@ -1158,7 +1160,7 @@ public partial class HmiScreenToHtmlConverter
             HmiLineJoin.Miter => "miter",
             _ => null,
         });
-        if (shape.LineJoin is HmiLineJoin.Miter && shape.StrokeMiterLimit is double limit && double.IsFinite(limit) && limit >= 1)
+        if (shape.LineJoin is HmiLineJoin.Miter && shape.StrokeMiterLimit is double limit && IsFinite(limit) && limit >= 1)
             AppendSvgAttribute(html, "stroke-miterlimit", limit);
         AppendStrokeAttributes(html, shape, fill ? GetFillColor(shape, context) : null, svgKey, context);
         html.Append("></").Append(elementName).Append('>');
@@ -1708,13 +1710,13 @@ public partial class HmiScreenToHtmlConverter
         double value;
         if (!string.IsNullOrEmpty(animation.ExpressionTagName) &&
             context.TryGetTagValue(animation.ExpressionTagName, out var snapshot) &&
-            snapshot is not (bool or string) && TryConvertPreviewValue<double>(snapshot, out var level) && double.IsFinite(level))
+            snapshot is not (bool or string) && TryConvertPreviewValue<double>(snapshot, out var level) && IsFinite(level))
             value = level;
         else if (animation.ExpressionFallback is double fallback)
             value = fallback;
         else if (!double.TryParse(animation.Expression, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
             return false;
-        if (!double.IsFinite(value)) return false;
+        if (!IsFinite(value)) return false;
 
         var expressionMinimum = animation.ExpressionMinimum ?? 0d;
         var expressionMaximum = animation.ExpressionMaximum ?? 100d;
@@ -3201,7 +3203,7 @@ public partial class HmiScreenToHtmlConverter
             headerStyle.Append("border:1px solid ").Append(ToCss(borderColor)).Append(';');
 
         static string Utc(DateTimeOffset value) => value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff 'UTC'", CultureInfo.InvariantCulture);
-        static string EpochMilliseconds(DateTimeOffset value) => (value - DateTimeOffset.UnixEpoch).TotalMilliseconds.ToString(CultureInfo.InvariantCulture);
+        static string EpochMilliseconds(DateTimeOffset value) => (value - UnixEpoch).TotalMilliseconds.ToString(CultureInfo.InvariantCulture);
         static bool IsZoomButton(HmiPerformanceGanttToolbarButton button) =>
             button.Visible != false && button.Enabled != false && button.Active != false && button.ZoomCommand.HasValue;
         static string Label(HmiPerformanceGanttItem item) => string.IsNullOrWhiteSpace(item.DisplayName) ? item.Name : item.DisplayName;
@@ -3290,7 +3292,7 @@ public partial class HmiScreenToHtmlConverter
                 if (showNumber) Cell((index + 1).ToString(CultureInfo.InvariantCulture));
                 if (showEquipment) Cell(Label(equip), useEquipmentColor ? equip.ForegroundColor : null);
                 if (showIndicator) Cell(Label(operand), useIndicatorColor ? operand.ForegroundColor : null);
-                if (showPeriod) Cell(lane?.PeriodSeconds is double seconds && double.IsFinite(seconds) && seconds >= 0
+                if (showPeriod) Cell(lane?.PeriodSeconds is double seconds && IsFinite(seconds) && seconds >= 0
                     ? seconds.ToString("0.###", CultureInfo.InvariantCulture) : null);
                 if (showFrequency) Cell(lane?.Frequency is int frequency && frequency >= 0
                     ? frequency.ToString(CultureInfo.InvariantCulture) : null);
@@ -3339,7 +3341,7 @@ public partial class HmiScreenToHtmlConverter
         var columns = control.Columns.Where(column => column.IsTimeColumn).ToList();
         var valuesByTime = control.Columns.Where(column => !column.IsTimeColumn)
             .ToLookup(column => column.TimeColumnName, StringComparer.Ordinal);
-        var knownTimes = columns.Select(column => column.Name).ToHashSet(StringComparer.Ordinal);
+        var knownTimes = new HashSet<string>(columns.Select(column => column.Name), StringComparer.Ordinal);
         var ordered = control.GroupValueColumnsByTime
             ? columns.SelectMany(column => new[] { column }.Concat(valuesByTime[column.Name]))
                 .Concat(valuesByTime.Where(group => !knownTimes.Contains(group.Key)).SelectMany(group => group))
@@ -3714,7 +3716,7 @@ public partial class HmiScreenToHtmlConverter
             case bool flag: return (3, flag);
             case sbyte or byte or short or ushort or int or uint or long or ulong or float or double or decimal:
                 var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
-                return double.IsFinite(number) ? (1, number) : default;
+                return IsFinite(number) ? (1, number) : default;
             default: return default;
         }
     }
@@ -3738,8 +3740,8 @@ public partial class HmiScreenToHtmlConverter
             return null;
 
         var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
-        if (!double.IsFinite(number)) return null;
-        return column.ColorRules.FirstOrDefault(rule => rule.Enabled && rule.Limit is double limit && double.IsFinite(limit) &&
+        if (!IsFinite(number)) return null;
+        return column.ColorRules.FirstOrDefault(rule => rule.Enabled && rule.Limit is double limit && IsFinite(limit) &&
             (rule.Condition == HmiOnlineTableCellColorCondition.BelowLimit && number < limit ||
              rule.Condition == HmiOnlineTableCellColorCondition.AboveLimit && number > limit));
     }
@@ -3756,8 +3758,8 @@ public partial class HmiScreenToHtmlConverter
         {
             string text => text,
             bool flag => flag ? "true" : "false",
-            double number when double.IsFinite(number) => FormatOnlineTableNumber(column, number, context),
-            float number when float.IsFinite(number) => FormatOnlineTableNumber(column, number, context),
+            double number when IsFinite(number) => FormatOnlineTableNumber(column, number, context),
+            float number when IsFinite(number) => FormatOnlineTableNumber(column, number, context),
             IFormattable number when value is sbyte or byte or short or ushort or int or uint or long or ulong or decimal =>
                 FormatOnlineTableNumber(column, number, context),
             _ => null
@@ -3776,7 +3778,7 @@ public partial class HmiScreenToHtmlConverter
             !System.Text.RegularExpressions.Regex.IsMatch(timePattern, @"\A(?:HH|hh):mm:ss(?:\.ms)?(?: tt)?\z"))
             timePattern = "HH:mm:ss.fff";
         else
-            timePattern = timePattern.Replace(".ms", ".fff", StringComparison.Ordinal);
+            timePattern = timePattern.Replace(".ms", ".fff");
 
         return timestamp.ToString(showDate ? datePattern + " " + timePattern : timePattern, CultureInfo.InvariantCulture) + " UTC";
     }
@@ -3798,7 +3800,7 @@ public partial class HmiScreenToHtmlConverter
 
         // The general format supplies the significant digits without adding trailing zeroes.
         var exponentOffset = general.IndexOfAny(['E', 'e']);
-        var mantissa = exponentOffset < 0 ? general : general[..exponentOffset];
+        var mantissa = exponentOffset < 0 ? general : general.Substring(0, exponentOffset);
         var digits = mantissa.TrimStart('-').Replace(".", string.Empty).Trim('0');
         return number.ToString("e" + Math.Max(0, digits.Length - 1).ToString(culture), culture);
     }
@@ -5576,7 +5578,7 @@ public partial class HmiScreenToHtmlConverter
             return null;
 
         if (triggerMode == HmiStateTriggerMode.SingleSetBit)
-            return System.Numerics.BitOperations.IsPow2(mask) ? System.Numerics.BitOperations.TrailingZeroCount(mask) : null;
+            return GetSingleSetBitIndex(mask);
 
         var bit = ResolveTagSnapshotValue(field.StateBitNumber, context);
         return bit is >= 0 and <= 31 ? (mask >> bit) & 1u : null;
@@ -5586,6 +5588,23 @@ public partial class HmiScreenToHtmlConverter
         value is >= int.MinValue and <= uint.MaxValue && value == Math.Truncate(value)
             ? unchecked((uint)(long)value)
             : null;
+
+    private static bool HasSingleSetBit(uint mask) => mask != 0 && (mask & (mask - 1)) == 0;
+
+    private static int? GetSingleSetBitIndex(uint mask)
+    {
+        if (!HasSingleSetBit(mask))
+            return null;
+
+        var index = 0;
+        while (mask > 1)
+        {
+            mask >>= 1;
+            index++;
+        }
+
+        return index;
+    }
 
     private static uint? ResolveSelectionMaskSnapshot(HmiProperty<uint>? property, HmiHtmlConvertContext context) =>
         TryGetDirectTagSnapshot(property, context, out var snapshot) && TryConvertPreviewValue<double>(snapshot, out var numericMask)
@@ -5749,7 +5768,7 @@ public partial class HmiScreenToHtmlConverter
         {
             // The component indexes displayed rows, while a linked list assigns explicit bit numbers.
             uint visibleMask = 0;
-            if (selectionGroup is not HmiRadioButtonGroup || System.Numerics.BitOperations.IsPow2(nativeMask))
+            if (selectionGroup is not HmiRadioButtonGroup || HasSingleSetBit(nativeMask))
                 for (var index = 0; index < textRows.Length; index++)
                     if ((nativeMask & (1u << textRows[index].From)) != 0)
                         visibleMask |= 1u << index;
@@ -5820,7 +5839,7 @@ public partial class HmiScreenToHtmlConverter
 
         return list.Entries.Where(entry => entry.From >= 0 && entry.From < limit && !entry.Default &&
                 entry.EntryType is null or HmiTextListEntryType.SingleValue)
-            .DistinctBy(entry => entry.From).OrderBy(entry => entry.From).ToArray();
+            .GroupBy(entry => entry.From).OrderBy(group => group.Key).Select(group => group.First()).ToArray();
     }
 
     private static async ValueTask<HmiTextList?> ResolveSelectionTextListAsync(HmiSelectionGroupBase selectionGroup,
@@ -5858,8 +5877,7 @@ public partial class HmiScreenToHtmlConverter
         {
             var output = ResolveFiniteTagSnapshotNumber(selectionGroup.TextListOutputValue, context);
             double? matchValue = binaryList
-                ? ToSelectionMask(output) is uint bits && System.Numerics.BitOperations.IsPow2(bits)
-                    ? System.Numerics.BitOperations.TrailingZeroCount(bits) : null
+                ? GetSingleSetBitIndex(ToSelectionMask(output).GetValueOrDefault())
                 : output;
             selectedState = linkedRows.FirstOrDefault(state => matchValue is double match && MatchesStateValue(state, match))
                 ?? linkedRows.FirstOrDefault(state => state.IsDefault);
@@ -7056,8 +7074,8 @@ public partial class HmiScreenToHtmlConverter
                 number = trend.Number,
                 points = trend.Points.Select(point => new
                 {
-                    x = point.X is double x && double.IsFinite(x) ? x : (double?)null,
-                    y = point.Y is double y && double.IsFinite(y) ? y : (double?)null,
+                    x = point.X is double x && IsFinite(x) ? x : (double?)null,
+                    y = point.Y is double y && IsFinite(y) ? y : (double?)null,
                     quality = point.Quality
                 })
             })));
@@ -8128,7 +8146,7 @@ public partial class HmiScreenToHtmlConverter
     private static string GetTransformOriginCoordinate(HmiProperty<double>? coordinate, HmiProperty<double>? percentage,
         HmiProperty<double>? position, string placement, HmiHtmlConvertContext context)
     {
-        if (TryResolveTagSnapshotValue(percentage, context, allowTypeConversion: true, out var percent) && double.IsFinite(percent))
+        if (TryResolveTagSnapshotValue(percentage, context, allowTypeConversion: true, out var percent) && IsFinite(percent))
             return ToCss(percent) + "%";
         if (coordinate is null)
             return percentage is null ? "50%" : ToCss(percentage.StaticValue) + "%";
@@ -8211,7 +8229,7 @@ public partial class HmiScreenToHtmlConverter
         if (item.TransparencyPercent is { } transparency)
         {
             var percent = ResolveFiniteTagSnapshotNumber(transparency, context);
-            if (double.IsFinite(percent)) opacityValue = 1d - Clamp(percent, 0d, 100d) / 100d;
+            if (IsFinite(percent)) opacityValue = 1d - Clamp(percent, 0d, 100d) / 100d;
         }
         return opacityValue;
     }
@@ -8770,13 +8788,13 @@ public partial class HmiScreenToHtmlConverter
             if (TagPrefix is null) return name;
             var separator = name.IndexOf("::", StringComparison.Ordinal);
             if (separator < 0) return TagPrefix + name;
-            var qualifier = name[..separator];
-            var localName = name[(separator + 2)..];
+            var qualifier = name.Substring(0, separator);
+            var localName = name.Substring(separator + 2);
             return qualifier.ToUpperInvariant() switch
             {
                 "@NOTP" or "@NOP" => localName,
                 "@NOSP" => TagPrefix + localName,
-                _ => name[..(separator + 2)] + TagPrefix + localName
+                _ => name.Substring(0, separator + 2) + TagPrefix + localName
             };
         }
 

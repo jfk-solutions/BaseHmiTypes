@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Numerics;
 
 namespace BaseHmiTypes.Images.Converters;
 
@@ -100,8 +99,9 @@ public static class PackedDibBitmap
     private static bool IsContiguous(uint mask)
     {
         if (mask == 0) return false;
-        var lowBits = mask >> BitOperations.TrailingZeroCount(mask);
-        return (lowBits & unchecked(lowBits + 1)) == 0;
+        // Adding the lowest set bit clears a contiguous run of ones.
+        var lowestBit = mask & unchecked(0u - mask);
+        return (mask & unchecked(mask + lowestBit)) == 0;
     }
 
     private static uint U32(byte[] bytes, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset, 4));
