@@ -5989,10 +5989,23 @@ public partial class HmiScreenToHtmlConverter
 
     private static void AppendTextBlock(StringBuilder html, HmiScreenItemBase item, HmiProperty<HmiMultilingualText>? text, HmiHtmlConvertContext context)
     {
+        var orientation = CreateTextOrientationStyle(item, context);
+        var caption = ResolveStaticValue(text, context);
+        var layout = GetTextLayoutProperties(item, context);
+        var plainText = caption?.GetText(context.CultureInfo);
+        var fit = item is HmiText && item.SourceFormat == "TIA WinCC Advanced/Professional"
+            && orientation is null && !(TryGetStaticValue(layout.Wrapping, out var wrapping) && wrapping == 1)
+            && !TryGetStaticValue(layout.Trimming, out _)
+            && !string.IsNullOrEmpty(plainText) && plainText.IndexOfAny(['\r', '\n']) < 0
+            && string.IsNullOrEmpty(caption?.GetFormattedText(context.CultureInfo));
         html.Append("<div");
-        AppendCommonAttributes(html, item, context, additionalStyle: "overflow: hidden;" + CreateTextOrientationStyle(item, context));
+        AppendCommonAttributes(html, item, context, additionalStyle: "overflow: hidden;" + orientation);
         html.Append(">");
-        AppendFormattedText(html, item, ResolveStaticValue(text, context), context);
+        if (fit)
+            html.Append("<hmi-fit-text data-hmi-text-content style=\"display:block;min-inline-size:0;max-inline-size:100%;overflow:hidden;white-space:pre;\">")
+                .Append(WebUtility.HtmlEncode(plainText)).Append("</hmi-fit-text>");
+        else
+            AppendFormattedText(html, item, caption, context);
         html.Append("</div>");
     }
 

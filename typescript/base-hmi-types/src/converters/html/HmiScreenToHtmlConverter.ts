@@ -6334,10 +6334,20 @@ function appendTextBlock(
   text: HmiProperty<HmiMultilingualText> | undefined,
   context: HmiHtmlConvertContext,
 ): void {
+  const orientation = createTextOrientationStyle(item, context);
+  const caption = resolveStaticValue(text, context, tryConvertFaceplateTextValue);
+  const layout = getTextLayoutProperties(item, context);
+  const plainText = caption?.getText(context.options.cultureLcid);
+  const fit = item instanceof HmiText && item.sourceFormat === "TIA WinCC Advanced/Professional"
+    && !orientation && getStaticValue(layout.wrapping) !== 1 && getStaticValue(layout.trimming) === undefined
+    && !!plainText && !/[\r\n]/.test(plainText) && !caption?.getFormattedText(context.options.cultureLcid);
   html.push("<div");
-  appendCommonAttributes(html, item, context, undefined, "overflow: hidden;" + (createTextOrientationStyle(item, context) ?? ""));
+  appendCommonAttributes(html, item, context, undefined, "overflow: hidden;" + (orientation ?? ""));
   html.push(">");
-  appendFormattedText(html, item, resolveStaticValue(text, context, tryConvertFaceplateTextValue), context);
+  if (fit) {
+    html.push('<hmi-fit-text data-hmi-text-content style="display:block;min-inline-size:0;max-inline-size:100%;overflow:hidden;white-space:pre;">',
+      escapeHtml(plainText), '</hmi-fit-text>');
+  } else appendFormattedText(html, item, caption, context);
   html.push("</div>");
 }
 
