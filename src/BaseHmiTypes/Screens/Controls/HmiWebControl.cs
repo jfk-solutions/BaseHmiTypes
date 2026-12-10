@@ -9,6 +9,7 @@ public class HmiWebControl : HmiControlWindowBase
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiWebControl;
     }
 
+    public bool IsPdfView { get; set; }
     public HmiProperty<string>? Url { get; set; }
 
     public HmiProperty<string>? HomeUrl { get; set; }

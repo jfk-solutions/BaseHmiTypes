@@ -3159,6 +3159,11 @@ public partial class HmiScreenToHtmlConverter
             context,
             additionalStyle: "display: flex; flex-direction: column; overflow: hidden;");
         AppendAttribute(html, "data-url", url);
+        if (webControl.IsPdfView)
+        {
+            html.Append(" data-hmi-pdf-view></div>");
+            return;
+        }
         AppendBooleanAttribute(html, "data-use-parameter-placeholders", webControl.UseParameterPlaceholders is not null && ResolveStaticValue(webControl.UseParameterPlaceholders, context));
         AppendAttribute(html, "data-navigate-back", ResolvePropertyPreview(webControl.NavigateBack, context));
         AppendAttribute(html, "data-navigate-forward", ResolvePropertyPreview(webControl.NavigateForward, context));

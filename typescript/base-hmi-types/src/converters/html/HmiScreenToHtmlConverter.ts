@@ -3098,6 +3098,10 @@ function appendWebControl(html: string[], webControl: HmiWebControl, context: Hm
     "display: flex; flex-direction: column; overflow: hidden;",
   );
   appendAttribute(html, "data-url", url);
+  if (webControl.isPdfView) {
+    html.push(' data-hmi-pdf-view></div>');
+    return;
+  }
   appendBooleanAttribute(
     html,
     "data-use-parameter-placeholders",
