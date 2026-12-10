@@ -2064,11 +2064,11 @@ public partial class HmiScreenToHtmlConverter
 
     private static void AppendButtonImage(StringBuilder html, HmiButton button, string? imageUri, bool grayscale, HmiHtmlConvertContext context, HmiColor? imageKey)
     {
+        HmiHorizontalAlignment? horizontal = button.ImageHorizontalAlignment is null ? null : ResolveStaticValue(button.ImageHorizontalAlignment, context);
+        HmiVerticalAlignment? vertical = button.ImageVerticalAlignment is null ? null : ResolveStaticValue(button.ImageVerticalAlignment, context);
         var aligned = button.ImageHorizontalAlignment is not null || button.ImageVerticalAlignment is not null;
         if (aligned)
         {
-            HmiHorizontalAlignment? horizontal = button.ImageHorizontalAlignment is null ? null : ResolveStaticValue(button.ImageHorizontalAlignment, context);
-            HmiVerticalAlignment? vertical = button.ImageVerticalAlignment is null ? null : ResolveStaticValue(button.ImageVerticalAlignment, context);
             var x = horizontal switch { HmiHorizontalAlignment.Left => "start", HmiHorizontalAlignment.Center => "center", HmiHorizontalAlignment.Right => "end", _ => "stretch" };
             var y = vertical switch { HmiVerticalAlignment.Top => "start", HmiVerticalAlignment.Center => "center", HmiVerticalAlignment.Bottom => "end", _ => "stretch" };
             html.Append("<span data-hmi-button-image-layout");
@@ -2077,10 +2077,12 @@ public partial class HmiScreenToHtmlConverter
             html.Append(" style=\"display: grid;grid-template-columns: minmax(0, 1fr);grid-template-rows: minmax(0, 1fr);width: 100%;height: 100%;overflow: hidden;justify-items: ")
                 .Append(x).Append(";align-items: ").Append(y).Append(";\">");
         }
-        var offset = button.ImageHorizontalAlignment is not null &&
-            ResolveStaticValue(button.ImageHorizontalAlignment, context) != HmiHorizontalAlignment.Stretch
+        var offset = button.ImageHorizontalAlignment is not null && horizontal != HmiHorizontalAlignment.Stretch
             ? GetButtonPressedContentOffset(button, context) : 0;
-        AppendInnerImage(html, imageUri, grayscale, offset, imageKey, button.GraphicStretchMode is null ? null : ResolveStaticValue(button.GraphicStretchMode, context));
+        // Keep the native size in fresh markup, including after the runtime redraws it.
+        var naturalSize = horizontal is not null and not HmiHorizontalAlignment.Stretch
+            && vertical is not null and not HmiVerticalAlignment.Stretch;
+        AppendInnerImage(html, imageUri, grayscale, offset, imageKey, button.GraphicStretchMode is null ? null : ResolveStaticValue(button.GraphicStretchMode, context), naturalSize);
         if (aligned) html.Append("</span>");
     }
 
@@ -6648,14 +6650,14 @@ public partial class HmiScreenToHtmlConverter
             html.Append("transform: ").Append(string.Join(" ", transforms)).Append(";transform-origin: center;");
     }
 
-    private static void AppendInnerImage(StringBuilder html, string? uri, bool grayscale = false, double pressedOffset = 0, HmiColor? imageKey = null, int? stretchMode = null)
+    private static void AppendInnerImage(StringBuilder html, string? uri, bool grayscale = false, double pressedOffset = 0, HmiColor? imageKey = null, int? stretchMode = null, bool naturalSize = false)
     {
         if (string.IsNullOrWhiteSpace(uri))
             return;
 
         html.Append("<img");
         AppendImageSource(html, uri, FormatImageColorKey(imageKey));
-        html.Append(" style=\"width: 100%; height: 100%; display: block;");
+        html.Append(naturalSize ? " style=\"width: auto; height: auto; display: block;" : " style=\"width: 100%; height: 100%; display: block;");
         var fit = stretchMode switch { 0 => "none", 2 => "contain", 3 => "cover", _ => "fill" };
         html.Append(" object-fit: ").Append(fit).Append("; object-position: center;");
         if (grayscale)

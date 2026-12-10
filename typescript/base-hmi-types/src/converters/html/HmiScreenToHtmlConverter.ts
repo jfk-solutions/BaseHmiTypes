@@ -1850,10 +1850,10 @@ function getImageColorKey(enabled: HmiProperty<boolean> | undefined, color: HmiP
 }
 
 function appendButtonImage(html: string[], button: HmiButton, imageUri: string, grayscale: boolean, imageKey: HmiColor | undefined, context: HmiHtmlConvertContext): void {
+  const horizontal = getStaticValue(button.imageHorizontalAlignment);
+  const vertical = getStaticValue(button.imageVerticalAlignment);
   const aligned = button.imageHorizontalAlignment !== undefined || button.imageVerticalAlignment !== undefined;
   if (aligned) {
-    const horizontal = getStaticValue(button.imageHorizontalAlignment);
-    const vertical = getStaticValue(button.imageVerticalAlignment);
     const x = horizontal === HmiHorizontalAlignment.Left ? "start" : horizontal === HmiHorizontalAlignment.Center ? "center" : horizontal === HmiHorizontalAlignment.Right ? "end" : "stretch";
     const y = vertical === HmiVerticalAlignment.Top ? "start" : vertical === HmiVerticalAlignment.Center ? "center" : vertical === HmiVerticalAlignment.Bottom ? "end" : "stretch";
     html.push("<span data-hmi-button-image-layout");
@@ -1861,9 +1861,11 @@ function appendButtonImage(html: string[], button: HmiButton, imageUri: string, 
     appendAttribute(html, "data-image-vertical", y);
     html.push(' style="display: grid;grid-template-columns: minmax(0, 1fr);grid-template-rows: minmax(0, 1fr);width: 100%;height: 100%;overflow: hidden;justify-items: ' + x + ";align-items: " + y + ';">');
   }
-  const horizontal = getStaticValue(button.imageHorizontalAlignment);
   const offset = horizontal !== undefined && horizontal !== HmiHorizontalAlignment.Stretch ? getButtonPressedContentOffset(button, context) : 0;
-  appendInnerImage(html, imageUri, grayscale, offset, imageKey, getStaticValue(button.graphicStretchMode));
+  // Keep the native size in fresh markup, including after the runtime redraws it.
+  const naturalSize = horizontal !== undefined && horizontal !== HmiHorizontalAlignment.Stretch
+    && vertical !== undefined && vertical !== HmiVerticalAlignment.Stretch;
+  appendInnerImage(html, imageUri, grayscale, offset, imageKey, getStaticValue(button.graphicStretchMode), naturalSize);
   if (aligned) html.push("</span>");
 }
 
@@ -6963,14 +6965,14 @@ function appendSymbolLibraryTransform(html: string[], symbolLibraryControl: HmiS
   }
 }
 
-function appendInnerImage(html: string[], uri: string, grayscale = false, pressedOffset = 0, imageKey?: HmiColor, stretchMode?: number): void {
+function appendInnerImage(html: string[], uri: string, grayscale = false, pressedOffset = 0, imageKey?: HmiColor, stretchMode?: number, naturalSize = false): void {
   if (!uri.trim()) {
     return;
   }
 
   html.push("<img");
   appendImageSource(html, uri, imageKey);
-  html.push(" style=\"width: 100%; height: 100%; display: block;");
+  html.push(naturalSize ? ' style="width: auto; height: auto; display: block;' : ' style="width: 100%; height: 100%; display: block;');
   const fit = stretchMode === 0 ? "none" : stretchMode === 2 ? "contain" : stretchMode === 3 ? "cover" : "fill";
   html.push(` object-fit: ${fit}; object-position: center;`);
   if (grayscale) {
