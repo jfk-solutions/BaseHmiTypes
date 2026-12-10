@@ -406,10 +406,11 @@ public sealed class TiffToPngRenderer
                 return null;
 
             output.AddRange(entry);
-            if (previous is not null)
+            if (previous is not null && nextCode < 4096)
             {
                 dictionary[nextCode++] = Append(previous, entry[0]);
-                if (nextCode == 1 << codeSize && codeSize < 12)
+                // TIFF LZW increases the code width one entry before the dictionary boundary.
+                if (nextCode == (1 << codeSize) - 1 && codeSize < 12)
                     codeSize++;
             }
 

@@ -34,6 +34,7 @@ public static class HmiDefaultProfiles
         profile.Set<HmiShapeBase, bool>(nameof(HmiShapeBase.UseFirstGradient), false);
         profile.Set<HmiShapeBase, bool>(nameof(HmiShapeBase.UseSecondGradient), false);
         profile.Set<HmiSurfaceShapeBase, HmiLineStyle>(nameof(HmiSurfaceShapeBase.EdgeStyle), AdvancedLineStyleSolid);
+        profile.Set<HmiText, HmiColor>(nameof(HmiText.BorderColor), new HmiColor(255, 0, 0, 0));
 
         profile.Set<HmiWidgetBase, int>(nameof(HmiWidgetBase.BackFillPattern), AdvancedFillStyleSolid);
         profile.Set<HmiWidgetBase, HmiLineStyle>(nameof(HmiWidgetBase.EdgeStyle), AdvancedLineStyleSolid);

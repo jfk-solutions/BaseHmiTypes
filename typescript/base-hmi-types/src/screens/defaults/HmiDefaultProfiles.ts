@@ -27,6 +27,7 @@ function createWinCcAdvancedV21(): HmiDefaultProfile {
   profile.set("HmiShapeBase", "UseFirstGradient", false);
   profile.set("HmiShapeBase", "UseSecondGradient", false);
   profile.set("HmiSurfaceShapeBase", "EdgeStyle", advancedLineStyleSolid);
+  profile.set("HmiText", "BorderColor", hmiColorFromArgb(255, 0, 0, 0));
 
   profile.set("HmiWidgetBase", "BackFillPattern", advancedFillStyleSolid);
   profile.set("HmiWidgetBase", "EdgeStyle", advancedLineStyleSolid);

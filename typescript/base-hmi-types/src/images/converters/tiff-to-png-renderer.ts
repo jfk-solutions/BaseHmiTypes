@@ -384,9 +384,10 @@ function decodeLzw(bytes: Uint8Array): Uint8Array | null {
       return null;
 
     output.push(...entry);
-    if (previous) {
+    if (previous && nextCode < 4096) {
       dictionary[nextCode++] = [...previous, entry[0]];
-      if (nextCode === (1 << codeSize) && codeSize < 12)
+      // TIFF LZW increases the code width one entry before the dictionary boundary.
+      if (nextCode === (1 << codeSize) - 1 && codeSize < 12)
         codeSize++;
     }
     previous = entry;

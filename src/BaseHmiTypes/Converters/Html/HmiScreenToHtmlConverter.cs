@@ -742,13 +742,29 @@ public partial class HmiScreenToHtmlConverter
 
         var uri = cultureLcid is int locale && image.LocalizedUris.TryGetValue(locale, out var localized) ? localized : image.Uri;
         if (!string.IsNullOrWhiteSpace(uri))
+        {
+            const string tiff = "data:image/tiff;base64,";
+            const string tif = "data:image/tif;base64,";
+            var prefix = uri!.StartsWith(tiff, StringComparison.OrdinalIgnoreCase) ? tiff
+                : uri.StartsWith(tif, StringComparison.OrdinalIgnoreCase) ? tif : null;
+            if (prefix != null)
+            {
+                try { return await new TiffToPngRenderer().RenderAsync(Convert.FromBase64String(uri.Substring(prefix.Length)), ".tif").ConfigureAwait(false); }
+                catch (FormatException) { return null; }
+            }
             return ResolveMetafileDataUri(uri!) ?? uri;
+        }
 
         if (project == null || string.IsNullOrWhiteSpace(image.ImageId))
             return null;
 
         var resolved = await project.GetImageAsync(image.ImageId!, cancellationToken).ConfigureAwait(false);
-        return ResolveImageUri(cultureLcid is int culture && resolved?.LocalizedImages.TryGetValue(culture, out var variant) == true ? variant : resolved);
+        var selected = cultureLcid is int culture && resolved?.LocalizedImages.TryGetValue(culture, out var variant) == true ? variant : resolved;
+        if (selected != null && (selected.ImageType == HmiImageType.Tif ||
+            string.Equals(selected.MimeType, "image/tiff", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(selected.MimeType, "image/tif", StringComparison.OrdinalIgnoreCase)))
+            return await new TiffToPngRenderer().RenderAsync(selected.Data, ".tif").ConfigureAwait(false);
+        return ResolveImageUri(selected);
     }
 
     private static string? ResolveMetafileDataUri(string uri)
@@ -5334,14 +5350,12 @@ public partial class HmiScreenToHtmlConverter
             if (!string.IsNullOrWhiteSpace(imageUri))
             {
                 html.Append("<img");
-                AppendAttribute(html, "src", imageUri);
                 AppendAttribute(html, "alt", selectedState.Name ?? selectedState.ImageName ?? selectedState.Image?.ImageName ?? symbolicIoField.Name);
                 AppendAttribute(html, "class", "hmi-symbolic-image-base");
                 var imageKey = selectedState.ImageColorKey is { } configuredKey
                     ? ResolvePictureColorKey(configuredKey, context)
                     : selectedState.ImageBackgroundTransparent == true ? selectedState.ImageBackgroundColor : null;
-                if (imageKey is { } baseKey)
-                    AppendAttribute(html, "data-hmi-image-color-key", $"{baseKey.Red},{baseKey.Green},{baseKey.Blue}");
+                AppendImageSource(html, imageUri, FormatImageColorKey(imageKey));
                 AppendAttribute(html, "style", imageStyle);
                 html.Append('>');
             }
@@ -5354,14 +5368,12 @@ public partial class HmiScreenToHtmlConverter
                 var alternateStyle = AppendCssDeclaration(imageLayoutStyle, "position: absolute; inset: 0;");
                 alternateStyle = AppendCssDeclaration(alternateStyle, alternateFlashStyle);
                 html.Append("<img");
-                AppendAttribute(html, "src", alternateImageUri);
                 AppendAttribute(html, "alt", selectedState.Name ?? selectedState.AlternateImageName ?? selectedState.AlternateImage?.ImageName ?? symbolicIoField.Name);
                 AppendAttribute(html, "class", "hmi-symbolic-image-alternate");
                 var alternateKey = selectedState.AlternateImageColorKey is { } configuredKey
                     ? ResolvePictureColorKey(configuredKey, context)
                     : selectedState.AlternateImageBackgroundTransparent == true ? selectedState.AlternateImageBackgroundColor : null;
-                if (alternateKey is { } flashKey)
-                    AppendAttribute(html, "data-hmi-image-color-key", $"{flashKey.Red},{flashKey.Green},{flashKey.Blue}");
+                AppendImageSource(html, alternateImageUri, FormatImageColorKey(alternateKey));
                 AppendAttribute(html, "style", alternateStyle);
                 html.Append('>');
             }
@@ -6315,8 +6327,7 @@ public partial class HmiScreenToHtmlConverter
             AppendCommonAttributes(html, item, context, additionalStyle: "overflow: visible;");
             html.Append("><img");
             AppendAttribute(html, "data-hmi-graphic-overflow-image", "true");
-            AppendAttribute(html, "src", imageUri);
-            AppendGraphicImageColorKey(html, overflowingGraphic, context);
+            AppendImageSource(html, imageUri, GetGraphicImageColorKey(overflowingGraphic, context));
             AppendAttribute(html, "style", $"position: absolute; left: {ToCss(left == 0 ? 0 : -left)}px; top: {ToCss(top == 0 ? 0 : -top)}px; width: {ToCss(Extent(width + left + right))}px; height: {ToCss(Extent(height + top + bottom))}px; max-width: none; display: block;");
             html.Append("></div>");
             return;
@@ -6340,20 +6351,24 @@ public partial class HmiScreenToHtmlConverter
         }
         html.Append("<img");
         AppendCommonAttributes(html, item, context, additionalStyle: imageLayoutStyle);
-        AppendAttribute(html, "src", imageUri);
-        if (item is HmiGraphicView graphicView)
-            AppendGraphicImageColorKey(html, graphicView, context);
+        AppendImageSource(html, imageUri, item is HmiGraphicView graphicView ? GetGraphicImageColorKey(graphicView, context) : null);
         html.Append(">");
     }
 
-    private static void AppendGraphicImageColorKey(StringBuilder html, HmiGraphicView graphicView, HmiHtmlConvertContext context)
+    private static string? GetGraphicImageColorKey(HmiGraphicView graphicView, HmiHtmlConvertContext context)
     {
-        if (graphicView.ImageBackgroundColor is not null &&
-            ResolveStaticValue(graphicView.ImageBackgroundTransparent, context))
-        {
-            var key = ResolveStaticValue(graphicView.ImageBackgroundColor, context);
-            AppendAttribute(html, "data-hmi-image-color-key", $"{key.Red},{key.Green},{key.Blue}");
-        }
+        return ResolveStaticValue(graphicView.ImageBackgroundTransparent, context) && graphicView.ImageBackgroundColor is not null
+            ? FormatImageColorKey(ResolveStaticValue(graphicView.ImageBackgroundColor, context))
+            : null;
+    }
+
+    private static string? FormatImageColorKey(HmiColor? color) =>
+        color is { } key ? $"{key.Red},{key.Green},{key.Blue}" : null;
+
+    private static void AppendImageSource(StringBuilder html, string? uri, string? key)
+    {
+        AppendAttribute(html, key is null ? "src" : "data-hmi-image-src", uri);
+        AppendAttribute(html, "data-hmi-image-color-key", key);
     }
 
     private static void AppendSymbolLibraryControl(StringBuilder html, HmiSymbolLibraryControl symbolLibraryControl, HmiHtmlConvertContext context)
@@ -6626,9 +6641,7 @@ public partial class HmiScreenToHtmlConverter
             return;
 
         html.Append("<img");
-        AppendAttribute(html, "src", uri);
-        if (imageKey is { } key)
-            AppendAttribute(html, "data-hmi-image-color-key", $"{key.Red},{key.Green},{key.Blue}");
+        AppendImageSource(html, uri, FormatImageColorKey(imageKey));
         html.Append(" style=\"width: 100%; height: 100%; display: block;");
         var fit = stretchMode switch { 0 => "none", 2 => "contain", 3 => "cover", _ => "fill" };
         html.Append(" object-fit: ").Append(fit).Append("; object-position: center;");

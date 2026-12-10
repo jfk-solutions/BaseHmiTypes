@@ -223,3 +223,6 @@ select[data-hmi-list-divider] > option + option {
     appearance: base-select;
   }
 }
+img[data-hmi-image-src]:not([src]):not([srcset]) {
+  visibility: hidden;
+}

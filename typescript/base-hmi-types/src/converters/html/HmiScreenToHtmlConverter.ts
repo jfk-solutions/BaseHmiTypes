@@ -11,6 +11,7 @@ import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiImage } from "../../images/HmiImage.js";
 import { HmiImageType } from "../../images/HmiImageType.js";
 import { MetafileToSvgRenderer } from "../../images/converters/metafile-to-svg-renderer.js";
+import { TiffToPngRenderer } from "../../images/converters/tiff-to-png-renderer.js";
 import { hasDibExtension, wrapPackedDib } from "../../images/converters/packed-dib-bitmap.js";
 import { SymbolLibraryMetafileColorizer } from "../../images/converters/symbol-library-metafile-colorizer.js";
 import { HmiSymbolLibraryFillColorMode } from "../../screens/base/HmiSymbolLibraryEnums.js";
@@ -5739,15 +5740,12 @@ async function appendSymbolicInput(
     html.push(">");
     if (imageUri?.trim()) {
       html.push("<img");
-      appendAttribute(html, "src", imageUri);
       appendAttribute(html, "alt", selectedState.name ?? selectedState.imageName ?? selectedState.image?.imageName ?? symbolicIoField.name);
       appendAttribute(html, "class", "hmi-symbolic-image-base");
       const key = selectedState.imageColorKey !== undefined
         ? resolvePictureColorKey(selectedState.imageColorKey, context)
         : selectedState.imageBackgroundTransparent === true ? selectedState.imageBackgroundColor : undefined;
-      if (key !== undefined) {
-        appendAttribute(html, "data-hmi-image-color-key", `${key.red},${key.green},${key.blue}`);
-      }
+      appendImageSource(html, imageUri, key);
       appendAttribute(html, "style", imageStyle);
       html.push(">");
     } else if (showMissingPicture && blinkAlternateImage && selectedState.image === undefined) {
@@ -5757,15 +5755,12 @@ async function appendSymbolicInput(
       let alternateStyle = appendCssDeclaration(imageLayoutStyle, "position: absolute; inset: 0;");
       alternateStyle = appendCssDeclaration(alternateStyle, alternateFlashStyle);
       html.push("<img");
-      appendAttribute(html, "src", alternateImageUri);
       appendAttribute(html, "alt", selectedState.name ?? selectedState.alternateImageName ?? selectedState.alternateImage?.imageName ?? symbolicIoField.name);
       appendAttribute(html, "class", "hmi-symbolic-image-alternate");
       const key = selectedState.alternateImageColorKey !== undefined
         ? resolvePictureColorKey(selectedState.alternateImageColorKey, context)
         : selectedState.alternateImageBackgroundTransparent === true ? selectedState.alternateImageBackgroundColor : undefined;
-      if (key !== undefined) {
-        appendAttribute(html, "data-hmi-image-color-key", `${key.red},${key.green},${key.blue}`);
-      }
+      appendImageSource(html, alternateImageUri, key);
       appendAttribute(html, "style", alternateStyle);
       html.push(">");
     } else if (blinkAlternatePlaceholder) {
@@ -6661,8 +6656,7 @@ function appendImage(
     appendCommonAttributes(html, item, context, true, "overflow: visible;");
     html.push("><img");
     appendAttribute(html, "data-hmi-graphic-overflow-image", "true");
-    appendAttribute(html, "src", uri);
-    appendGraphicImageColorKey(html, item);
+    appendImageSource(html, uri, graphicImageColorKey(item));
     appendAttribute(html, "style", `position: absolute; left: ${toCss(-left)}px; top: ${toCss(-top)}px; width: ${toCss(extent(width + left + right))}px; height: ${toCss(extent(height + top + bottom))}px; max-width: none; display: block;`);
     html.push("></div>");
     return;
@@ -6683,17 +6677,21 @@ function appendImage(
   }
   html.push("<img");
   appendCommonAttributes(html, item, context, undefined, imageLayoutStyle);
-  appendAttribute(html, "src", uri);
-  if (item instanceof HmiGraphicView) appendGraphicImageColorKey(html, item);
+  appendImageSource(html, uri, item instanceof HmiGraphicView ? graphicImageColorKey(item) : undefined);
   html.push(">");
 }
 
-function appendGraphicImageColorKey(html: string[], graphicView: HmiGraphicView): void {
-  if (graphicView.imageBackgroundColor !== undefined &&
-      getStaticValue(graphicView.imageBackgroundTransparent) === true) {
-    const key = getStaticValue(graphicView.imageBackgroundColor);
-    if (key !== undefined) appendAttribute(html, "data-hmi-image-color-key", `${key.red},${key.green},${key.blue}`);
+function graphicImageColorKey(graphicView: HmiGraphicView): HmiColor | undefined {
+  return getStaticValue(graphicView.imageBackgroundTransparent) === true ? getStaticValue(graphicView.imageBackgroundColor) : undefined;
+}
+
+function appendImageSource(html: string[], uri: string | undefined, key?: HmiColor): void {
+  if (key === undefined) {
+    appendAttribute(html, "src", uri);
+    return;
   }
+  appendAttribute(html, "data-hmi-image-src", uri);
+  appendAttribute(html, "data-hmi-image-color-key", `${key.red},${key.green},${key.blue}`);
 }
 
 function appendSymbolLibraryControl(
@@ -6961,9 +6959,7 @@ function appendInnerImage(html: string[], uri: string, grayscale = false, presse
   }
 
   html.push("<img");
-  appendAttribute(html, "src", uri);
-  if (imageKey !== undefined)
-    appendAttribute(html, "data-hmi-image-color-key", `${imageKey.red},${imageKey.green},${imageKey.blue}`);
+  appendImageSource(html, uri, imageKey);
   html.push(" style=\"width: 100%; height: 100%; display: block;");
   const fit = stretchMode === 0 ? "none" : stretchMode === 2 ? "contain" : stretchMode === 3 ? "cover" : "fill";
   html.push(` object-fit: ${fit}; object-position: center;`);
@@ -8866,6 +8862,8 @@ function verticalAlignmentToCss(alignment: HmiVerticalAlignment): string {
   }
 }
 
+const inlineTiffImages = new WeakMap<HmiImageSource, { uri: string; png: Promise<string | null> }>();
+
 async function resolveImageUri(
   image: HmiImageSource | undefined,
   project: IHmiProject | undefined,
@@ -8877,6 +8875,18 @@ async function resolveImageUri(
   }
   const uri = (cultureLcid === undefined ? undefined : image.localizedUris?.get(cultureLcid)) ?? image.uri;
   if (uri?.trim()) {
+    const tiffHeader = /^data:image\/tiff?;base64,/i.exec(uri);
+    if (tiffHeader) {
+      const cached = inlineTiffImages.get(image);
+      if (cached?.uri === uri) return (await cached.png) ?? undefined;
+      try {
+        const png = new TiffToPngRenderer().render(fromBase64(uri.slice(tiffHeader[0].length)), ".tif");
+        inlineTiffImages.set(image, { uri, png });
+        return (await png) ?? undefined;
+      } catch {
+        return undefined;
+      }
+    }
     return resolveMetafileDataUri(uri) ?? uri;
   }
   if (project === undefined || !image.imageId?.trim()) {
@@ -8884,7 +8894,10 @@ async function resolveImageUri(
   }
 
   const resolved = await project.getImage(image.imageId, signal);
-  return resolveImageUriFromImage((cultureLcid === undefined ? undefined : resolved?.localizedImages?.get(cultureLcid)) ?? resolved);
+  const selected = (cultureLcid === undefined ? undefined : resolved?.localizedImages?.get(cultureLcid)) ?? resolved;
+  if (selected && (selected.imageType === HmiImageType.Tif || /^image\/tiff?$/i.test(selected.mimeType ?? "")))
+    return (await new TiffToPngRenderer().render(selected.data, ".tif")) ?? undefined;
+  return resolveImageUriFromImage(selected);
 }
 
 function resolveMetafileDataUri(uri: string): string | undefined {
