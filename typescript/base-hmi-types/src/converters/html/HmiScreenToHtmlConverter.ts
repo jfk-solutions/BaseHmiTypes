@@ -1,3 +1,4 @@
+import { applyColorKey } from "../../images/converters/color-key.js";
 import { HmiAlarmColumn, HmiAlarmColumnType, HmiAlarmToolbarButton, HmiAlarmToolbarButtonType, HmiAlarmSourceType, HmiSystemDiagnosisViewType } from "../../screens/controls.js";
 import { HmiRecipeToHtmlConverter } from "./HmiRecipeToHtmlConverter.js";
 import { HmiCharacterScreen } from "../../screens/screen/HmiCharacterScreen.js";
@@ -184,6 +185,8 @@ function resolveDefaultProfile(project: IHmiProject | undefined): HmiDefaultProf
 }
 
 export class HmiScreenToHtmlConverter {
+  private readonly keyedImages = new Map<string, Promise<string>>();
+
   async convertAsync(
     screen: HmiScreenBase,
     project?: IHmiProject,
@@ -200,7 +203,7 @@ export class HmiScreenToHtmlConverter {
     options: HmiHtmlConvertOptions = new HmiHtmlConvertOptions(),
     signal?: AbortSignal,
   ): Promise<HmiInspectableScreenHtml> {
-    const references = new HmiHtmlReferenceResolver(project);
+    const references = new HmiHtmlReferenceResolver(project, options);
     const inspection = await inspectHmiScreenAsync(screen, project, signal, references);
     const context = new HmiHtmlConvertContext(options, new HmiEffectivePropertyResolver(resolveDefaultProfile(project)), 0, 0, undefined, undefined, references);
     const html = await this.convertCoreAsync(screen, project, context, true, new Set<HmiScreenBase>(), "screen", true, signal);
@@ -598,7 +601,8 @@ export class HmiScreenToHtmlConverter {
     includeInspectionAttributes: boolean,
     signal?: AbortSignal,
   ): Promise<void> {
-    const resolved = context.options.faceplateResolver ? await context.options.faceplateResolver(faceplateContainer,signal)
+    const resolved = context.options.faceplateResolver && !context.references.options
+      ? await context.options.faceplateResolver(faceplateContainer, signal)
       : await context.references.resolveFaceplateAsync(faceplateContainer, signal);
 
     html.push("<div");
@@ -663,6 +667,17 @@ export class HmiScreenToHtmlConverter {
       imageUri = resolveMetafileDataUri(source ?? "") ?? source;
     }
 
+    const key = getStaticValue(graphicView.transparentColor);
+    if (imageUri && key && getStaticValue(graphicView.useTransparentColor)) {
+      const cacheKey = `${key.red},${key.green},${key.blue}:${imageUri}`;
+      let keyed = this.keyedImages.get(cacheKey);
+      if (!keyed) {
+        if (this.keyedImages.size >= 24) this.keyedImages.delete(this.keyedImages.keys().next().value!);
+        keyed = applyColorKey(imageUri, key);
+        this.keyedImages.set(cacheKey, keyed);
+      }
+      imageUri = await keyed;
+    }
     appendImage(html, graphicView, imageUri, context);
   }
 
@@ -752,6 +767,7 @@ export class HmiScreenToHtmlConverter {
     includeInspectionAttributes: boolean,
     signal?: AbortSignal,
   ): Promise<void> {
+    if (appendDiagnostics(html, ocxControl, context)) return;
     html.push("<div");
     appendCommonAttributes(
       html,
@@ -1964,9 +1980,10 @@ function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConver
   const processValue = context.effectiveProperties.resolve(ioField, "processValue", ioField.processValue);
   const format = getStaticValue(ioField.outputFormat);
   const mode = resolveFieldMode(ioField, context);
+  const output = resolveStaticValue(ioField.text, context, tryConvertFaceplateTextValue);
   let text = resolveStaticValue(processValue, context, value => typeof value === "string" || typeof value === "number" ? String(value) : undefined)
     ?? resolveIoFieldOutputSnapshot(ioField, format, mode, context)
-    ?? resolveStaticValue(ioField.text, context, tryConvertFaceplateTextValue)?.getDisplayText(context.options.cultureLcid);
+    ?? (output instanceof HmiMultilingualText ? output.getDisplayText(context.options.cultureLcid) : output == null ? undefined : String(output));
   if (!text?.trim() && ioField.text?.kind === HmiPropertyKind.Expression)
     text = (ioField.text as HmiExpressionProperty<HmiMultilingualText>).expression;
   const integerFormat = /^\{I(\d+)\}$/.exec(format ?? "");
@@ -6090,11 +6107,9 @@ async function appendToggleSwitch(
     const color = resolveStaticValue(property, context, tryConvertFaceplateColorValue);
     if (color !== undefined) appendAttribute(html, name, colorToCss(color));
   }
-  appendStaticAttribute(
-    html,
-    "mode",
-    context.effectiveProperties.resolve<HmiSwitchType>(toggleSwitch, "Mode", toggleSwitch.mode),
-  );
+  // The web component's legacy numeric order differs from HmiSwitchType.
+  const mode = getStaticValue(context.effectiveProperties.resolve<HmiSwitchType>(toggleSwitch, "Mode", toggleSwitch.mode));
+  if (mode !== undefined) appendAttribute(html, "mode", HmiSwitchType[mode]);
   appendAttribute(html, "text", text?.getDisplayText(context.options.cultureLcid));
   appendAttribute(html, "alternate-text", alternateText?.getDisplayText(context.options.cultureLcid));
   appendAttribute(html, "image", await resolveImageUri(image, project, signal, context.options.cultureLcid));
@@ -6275,6 +6290,13 @@ async function appendSelectionList(
 
 function getInlineSelectionRows(selectionGroup: HmiSelectionGroupBase, context: HmiHtmlConvertContext, maxCount: number): readonly HmiState[] {
   const { states } = selectionGroup;
+  if (!states.length && selectionGroup.items.length) {
+    return selectionGroup.items.slice(0, maxCount).map((item, index) => Object.assign(new HmiState(), {
+      value: index,
+      text: HmiMultilingualText.fromText(item.text ?? ""),
+      image: item.image,
+    }));
+  }
   const count = tryResolveTagSnapshotValue(selectionGroup.configuredStateCount, context,
     snapshot => typeof snapshot === "boolean" ? undefined : tryConvertFaceplateDoubleValue(snapshot));
   if (count === undefined || !Number.isInteger(count) || count < 1 || count > maxCount || count === states.length)
@@ -6377,7 +6399,14 @@ function appendFormattedText(html: string[], item: HmiScreenItemBase, text: HmiM
   // CSS ellipsis is reliable for a configured non-wrapping line. Wrapped ellipsis needs separate layout handling.
   else if (trimming === 1 && getStaticValue(properties.wrapping) === 0) style += "text-overflow: ellipsis;";
   if (style.length > 0) html.push('<span data-hmi-text-content style="display: block;min-inline-size: 0;max-inline-size: 100%;overflow: hidden;', style, '">');
-  appendMultilingualText(html, text, context);
+  const caption = item instanceof HmiButton ? text?.getText(context.options.cultureLcid) : undefined;
+  if (caption && /[\r\n]/.test(caption) && !/<[^>]+>/.test(text?.getFormattedTextBody(context.options.cultureLcid) ?? "")) {
+    // Separate line boxes preserve alignment when exporting the rendered panel.
+    for (const line of caption.split(/\r\n?|\n/))
+      html.push('<span style="display:block">', escapeHtml(line.trim()) || "&#160;", "</span>");
+  } else {
+    appendMultilingualText(html, text, context);
+  }
   if (style.length > 0) html.push("</span>");
 }
 
@@ -7302,6 +7331,42 @@ function appendTrendCompanion(html: string[], companion: HmiTrendCompanion, cont
   html.push("></hmi-trend-companion>");
 }
 
+function appendDiagnostics(html: string[], control: HmiOcxControl, context: HmiHtmlConvertContext): boolean {
+  const overview = control.processDiagnostics;
+  const table = control.criteriaTable;
+  if (!overview && !table) return false;
+  html.push("<div");
+  appendCommonAttributes(html, control, context, true, "overflow:hidden;display:flex;flex-direction:column;font:14px Arial,sans-serif;");
+  if (overview) {
+    const rgb = (color: number) => "rgb(" + [color & 255, (color >>> 8) & 255, (color >>> 16) & 255].join(",") + ")";
+    const title = [overview.controller, overview.block, overview.member].filter(Boolean).join(".");
+    appendAttribute(html, "title", title);
+    html.push('><div style="font-weight:bold;line-height:22px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:',
+      rgb(overview.headerColor), ';color:', rgb(overview.headerTextColor), '">', escapeHtml(title), '</div>');
+    for (const row of [overview.categories, overview.supervision]) {
+      if (!row) continue;
+      html.push('<div style="display:flex;flex:1;align-items:stretch;color:', rgb(overview.foreground),
+        ';background:', rgb(overview.background), '">');
+      if (row.label) html.push('<span style="width:42px;text-align:center;align-content:center">',
+        escapeHtml(row.label.getDisplayText(context.options.cultureLcid) ?? ""), '</span>');
+      for (const cell of row.cells) {
+        html.push('<span data-state="', cell.active === undefined ? "unknown" : cell.active ? "active" : "inactive",
+          '" style="flex:1;text-align:center;align-content:center;border:1px solid #808080;background:',
+          cell.active ? rgb(cell.color) : "transparent", '">',
+          escapeHtml(cell.text.getDisplayText(context.options.cultureLcid) ?? ""), '</span>');
+      }
+      html.push('</div>');
+    }
+  } else if (table) {
+    appendAttribute(html, "data-source-control", table.source);
+    html.push('><table style="width:100%;border-collapse:collapse"><thead><tr>');
+    for (const name of table.columns) html.push('<th style="border:1px solid #999;padding:4px;background:#eee;color:#222;text-align:left">', escapeHtml(name), '</th>');
+    html.push('</tr></thead><tbody></tbody></table>');
+  }
+  html.push("</div>");
+  return true;
+}
+
 function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, context: HmiHtmlConvertContext): void {
   html.push("<hmi-trend-control");
   appendCommonAttributes(html, trendControl, context, true, createTrendControlStyle(trendControl, context));
@@ -7309,6 +7374,8 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   appendAttribute(html, "data-window-movable", resolvePropertyPreview(trendControl.movable));
   appendAttribute(html, "data-window-closeable", resolvePropertyPreview(trendControl.closeable));
   appendAttribute(html, "control-name", trendControl.name);
+  const snapshot = context.options.trendSnapshot?.(trendControl);
+  if (snapshot) appendAttribute(html, "runtime-data", JSON.stringify(snapshot));
   appendAttribute(html, "type-name", trendControl instanceof HmiFunctionTrendControl ? "Function trend control" : "Trend control");
   appendStaticAttribute(html, "chart-style", trendControl instanceof HmiFunctionTrendControl
     ? staticProperty(HmiTrendChartStyle.XYPlot) : trendControl.chartStyle);

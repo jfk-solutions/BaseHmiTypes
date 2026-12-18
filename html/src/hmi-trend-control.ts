@@ -230,6 +230,10 @@ export class HmiTrendControl extends HTMLElement {
 
   private _controlName = "";
   private _typeName = "Trend control";
+  private readonly axisLayout = typeof ResizeObserver === "undefined" ? undefined :
+    new ResizeObserver(entries => {
+      for (const entry of entries) if (entry.target.isConnected) fitAxisLabels(entry.target as HTMLElement);
+    });
   private readonly root = this.attachShadow({ mode: "open" });
   private selectionStart?: number;
   private scrollFrom?: number;
@@ -443,6 +447,7 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.axisLayout?.disconnect();
     this.cancelZoomDrag();
     this.timeRangeEditor?.dialog.remove();
     this.timeRangeEditor = undefined;
@@ -1735,14 +1740,14 @@ export class HmiTrendControl extends HTMLElement {
           ${this.ruler?.enabled || runtime?.zoomSelecting || functionViewport?.mode
             ? `touch-action: none; cursor: ${isPanZoomMode(functionViewport?.mode ?? runtime?.zoomSelecting) ? "grab" : "crosshair"};` : ""}
           background: ${escapeCss(windowBackgroundColor)};
-          ${relativeAxis || namedValueAxes.length || timeAxes.length || xValueAxes.length ? "font-size: clamp(10px, 2vmin, 18px);" : ""}
+          ${relativeAxis || namedValueAxes.length || timeAxes.length || xValueAxes.length ? "font-size: clamp(10px, 9cqh, 18px);" : ""}
           left: 10%;
           right: 2.5%;
           ${namedValueAxes.length ? `left: calc(2.5% + ${toCss(leftAxisCount * 4.4)}em); right: calc(2.5% + ${toCss(rightAxisCount * 4.4)}em);` : ""}
           ${relativeAxis ? `${percentageAxisAlignment}: calc(2.5% + 4.4em);` : ""}
           top: ${plotTop}%;
           bottom: ${plotBottom}%;
-          ${timeAxisFontLimit ? `--trend-x-axis-font-size: min(clamp(10px, 2vmin, 18px), ${timeAxisFontLimit});
+          ${timeAxisFontLimit ? `--trend-x-axis-font-size: min(clamp(10px, 9cqh, 18px), ${timeAxisFontLimit});
           top: calc(${plotTop}% + ${toCss(topTimeAxisCount * xAxisRowHeight)} * var(--trend-x-axis-font-size));
           bottom: calc(${plotBottom}% + ${toCss(bottomTimeAxisCount * xAxisRowHeight)} * var(--trend-x-axis-font-size));` : ""}
         }
@@ -1774,14 +1779,14 @@ export class HmiTrendControl extends HTMLElement {
         .axis-label {
           position: absolute;
           color: ${escapeCss(foregroundColor)};
-          font-size: clamp(10px, 2vmin, 18px);
+          font-size: clamp(10px, 9cqh, 18px);
           line-height: 1;
           white-space: nowrap;
         }
 
         .y-label {
           ${yAxisAlignment}: -4.4em;
-          transform: translateY(50%);
+          transform: translateY(-50%);
           text-align: ${yAxisAlignment === "left" ? "right" : "left"};
           width: 3.6em;
           color: var(--hmi-trend-y-axis-color, ${escapeCss(foregroundColor)});
@@ -1801,7 +1806,7 @@ export class HmiTrendControl extends HTMLElement {
           top: 0;
           bottom: 0;
           width: 4.4em;
-          font-size: clamp(10px, 2vmin, 18px);
+          font-size: clamp(10px, 9cqh, 18px);
           border-right: 1px solid currentColor;
           pointer-events: none;
         }
@@ -1829,7 +1834,7 @@ export class HmiTrendControl extends HTMLElement {
 
         .percentage-label {
           ${percentageAxisAlignment}: -4.4em;
-          transform: translateY(50%);
+          transform: translateY(-50%);
           width: 3.6em;
           color: var(--hmi-trend-percentage-axis-color, ${escapeCss(foregroundColor)});
           text-align: ${percentageAxisAlignment === "left" ? "right" : "left"};
@@ -2000,6 +2005,9 @@ export class HmiTrendControl extends HTMLElement {
         ${toolbarAtBottom ? toolbarMarkup : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
       </div>`;
+    this.axisLayout?.disconnect();
+    const plot = this.root.querySelector?.<HTMLElement>(".plot:not(.window-layout)");
+    if (plot && this.isConnected) this.axisLayout?.observe(plot);
     const toolbar = this.root.querySelector?.<HTMLElement>(".toolbar");
     if (this.isConnected && !this.hasAttribute("data-trend-window"))
       this.dispatchEvent(new CustomEvent("hmi-trend-evaluation-change", { bubbles: true, composed: true }));
@@ -2623,6 +2631,9 @@ function renderYLabels(
 ): string {
   const labels: string[] = [];
   const divisions = clamp(Math.trunc(divisionCount), 1, 100);
+  const step = Math.abs(maximum - minimum) / divisions;
+  if (!exponentialFormat && step > 0 && step < 1)
+    decimalPlaces = Math.max(decimalPlaces, Math.min(12, Math.ceil(-Math.log10(step))));
   for (let index = 0; index <= divisions; index++) {
     const ratio = index / divisions;
     const value = valueAtYAxisPosition(ratio * 100, minimum, maximum, axisScaleType);
@@ -2638,6 +2649,43 @@ function renderPercentageLabels(): string {
     labels.push(`<span class="axis-label percentage-label" style="top:${toCss(ratio * 100)}%">${100 - index * 20}%</span>`);
   }
   return labels.join("");
+}
+
+/** Keep the scale endpoints where possible, then fit evenly spaced interior
+ * labels. Measure in the unscaled panel coordinate system, including nested plots. */
+function fitAxisLabels(plot: HTMLElement): void {
+  for (const axis of [plot, ...Array.from(plot.querySelectorAll<HTMLElement>(".time-axis,.numeric-x-axis,.value-axis"))]) {
+    for (const kind of ["x-label", "y-label", "percentage-label"]) {
+      const ticks = Array.from(axis.querySelectorAll<HTMLElement>(":scope > ." + kind));
+      if (ticks.length < 2) continue;
+      const horizontal = kind === "x-label";
+      if (horizontal) ticks.sort((a, b) => a.offsetLeft - b.offsetLeft);
+      const available = horizontal ? axis.clientWidth : axis.clientHeight;
+      const size = Math.max(...ticks.map(tick => horizontal ? tick.offsetWidth : tick.offsetHeight));
+      const gap = horizontal ? 8 : 3;
+      const count = Math.max(1, Math.min(ticks.length, Math.floor((available + gap) / (size + gap))));
+      const selected = new Set<number>();
+      if (count === 1) selected.add(Math.floor(ticks.length / 2));
+      else for (let i = 0; i < count; i++) selected.add(Math.round(i * (ticks.length - 1) / (count - 1)));
+      // Rounding to actual grid marks can still put two interior labels too close.
+      const marks = ticks.map(tick => horizontal ? tick.offsetLeft : tick.offsetTop);
+      const positions = marks.map(mark => Math.max(0, Math.min(available - size, mark - size / 2)));
+      const last = ticks.length - 1;
+      let previous = -Infinity;
+      for (let i = 0; i <= last; i++) {
+        const tick = ticks[i]!;
+        const start = positions[i]!;
+        const visible = selected.has(i) && start >= previous + gap &&
+          (count === 1 || i === last || start + size + gap <= positions[last]!);
+        tick.style.visibility = visible ? "visible" : "hidden";
+        if (!visible) continue;
+        previous = start + size;
+        const delta = start - marks[i]! + size / 2;
+        tick.style.transform = horizontal ? "translateX(calc(-50% + " + delta + "px))"
+          : "translateY(calc(-50% + " + delta + "px))";
+      }
+    }
+  }
 }
 
 function renderXLabels(values: TimeLabel[]): string {

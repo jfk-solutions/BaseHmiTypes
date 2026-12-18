@@ -1,3 +1,4 @@
+import type { HmiHtmlConvertOptions } from "./HmiHtmlConvertOptions.js";
 import { IHmiProject } from "../../projects/IHmiProject.js";
 import { HmiFaceplateContainer } from "../../screens/base/HmiFaceplateContainer.js";
 import { HmiFaceplateType } from "../../screens/base/HmiFaceplateType.js";
@@ -7,13 +8,13 @@ import { HmiScreenBase } from "../../screens/base/HmiScreenBase.js";
 export class HmiHtmlReferenceResolver {
   private readonly faceplates = new WeakMap<HmiFaceplateContainer, Promise<HmiFaceplateType | undefined>>();
 
-  constructor(private readonly project?: IHmiProject) {}
+  constructor(private readonly project?: IHmiProject, readonly options?: HmiHtmlConvertOptions) {}
 
   resolveFaceplateAsync(item: HmiFaceplateContainer, signal?: AbortSignal): Promise<HmiFaceplateType | undefined> {
     signal?.throwIfAborted();
     let result = this.faceplates.get(item);
     if (!result) {
-      result = this.loadFaceplateAsync(item, signal);
+      result = this.options?.faceplateResolver ? this.options.faceplateResolver(item, signal) : this.loadFaceplateAsync(item, signal);
       this.faceplates.set(item, result);
     }
     return result;

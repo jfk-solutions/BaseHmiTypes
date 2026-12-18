@@ -209,7 +209,9 @@ async function inspectItem(
     const screenId = getStaticValue(item.screenId)?.trim();
     const screenName = getStaticValue(item.screenName)?.trim();
     const fallbackName = item.allowScreenNameFallback === false ? undefined : screenName;
-    const referenced = await resolveScreenWindowTarget(project, screenStack, screenId, fallbackName, signal);
+    const referenced = references.options?.screenWindowResolver
+      ? await references.options.screenWindowResolver(item, signal)
+      : await resolveScreenWindowTarget(project, screenStack, screenId, fallbackName, signal);
     const referenceName = screenName || screenId || "Subscreen";
     if (!referenced) {
       node.children.push(createReferenceNode(`${key}/subscreen-reference`, referenceName, "subscreen", "missing"));

@@ -1,3 +1,4 @@
+import type { HmiTrendControlBase } from "../../screens/base/HmiTrendControlBase.js";
 import type { HmiScreenBase } from "../../screens/base/HmiScreenBase.js";
 import type { HmiScreenWindow } from "../../screens/screen/HmiScreenWindow.js";
 import type { HmiFaceplateContainer } from "../../screens/base/HmiFaceplateContainer.js";
@@ -30,6 +31,11 @@ export class HmiHtmlConvertOptions {
      * Wrap a cell in HmiOnlineTableCellValue to supply its quality.
      */
     onlineTableRows?: (control: HmiOnlineTableControl) => ReadonlyArray<ReadonlyMap<string, unknown>> | undefined;
+    /** A supplied empty series is authoritative and disables preview waveforms. */
+    trendSnapshot?: (control: HmiTrendControlBase) => {
+        from: number; to: number; running: boolean;
+        series: readonly { number: number; points: readonly {time: number; value: number | null; quality?: string}[] }[];
+    } | undefined;
     /** Supplies paired samples keyed by trend number, in their original order. */
     functionTrendSeries?: (control: HmiFunctionTrendControl) => readonly HmiFunctionTrendSeries[] | undefined;
     /** Supplies evaluated timeframes and operand intervals keyed by saved names. */
