@@ -30,7 +30,7 @@ test("HTML renderer supports symbolic border placement ("+[kind,inside,width,sta
     assert.ok(opening.includes("outline-offset: -5px;"));
     assert.ok(opening.includes(stateColor ? "outline-color: #0C2238;" : "outline-color: #010203;"));
   }
-  if (kind === 0) assert.ok(html.includes('<img src="picture.svg"'));
+  if (kind === 0) assert.match(html, /<img\b[^>]*\ssrc="picture\.svg"[^>]*>/u);
   if (kind === 1) assert.ok(opening.includes('value="Seven"'));
   if (kind === 2) assert.ok(html.includes(">Seven</option>"));
 });
