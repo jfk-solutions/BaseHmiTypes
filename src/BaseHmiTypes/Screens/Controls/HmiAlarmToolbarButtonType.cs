@@ -33,5 +33,10 @@ public enum HmiAlarmToolbarButtonType
     ExportCsv,
     UnsuppressSelected,
     RefreshEventList,
-    ToggleAutoScroll
+    ToggleAutoScroll,
+    AcknowledgeVisible,
+    FirstAlarm,
+    PreviousAlarm,
+    NextAlarm,
+    LastAlarm
 }

@@ -30,5 +30,10 @@ export enum HmiAlarmToolbarButtonType {
   ExportCsv = "ExportCsv",
   UnsuppressSelected = "UnsuppressSelected",
   RefreshEventList = "RefreshEventList",
-  ToggleAutoScroll = "ToggleAutoScroll"
+  ToggleAutoScroll = "ToggleAutoScroll",
+  AcknowledgeVisible = "AcknowledgeVisible",
+  FirstAlarm = "FirstAlarm",
+  PreviousAlarm = "PreviousAlarm",
+  NextAlarm = "NextAlarm",
+  LastAlarm = "LastAlarm"
 }
