@@ -572,7 +572,7 @@ export class HmiScreenToHtmlConverter {
       appendNcKeyboardControl(html, item, context);
     } else if (item instanceof HmiWebControl) {
       reportItemDiagnostic(item, context, "HmiWebControl", false);
-      appendWebControl(html, item, context);
+      await appendWebControl(html, item, context, project);
     } else if (item instanceof HmiAlarmLineControl) {
       reportItemDiagnostic(item, context, "HmiAlarmLineControl", false);
       appendAlarmLineControl(html, item, context);
@@ -3114,7 +3114,10 @@ function appendNcKeyboardControl(html: string[], control: HmiNcKeyboardControl, 
   }
 }
 
-function appendWebControl(html: string[], webControl: HmiWebControl, context: HmiHtmlConvertContext): void {
+async function appendWebControl(
+  html: string[], webControl: HmiWebControl, context: HmiHtmlConvertContext,
+  project?: IHmiProject & { getProjectDocument?: (url: string) => Promise<{bytes: Uint8Array; mime: string} | undefined> },
+): Promise<void> {
   let url = getStaticValue(webControl.url);
   if (!url?.trim())
     url = getStaticValue(webControl.homeUrl);
@@ -3147,6 +3150,20 @@ function appendWebControl(html: string[], webControl: HmiWebControl, context: Hm
   if (showAddressBar) {
     html.push("<div style=\"flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid currentColor; padding: 2px 4px;\">");
     html.push(escapeHtml(url ?? ""), "</div>");
+  }
+  if (webControl.projectDocumentsOnly) {
+    const file = url && await project?.getProjectDocument?.(url);
+    if (file && ["image/jpeg", "image/png", "application/pdf"].includes(file.mime)) {
+      const encoded = toBase64(file.bytes);
+      if (file.mime === "application/pdf") {
+        html.push('<div style="overflow:auto;" data-hmi-report-pdf="', encoded, '"></div>');
+      } else {
+        html.push('<img alt="" style="width:100%;height:100%;min-height:0;object-fit:contain;" src="data:',
+          file.mime, ';base64,', encoded, '">');
+      }
+    } else if (!showAddressBar) html.push(escapeHtml(url ?? ""));
+    html.push("</div>");
+    return;
   }
   let frameUrl = "about:blank";
   try {

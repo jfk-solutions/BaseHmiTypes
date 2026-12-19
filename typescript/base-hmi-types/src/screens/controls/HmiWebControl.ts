@@ -9,6 +9,7 @@ export class HmiWebControl extends HmiControlWindowBase {
   }
 
   isPdfView?: boolean;
+  projectDocumentsOnly?: boolean;
   url?: HmiProperty<string>;
   homeUrl?: HmiProperty<string>;
   showAddressBar?: HmiProperty<boolean>;
