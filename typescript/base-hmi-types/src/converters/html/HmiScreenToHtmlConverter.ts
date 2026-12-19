@@ -8043,6 +8043,8 @@ function formatTrendPens(pens: readonly HmiTrendPen[], cultureLcid?: number): st
     if (visible !== undefined) result.visible = visible;
     const width = getStaticValue(pen.width);
     if (width !== undefined) result.width = width;
+    const barWidthPercent = getStaticValue(pen.barWidthPercent);
+    if (barWidthPercent !== undefined) result.barWidthPercent = barWidthPercent;
     const lineType = getStaticValue(pen.lineType);
     if (lineType !== undefined) result.lineType = lineType;
     const style = getStaticValue(pen.style);

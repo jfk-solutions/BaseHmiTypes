@@ -13,3 +13,15 @@ test('runtime trend quality gaps do not draw a connecting curve',()=>{
  const control=new HmiTrendControl();control.setAttribute('pens',JSON.stringify([{number:1,minimum:0,maximum:10}]));control.setAttribute('runtime-data',JSON.stringify({from:1000,to:2000,series:[{number:1,points:[{time:1000,value:0},{time:1500,value:null,quality:'bad'},{time:2000,value:10}]}]}));control.connectedCallback();
  assert.ok(!control.shadowRoot.innerHTML.includes('points="0,100 100,0"'));assert.ok(control.shadowRoot.innerHTML.includes('<circle cx="0"'));assert.ok(control.shadowRoot.innerHTML.includes('<circle cx="100"'));
 });
+test('bar series use the specified fraction of sample spacing and a signed baseline',()=>{
+ const control=new HmiTrendControl();
+ control.setAttribute('pens',JSON.stringify([{number:1,minimum:-10,maximum:10,lineType:4,barWidthPercent:40}]));
+ control.setAttribute('runtime-data',JSON.stringify({from:0,to:100,series:[{number:1,points:[{time:25,value:10},{time:75,value:-5}]}]}));
+ control.connectedCallback();
+ const html=control.shadowRoot.innerHTML;
+ assert.ok(html.includes('<rect x="15" y="0" width="20" height="50"'));
+ assert.ok(html.includes('<rect x="65" y="50" width="20" height="25"'));
+ assert.ok(html.includes('top: calc(100% + 0.35em)'));
+ control.setAttribute('x-axis-alignment','top');
+ assert.ok(control.shadowRoot.innerHTML.includes('bottom: calc(100% + 0.35em)'));
+});

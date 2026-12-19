@@ -102,6 +102,7 @@ interface TrendPen {
   visible?: boolean;
   width?: number;
   lineType?: number;
+  barWidthPercent?: number;
   style?: number;
   fill?: boolean;
   fillColor?: string;
@@ -1562,7 +1563,10 @@ export class HmiTrendControl extends HTMLElement {
     if (xAxisFlipped) labels.reverse();
     const plotTop = 7;
     const plotBottom = 16;
-    const timeAxisRows = topTimeAxisCount + bottomTimeAxisCount;
+    const implicitAxis = !timeAxes.length && !xValueAxes.length && !trendWindows.length && (xAxisVisible || xyPlot);
+    const topRows = topTimeAxisCount + (implicitAxis && xAxisAlignment === "top" ? 1 : 0);
+    const bottomRows = bottomTimeAxisCount + (implicitAxis && xAxisAlignment === "bottom" ? 1 : 0);
+    const timeAxisRows = topRows + bottomRows;
     const plotHeight = 100 - plotTop - plotBottom;
     // Fit the axis rows into the local trend window while reserving space for the actual plot.
     const timeAxisFontLimit = timeAxisRows
@@ -1767,8 +1771,8 @@ export class HmiTrendControl extends HTMLElement {
           top: ${plotTop}%;
           bottom: ${plotBottom}%;
           ${timeAxisFontLimit ? `--trend-x-axis-font-size: min(clamp(10px, 9cqh, 18px), ${timeAxisFontLimit});
-          top: calc(${plotTop}% + ${toCss(topTimeAxisCount * xAxisRowHeight)} * var(--trend-x-axis-font-size));
-          bottom: calc(${plotBottom}% + ${toCss(bottomTimeAxisCount * xAxisRowHeight)} * var(--trend-x-axis-font-size));` : ""}
+          top: calc(${plotTop}% + ${toCss(topRows * xAxisRowHeight)} * var(--trend-x-axis-font-size));
+          bottom: calc(${plotBottom}% + ${toCss(bottomRows * xAxisRowHeight)} * var(--trend-x-axis-font-size));` : ""}
         }
 
         .window-layout {
@@ -1898,8 +1902,9 @@ export class HmiTrendControl extends HTMLElement {
         .statistic-handle[data-overlap][data-statistic-bound="0"] { bottom: 50%; }
         .statistic-handle[data-overlap][data-statistic-bound="1"] { top: 50%; }
 
+        .plot > .x-label, .plot > .x-axis-title { font-size: var(--trend-x-axis-font-size); }
         .x-label {
-          ${xAxisAlignment}: calc(100% + 0.9em);
+          ${xAxisAlignment === "bottom" ? "top" : "bottom"}: calc(100% + 0.35em);
           transform: translateX(-50%);
           text-align: center;
           min-width: 5.2em;
@@ -1908,7 +1913,7 @@ export class HmiTrendControl extends HTMLElement {
 
         .x-axis-title {
           position: absolute;
-          ${xAxisAlignment}: calc(100% + 2.8em);
+          ${xAxisAlignment === "bottom" ? "top" : "bottom"}: calc(100% + 2.5em);
           left: 50%;
           transform: translateX(-50%);
           color: var(--hmi-trend-x-axis-color, ${escapeCss(foregroundColor)});
@@ -2953,7 +2958,8 @@ function renderPens(
           markerRadius(pen, clamp(width + 1, 2, 5)),
         ))
         .join("");
-    const line = segments.map(segment => runtime && segment.length === 1 && pen.lineType !== 3
+    const line = pen.lineType === 4 ? renderTrendBars(pen, points, color, width, scaledMinimum, span, penScaleType)
+      : segments.map(segment => runtime && segment.length === 1 && pen.lineType !== 3
       ? `<circle cx="${toCss(segment[0]!.x)}" cy="${toCss(segment[0]!.y)}" r="${toCss(width)}" fill="${escapeHtml(color)}"></circle>`
       : renderTrendLine(pen, segment, trendPointText(segment,pen.lineType), color, width, penExponentialFormat, penDecimalPlaces)).join('');
     const alarms = renderAlarmSymbols(pen, points);
@@ -3106,6 +3112,22 @@ function trendPointText(points: ReadonlyArray<{ x: number; y: number }>, lineTyp
   return result.join(" ");
 }
 
+function renderTrendBars(pen: TrendPen, points: ReadonlyArray<{ x: number; y: number; value: number; uncertain: boolean }>,
+  color: string, width: number, minimum: number, span: number, scaleType: number): string {
+  let interval = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const delta = Math.abs(points[i]!.x - points[i - 1]!.x);
+    if (delta > 0) interval = Math.min(interval, delta);
+  }
+  const size = Number.isFinite(interval) ? interval * clamp(pen.barWidthPercent ?? 50, 1, 100) / 100 : width;
+  const zero = scaledValue(0, scaleType);
+  const base = span && Number.isFinite(zero) ? clamp(100 - 100 * (zero - minimum) / span, 0, 100) : 100;
+  return points.map(point => {
+    const fill = trendSegmentColor(pen, color, point.value, point.uncertain);
+    return `<rect x="${toCss(point.x - size / 2)}" y="${toCss(Math.min(base, point.y))}" width="${toCss(size)}" height="${toCss(Math.abs(point.y - base))}" fill="${escapeHtml(fill)}"></rect>`;
+  }).join("");
+}
+
 function renderTrendLine(
   pen: TrendPen,
   points: ReadonlyArray<{ x: number; y: number; value: number; uncertain: boolean }>,
@@ -3200,6 +3222,7 @@ function parsePens(value: string | null): TrendPen[] {
       if (typeof source.visible === "boolean") pen.visible = source.visible;
       if (typeof source.width === "number" && Number.isFinite(source.width)) pen.width = source.width;
       if (typeof source.lineType === "number" && Number.isFinite(source.lineType)) pen.lineType = source.lineType;
+      if (typeof source.barWidthPercent === "number" && Number.isFinite(source.barWidthPercent)) pen.barWidthPercent = source.barWidthPercent;
       if (typeof source.style === "number" && Number.isFinite(source.style)) pen.style = source.style;
       if (typeof source.fill === "boolean") pen.fill = source.fill;
       if (typeof source.fillColor === "string") pen.fillColor = source.fillColor;

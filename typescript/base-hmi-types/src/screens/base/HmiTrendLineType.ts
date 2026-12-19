@@ -4,4 +4,5 @@ export enum HmiTrendLineType {
   Linear,
   Stepped,
   Values,
+  Bars,
 }

@@ -24,6 +24,8 @@ export class HmiTrendPen {
   visible?: HmiProperty<boolean>;
   width?: HmiProperty<number>;
   type?: HmiProperty<HmiTrendPenType>;
+  /** Width of each column relative to the sample interval, in percent. */
+  barWidthPercent?: HmiProperty<number>;
   lineType?: HmiProperty<HmiTrendLineType>;
   style?: HmiProperty<HmiLineStyle>;
   /** Whether the area below the trend line is filled. */

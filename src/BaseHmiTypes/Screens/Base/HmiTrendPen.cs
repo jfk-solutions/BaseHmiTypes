@@ -27,6 +27,9 @@ public sealed class HmiTrendPen
 
     public HmiProperty<bool>? Visible { get; set; }
 
+    /// <summary>Width of each column relative to the sample interval, in percent.</summary>
+    public HmiProperty<double>? BarWidthPercent { get; set; }
+
     public HmiProperty<double>? Width { get; set; }
 
     public HmiProperty<HmiTrendPenType>? Type { get; set; }

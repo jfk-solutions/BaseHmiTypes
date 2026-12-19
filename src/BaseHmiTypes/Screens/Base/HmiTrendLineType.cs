@@ -6,5 +6,6 @@ public enum HmiTrendLineType
     PointsOnly,
     Linear,
     Stepped,
-    Values
+    Values,
+    Bars
 }
