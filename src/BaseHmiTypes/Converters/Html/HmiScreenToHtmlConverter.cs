@@ -4754,9 +4754,9 @@ public partial class HmiScreenToHtmlConverter
                         AppendAttribute(html, "data-alarm-action", "auto-scroll");
                         AppendAttribute(html, "aria-pressed", autoScroll ? "true" : "false");
                     }
-                    if (button.Type == HmiAlarmToolbarButtonType.EditFilter)
+                    if (button.Type is HmiAlarmToolbarButtonType.EditFilter or HmiAlarmToolbarButtonType.ConfigureSort)
                     {
-                        AppendAttribute(html, "data-alarm-action", "edit-filter");
+                        AppendAttribute(html, "data-alarm-action", button.Type == HmiAlarmToolbarButtonType.ConfigureSort ? "configure-sort" : "edit-filter");
                         AppendAttribute(html, "data-language", (context.CultureInfo?.LCID ?? 1033).ToString(CultureInfo.InvariantCulture));
                         AppendAttribute(html, "aria-haspopup", "dialog");
                     }

@@ -1,4 +1,5 @@
 import { downloadTrendCsv, formatTableCsv } from "./trend-csv.js";
+import { alarmHeading, editAlarmSort, sortColumns } from "./alarm-sort-editor.js";
 import { editAlarmFilter } from "./alarm-filter-editor.js";
 import type { HmiAlarmDisplayData } from "../../typescript/base-hmi-types/dist/screens/controls/HmiAlarmDisplayData.js";
 
@@ -40,6 +41,13 @@ export class HmiAlarmControlElement extends HTMLElement {
       if (command && this.snapshot && this.runListCommand(command)) return;
       const action = event.target.closest<HTMLButtonElement>("[data-alarm-action]");
       if (action && !action.disabled) {
+        if (action.dataset.alarmAction === "configure-sort") {
+          const table = this.querySelector<HTMLTableElement>("table.hmi-alarm-table");
+          const template = this.querySelector<HTMLTemplateElement>("template[data-hmi-alarm-row]");
+          if (table && template && !this.filterDialog?.open)
+            this.filterDialog = editAlarmSort(this, sortColumns(table, template), this.snapshot?.operatorSort, Number(action.dataset.language));
+          return;
+        }
         if (action.dataset.alarmAction === "edit-filter") {
           if (!this.filterDialog?.open)
             this.filterDialog = editAlarmFilter(this, this.snapshot?.operatorFilter, Number(action.dataset.language));
@@ -105,9 +113,8 @@ export class HmiAlarmControlElement extends HTMLElement {
       if (!records.length) return true;
       const rows = records.map(row => [...row.cells].map(cell => cell.textContent ?? ""));
       const headings = [...records[0].cells].map((cell, index) => {
-        const heading = table.tHead?.rows[0]?.cells[index]?.cloneNode(true) as HTMLElement | undefined;
-        heading?.querySelectorAll("[data-alarm-sort-label]").forEach(node => node.remove());
-        return heading?.textContent?.trim() || cell.dataset.columnSourceType || cell.dataset.columnType || "";
+        const heading = table.tHead?.rows[0]?.cells[index];
+        return heading ? alarmHeading(heading) : cell.dataset.columnSourceType || cell.dataset.columnType || "";
       });
       if (command === "ExportCsv")
         downloadTrendCsv(this, "hmi-alarm-export", "alarms", formatTableCsv(headings, rows));
@@ -219,7 +226,10 @@ export class HmiAlarmControlElement extends HTMLElement {
     updateAlarmColumnFill(table);
     for (const button of this.querySelectorAll<HTMLButtonElement>(".hmi-alarm-toolbar button[data-button-type]")) {
       const available = button.dataset.enabled !== "false" && button.dataset.active !== "false";
-      if (button.dataset.buttonType === "EditFilter") {
+      if (button.dataset.buttonType === "ConfigureSort") {
+        button.disabled = !available || !this.snapshot || !sortColumns(table, template).size;
+        button.setAttribute("aria-pressed", String(!!this.snapshot?.operatorSort?.length));
+      } else if (button.dataset.buttonType === "EditFilter") {
         button.disabled = !available || !this.snapshot;
         button.setAttribute("aria-pressed", String(!!this.snapshot?.operatorFilter));
       } else if (button.dataset.buttonType === "AcknowledgeVisible")

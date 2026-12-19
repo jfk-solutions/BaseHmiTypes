@@ -242,7 +242,7 @@ dialog.hmi-filter-editor {
 .hmi-filter-editor strong { font-size: 1.15em; }
 .hmi-filter-editor label { display: block; margin-top: .75em; }
 .hmi-filter-editor input { accent-color: Highlight; margin-inline-end: .5em; }
-.hmi-filter-editor input[type=text] {
+.hmi-filter-editor select, .hmi-filter-editor input[type=text] {
   display: block;
   padding: .35em;
   margin-top: .2em;
@@ -258,7 +258,7 @@ dialog.hmi-filter-editor {
   border-radius: 4px;
 }
 .hmi-filter-editor button:first-child { margin-inline-end: auto; }
-.hmi-filter-editor button:last-child, button[data-alarm-action="edit-filter"][aria-pressed=true] {
+.hmi-filter-editor button:last-child, button:is([data-alarm-action="configure-sort"],[data-alarm-action="edit-filter"])[aria-pressed=true] {
   background: Highlight !important;
   color: HighlightText !important;
 }

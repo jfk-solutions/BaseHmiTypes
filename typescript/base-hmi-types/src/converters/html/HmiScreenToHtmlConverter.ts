@@ -4988,8 +4988,8 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
           appendAttribute(html, "data-alarm-action", "auto-scroll");
           appendAttribute(html, "aria-pressed", String(autoScroll));
         }
-        if (button.type === HmiAlarmToolbarButtonType.EditFilter) {
-          appendAttribute(html, "data-alarm-action", "edit-filter");
+        if (button.type === HmiAlarmToolbarButtonType.EditFilter || button.type === HmiAlarmToolbarButtonType.ConfigureSort) {
+          appendAttribute(html, "data-alarm-action", button.type === HmiAlarmToolbarButtonType.ConfigureSort ? "configure-sort" : "edit-filter");
           appendAttribute(html, "data-language", String(context.options.cultureLcid ?? 1033));
           appendAttribute(html, "aria-haspopup", "dialog");
         }

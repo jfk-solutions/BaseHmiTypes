@@ -3,9 +3,15 @@ namespace BaseHmiTypes.Screens.Controls;
 /// <summary>Detached presentation data supplied by a runtime independently of PLC transport.</summary>
 public sealed class HmiAlarmDisplayData
 {
+    public IReadOnlyList<HmiAlarmOperatorSort>? OperatorSort { get; set; }
     public HmiAlarmOperatorFilter? OperatorFilter { get; set; }
     public IReadOnlyList<string> SelectedKeys { get; set; } = Array.Empty<string>();
     public IReadOnlyList<HmiAlarmDisplayRow> Rows { get; set; } = Array.Empty<HmiAlarmDisplayRow>();
+}
+public sealed class HmiAlarmOperatorSort
+{
+    public string Column { get; set; } = "";
+    public bool Descending { get; set; }
 }
 public sealed class HmiAlarmDisplayRow
 {
