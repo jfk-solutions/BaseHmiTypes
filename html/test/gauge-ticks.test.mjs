@@ -4,12 +4,18 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 // Stub only the DOM/component framework; execute the compiled gauge and its SVG renderer.
-class Svg {
+class ElementStub {
+  attributes = new Map();
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  hasAttribute(name) { return this.attributes.has(name); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
+}
+class Svg extends ElementStub {
   innerHTML = "";
   clientWidth = 100;
   clientHeight = 100;
 }
-class Component {
+class Component extends ElementStub {
   svg = new Svg();
   shadowRoot = { getElementById: id => id === "gauge" ? this.svg : null };
   connectedCallback() {}
@@ -36,6 +42,14 @@ function createGauge() {
   gauge.ready();
   return gauge;
 }
+
+test("centered dials shift the view box only when requested", () => {
+  const gauge = createGauge();
+  assert.equal(gauge.svg.getAttribute("viewBox"), "0 0 100 100");
+  gauge.setAttribute("data-centered-dial", "");
+  gauge.value = 25;
+  assert.equal(gauge.svg.getAttribute("viewBox"), "0 5 100 100");
+});
 
 const currentText = gauge => gauge.svg.innerHTML.match(/<text\b[^>]*data-hmi-gauge-value[^>]*>([^<]*)<\/text>/u);
 for (const [precision, expected] of [[-1,'13'],[0,'13'],[2,'12.50'],[2.5,'12.500'],[20,'12.50000000000000000000'],[25,'12.50000000000000000000']]) {
