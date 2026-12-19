@@ -309,7 +309,7 @@ test("multiple time axes render independent rows without duplicating shared or h
     assert.match(rows[1], /24\/12\/2020/u);
     assert.match(rows[1], /1:04:06PM/u);
     assert.match(rows[2], /class="time-axis top"/u);
-    assert.match(html, /--trend-x-axis-font-size: min\(clamp\(10px, 2vmin, 18px\), calc\(\(77cqh - min\(32px, 30.8cqh\)\) \/ 10.8\)\);/u);
+    assert.match(html, /--trend-x-axis-font-size: min\(clamp\(10px, 9cqh, 18px\), calc\(\(77cqh - min\(32px, 30.8cqh\)\) \/ 10.8\)\);/u);
     assert.match(html, /top: calc\(7% \+ 3.6 \* var\(--trend-x-axis-font-size\)\);\s+bottom: calc\(16% \+ 7.2 \* var\(--trend-x-axis-font-size\)\);/u);
     assert.ok(!html.includes("Hidden axis"));
     assert.ok(!html.includes("Duplicate axis"));
@@ -566,7 +566,8 @@ test("named Y axes retain divisions and identify unavailable ranges and scaling"
   }
   for (const [name, message] of [["Auto", "Automatic Y range unavailable"], ["Missing", "Y-axis range unavailable"],
     ["Unsupported", "Y-axis scaling unavailable"], ["Invalid", "Invalid Y-axis range"], ["Equal", "Invalid Y-axis range"]]) {
-    assert.ok(axes.get(name).includes(message));
+    assert.ok(axes.get(name).includes(`title="${message}" aria-label="${message}">—</span>`));
+    assert.ok(!axes.get(name).includes(`>${message}</span>`));
     assert.doesNotMatch(axes.get(name), />[-\d.]+<\/span>/u);
   }
   assert.doesNotMatch(control.shadowRoot.innerHTML, /data-axis-name="Hidden"|<polyline|<polygon/);

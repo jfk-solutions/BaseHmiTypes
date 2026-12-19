@@ -1813,6 +1813,9 @@ export class HmiTrendControl extends HTMLElement {
 
         .value-axis.right { border-right: 0; border-left: 1px solid currentColor; }
         .value-axis .y-label { left: 0; right: auto; color: inherit; text-align: right; }
+        .value-axis .y-label { overflow: hidden; text-overflow: ellipsis; }
+        .value-axis .axis-status { pointer-events: auto; width: auto; max-width: 3.6em; left: auto; right: 0.8em; }
+        .value-axis.right .axis-status { right: auto; }
         .value-axis.right .y-label { left: 0.8em; text-align: left; }
         .value-axis-title { position: absolute; top: -1.4em; left: 0; color: inherit; white-space: nowrap; }
 
@@ -2615,7 +2618,7 @@ function renderValueAxes(
     const axisMaximum = axis.maximum ?? maximum;
     const precision = axis.autoDecimalPlaces === true ? automaticDecimalPlaces(axisMinimum, axisMaximum, scaleType)
       : clamp(Math.trunc(axis.decimalPlaces ?? decimalPlaces), 0, 12);
-    const labels = message ? `<span class="axis-label y-label" style="top:50%">${message}</span>`
+    const labels = message ? `<span class="axis-label y-label axis-status" style="top:50%" title="${message}" aria-label="${message}">—</span>`
       : renderYLabels(axisMinimum, axisMaximum, precision, scaleType, axis.exponentialFormat === true, axis.valueAxisDivisionCount);
     return `<div class="value-axis ${alignment}" data-axis-name="${escapeHtml(axis.valueAxisName!)}"${axis.trendWindowName ? ` data-trend-window="${escapeHtml(axis.trendWindowName)}"` : ""} style="${alignment}:-${toCss((column + 1) * 4.4)}em;color:${escapeHtml(color)}">${labels}${axis.valueAxisLabel ? `<span class="value-axis-title">${escapeHtml(axis.valueAxisLabel)}</span>` : ""}</div>`;
   }).join("");
