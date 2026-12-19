@@ -3947,6 +3947,35 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "data-alternating-row-background-color", ResolvePropertyPreview(control.AlternatingRowBackgroundColor, context));
         AppendAttribute(html, "data-selection-background-color", ResolvePropertyPreview(control.SelectionBackgroundColor, context));
         AppendAttribute(html, "data-selection-foreground-color", ResolvePropertyPreview(control.SelectionForegroundColor, context));
+        if (control.ConfiguredUsers.Count > 0 || control.ConfiguredGroups.Count > 0)
+        {
+            var labels = context.CultureInfo?.LCID switch
+            {
+                1031 => new[] { "Benutzer", "Gruppe", "Gruppen" },
+                2052 => new[] { "用户", "组", "用户组" },
+                _ => new[] { "User", "Group", "Groups" }
+            };
+            html.Append(" data-hmi-user-view=\"true\" role=\"region\" aria-label=\"User view\"><div style=\"overflow:auto;height:100%;\">");
+            void Table(IEnumerable<string> titles, IEnumerable<string[]> rows)
+            {
+                html.Append("<table style=\"width:100%;border-collapse:collapse;").Append(content).Append("\"><thead><tr>");
+                foreach (var title in titles)
+                    html.Append("<th style=\"").Append(header).Append("padding:6px;\">").Append(title).Append("</th>");
+                html.Append("</tr></thead><tbody>");
+                foreach (var row in rows)
+                {
+                    html.Append("<tr>");
+                    foreach (var value in row)
+                        html.Append("<td style=\"").Append(grid).Append("padding:6px;\">").Append(WebUtility.HtmlEncode(value)).Append("</td>");
+                    html.Append("</tr>");
+                }
+                html.Append("</tbody></table>");
+            }
+            Table(labels.Take(2), control.ConfiguredUsers.Select(user => new[] { user.Name, user.Group }));
+            Table(labels.Skip(2), control.ConfiguredGroups.Select(group => new[] { group }));
+            html.Append("</div></div>");
+            return;
+        }
         html.Append(" data-hmi-user-view=\"true\" role=\"region\" aria-label=\"User view\"><table style=\"width: 100%; border-collapse: collapse;").Append(content)
             .Append("\"><thead><tr><th style=\"").Append(header).Append("\">User view</th></tr></thead><tbody><tr><td style=\"")
             .Append(grid).Append("text-align: center;\">User view data not loaded</td></tr></tbody></table>");

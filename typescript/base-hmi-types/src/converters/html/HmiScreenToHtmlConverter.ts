@@ -4185,6 +4185,30 @@ function appendUserViewControl(html: string[], control: HmiUserViewControl, cont
   appendAttribute(html, "data-alternating-row-background-color", resolvePropertyPreview(control.alternatingRowBackgroundColor));
   appendAttribute(html, "data-selection-background-color", resolvePropertyPreview(control.selectionBackgroundColor));
   appendAttribute(html, "data-selection-foreground-color", resolvePropertyPreview(control.selectionForegroundColor));
+  if (control.configuredUsers && control.configuredGroups) {
+    html.push(' data-hmi-user-view="true" role="region" aria-label="User view"><div style="overflow:auto;height:100%;">');
+    const culture = context.options.cultureLcid;
+    const labels = culture === 1031 ? ["Benutzer", "Gruppe", "Gruppen"] :
+      culture === 2052 ? ["用户", "组", "用户组"] : ["User", "Group", "Groups"];
+    const startTable = (titles: string[]) => {
+      html.push('<table style="width:100%;border-collapse:collapse;', content.join(""), '"><thead><tr>');
+      for (const title of titles) html.push('<th style="', header.join(""), 'padding:6px;">', title, '</th>');
+      html.push('</tr></thead><tbody>');
+    };
+    startTable(labels.slice(0, 2));
+    for (const user of control.configuredUsers) {
+      html.push('<tr>');
+      for (const text of [user.name, user.group])
+        html.push('<td style="', grid.join(""), 'padding:6px;">', escapeHtml(text), '</td>');
+      html.push('</tr>');
+    }
+    html.push('</tbody></table>');
+    startTable(labels.slice(2));
+    for (const group of control.configuredGroups)
+      html.push('<tr><td style="', grid.join(""), 'padding:6px;">', escapeHtml(group), '</td></tr>');
+    html.push('</tbody></table></div></div>');
+    return;
+  }
   html.push(' data-hmi-user-view="true" role="region" aria-label="User view"><table style="width: 100%; border-collapse: collapse;', content.join(""),
     '"><thead><tr><th style="', header.join(""), '">User view</th></tr></thead><tbody><tr><td style="', grid.join(""),
     'text-align: center;">User view data not loaded</td></tr></tbody></table>');

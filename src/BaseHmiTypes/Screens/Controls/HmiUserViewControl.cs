@@ -4,6 +4,9 @@ namespace BaseHmiTypes.Screens.Controls;
 
 public sealed class HmiUserViewControl : HmiLayoutContainerBase
 {
+    public List<HmiConfiguredUser> ConfiguredUsers { get; } = new();
+    public List<string> ConfiguredGroups { get; } = new();
+
     public HmiUserViewControl() => HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiUserViewControl;
 
     public HmiProperty<HmiColor>? HeaderBackgroundColor { get; set; }

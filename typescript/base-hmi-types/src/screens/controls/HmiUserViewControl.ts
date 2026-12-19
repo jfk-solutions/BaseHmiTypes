@@ -5,6 +5,8 @@ import { HmiObjectType } from "../base/HmiObjectType.js";
 export class HmiUserViewControl extends HmiLayoutContainerBase {
   constructor() { super(); this.hmiObjectType = HmiObjectType.HmiUserViewControl; }
 
+  configuredUsers?: { name: string; group: string }[];
+  configuredGroups?: string[];
   headerBackgroundColor?: HmiProperty<HmiColor>;
   headerForegroundColor?: HmiProperty<HmiColor>;
   headerBorderWidth?: HmiProperty<number>;
