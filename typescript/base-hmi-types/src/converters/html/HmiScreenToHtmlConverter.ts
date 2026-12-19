@@ -4981,6 +4981,12 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
           appendAttribute(html, "data-alarm-action", "auto-scroll");
           appendAttribute(html, "aria-pressed", String(autoScroll));
         }
+        if (button.type === HmiAlarmToolbarButtonType.EditFilter) {
+          appendAttribute(html, "data-alarm-action", "edit-filter");
+          appendAttribute(html, "data-language", String(context.options.cultureLcid ?? 1033));
+          appendAttribute(html, "aria-haspopup", "dialog");
+        }
+        appendAttribute(html, "data-active", resolvePropertyPreview(button.active));
         appendAttribute(html, "data-enabled", resolvePropertyPreview(button.enabled));
         if (resolveStaticValue(alarmControl.showToolbarTooltips, context, tryConvertFaceplateBooleanValue) !== false)
           appendAttribute(html, "title", button.tooltip?.getDisplayText(context.options.cultureLcid));

@@ -4743,6 +4743,13 @@ public partial class HmiScreenToHtmlConverter
                         AppendAttribute(html, "data-alarm-action", "auto-scroll");
                         AppendAttribute(html, "aria-pressed", autoScroll ? "true" : "false");
                     }
+                    if (button.Type == HmiAlarmToolbarButtonType.EditFilter)
+                    {
+                        AppendAttribute(html, "data-alarm-action", "edit-filter");
+                        AppendAttribute(html, "data-language", (context.CultureInfo?.LCID ?? 1033).ToString(CultureInfo.InvariantCulture));
+                        AppendAttribute(html, "aria-haspopup", "dialog");
+                    }
+                    AppendAttribute(html, "data-active", ResolvePropertyPreview(button.Active, context));
                     AppendAttribute(html, "data-enabled", ResolvePropertyPreview(button.Enabled, context));
                     if (alarmControl.ShowToolbarTooltips is null || ResolveStaticValue(alarmControl.ShowToolbarTooltips, context))
                         AppendAttribute(html, "title", button.Tooltip?.GetDisplayText(context.CultureInfo));

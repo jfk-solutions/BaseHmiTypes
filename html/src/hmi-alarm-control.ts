@@ -1,7 +1,9 @@
+import { editAlarmFilter } from "./alarm-filter-editor.js";
 import type { HmiAlarmDisplayData } from "../../typescript/base-hmi-types/dist/screens/controls/HmiAlarmDisplayData.js";
 
 /** Presentation only: the host owns filtering, acquisition, alarm state and acknowledgement. */
 export class HmiAlarmControlElement extends HTMLElement {
+  private filterDialog?: HTMLDialogElement;
   private snapshot?: HmiAlarmDisplayData;
   private followedAlarmKey?: string;
   private unloadedRow?: HTMLTableRowElement;
@@ -33,8 +35,15 @@ export class HmiAlarmControlElement extends HTMLElement {
     });
     this.addEventListener("click", event => {
       if (!(event.target instanceof Element)) return;
+      const command = event.target.closest<HTMLButtonElement>("button[data-button-type]:enabled")?.dataset.buttonType;
+      if (command && this.snapshot && this.runListCommand(command)) return;
       const action = event.target.closest<HTMLButtonElement>("[data-alarm-action]");
       if (action && !action.disabled) {
+        if (action.dataset.alarmAction === "edit-filter") {
+          if (!this.filterDialog?.open)
+            this.filterDialog = editAlarmFilter(this, this.snapshot?.operatorFilter, Number(action.dataset.language));
+          return;
+        }
         if (action.dataset.alarmAction === "auto-scroll") {
           this.toggleAutoScroll();
           return;
@@ -86,6 +95,38 @@ export class HmiAlarmControlElement extends HTMLElement {
     }
   }
 
+  private runListCommand(command: string): boolean {
+    const data = this.snapshot!;
+    if (command === "AcknowledgeVisible") {
+      const keys = data.rows.filter(row => row.canAcknowledge).map(row => row.key);
+      if (keys.length && this.dataset.readOnlyMode !== "true")
+        this.dispatchEvent(new CustomEvent("hmi-alarm-action", {
+          bubbles: true, composed: true, detail: { action: "acknowledge-visible", keys }
+        }));
+      return true;
+    }
+    const last = data.rows.length - 1;
+    const index = data.rows.findIndex(row => data.selectedKeys?.includes(row.key));
+    let next: number;
+    switch (command) {
+      case "FirstAlarm": next = 0; break;
+      case "PreviousAlarm": next = index < 0 ? last : Math.max(0, index - 1); break;
+      case "NextAlarm": next = Math.min(last, index + 1); break;
+      case "LastAlarm": next = last; break;
+      default: return false;
+    }
+    const row = data.rows[next];
+    if (!row) return true;
+    if (this.dataset.autoScroll === "true") this.toggleAutoScroll();
+    data.selectedKeys = [row.key];
+    this.refresh();
+    this.revealAlarm(row.key);
+    this.dispatchEvent(new CustomEvent("hmi-alarm-select", {
+      bubbles: true, composed: true, detail: { keys: [row.key] }
+    }));
+    return true;
+  }
+
   private revealAlarm(key: string): void {
     const row = Array.from(this.querySelectorAll<HTMLTableRowElement>("tbody tr[data-alarm-key]"))
       .find(row => row.dataset.alarmKey === key);
@@ -115,7 +156,7 @@ export class HmiAlarmControlElement extends HTMLElement {
         handle.setAttribute("aria-valuenow", String(handle.closest("th")?.offsetWidth ?? 0));
     });
   }
-  disconnectedCallback(): void { this.layoutResizeObserver?.disconnect(); }
+  disconnectedCallback(): void { this.layoutResizeObserver?.disconnect(); this.filterDialog?.close(); }
   /** Reapply the process image after a host updates static layout or binding properties. */
   refresh(): void {
     const table = this.querySelector<HTMLTableElement>("table.hmi-alarm-table");
@@ -156,8 +197,18 @@ export class HmiAlarmControlElement extends HTMLElement {
     if (completeRows === "true")
       this.completeEmptyRows(table, body, template, height);
     updateAlarmColumnFill(table);
+    for (const button of this.querySelectorAll<HTMLButtonElement>(".hmi-alarm-toolbar button[data-button-type]")) {
+      const available = button.dataset.enabled !== "false" && button.dataset.active !== "false";
+      if (button.dataset.buttonType === "EditFilter") {
+        button.disabled = !available || !this.snapshot;
+        button.setAttribute("aria-pressed", String(!!this.snapshot?.operatorFilter));
+      } else if (button.dataset.buttonType === "AcknowledgeVisible")
+        button.disabled = !available || this.dataset.readOnlyMode === "true" || !this.snapshot?.rows.some(row => row.canAcknowledge);
+      else if (["FirstAlarm", "PreviousAlarm", "NextAlarm", "LastAlarm"].includes(button.dataset.buttonType!))
+        button.disabled = !available || !this.snapshot?.rows.length;
+    }
     for (const button of this.querySelectorAll<HTMLButtonElement>('button[data-alarm-action="acknowledge"]'))
-      button.disabled = button.dataset.enabled === "false" || this.dataset.readOnlyMode === "true" || !(this.snapshot?.rows ?? []).some(row => this.snapshot!.selectedKeys?.includes(row.key) && row.canAcknowledge);
+      button.disabled = button.dataset.enabled === "false" || button.dataset.active === "false" || this.dataset.readOnlyMode === "true" || !(this.snapshot?.rows ?? []).some(row => this.snapshot!.selectedKeys?.includes(row.key) && row.canAcknowledge);
   }
 
   private availableRowHeight(table: HTMLTableElement): number {
