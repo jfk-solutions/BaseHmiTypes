@@ -1270,9 +1270,13 @@ public class HmiScreenToHtmlConverterTests
         StringAssert.Contains(html, "data-alternate-image-name=\"pump-warning.svg\"");
         StringAssert.Contains(html, "data-image-blink-rate=\"Fast\"");
         StringAssert.Contains(html, "background-color: #112233;");
-        StringAssert.Contains(html, "<img src=\"data:image/svg+xml,%3Csvg%2F%3E\" alt=\"Running\" class=\"hmi-symbolic-image-base\"");
+        var baseImage = System.Text.RegularExpressions.Regex.Match(html, "<img [^>]*class=\"hmi-symbolic-image-base\"[^>]*>").Value;
+        StringAssert.Contains(baseImage, "src=\"data:image/svg+xml,%3Csvg%2F%3E\"");
+        StringAssert.Contains(baseImage, "alt=\"Running\"");
         StringAssert.Contains(html, "animation: hmi-symbolic-base-flash 0.5s steps(1, end) infinite;");
-        StringAssert.Contains(html, "<img src=\"data:image/svg+xml,%3Csvg%20id%3D%22warning%22%2F%3E\" alt=\"Running\" class=\"hmi-symbolic-image-alternate\"");
+        var alternateImage = System.Text.RegularExpressions.Regex.Match(html, "<img [^>]*class=\"hmi-symbolic-image-alternate\"[^>]*>").Value;
+        StringAssert.Contains(alternateImage, "src=\"data:image/svg+xml,%3Csvg%20id%3D%22warning%22%2F%3E\"");
+        StringAssert.Contains(alternateImage, "alt=\"Running\"");
         StringAssert.Contains(html, "animation: hmi-symbolic-alternate-flash 0.5s steps(1, end) infinite;");
         Assert.IsFalse(html.Contains("<select id=\"PumpState\"", StringComparison.Ordinal));
     }

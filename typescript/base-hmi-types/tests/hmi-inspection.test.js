@@ -520,9 +520,13 @@ test("HTML conversion renders a symbolic IO field image state", async () => {
   assert.match(html, /data-alternate-image-name="pump-warning.svg"/);
   assert.match(html, /data-image-blink-rate="Fast"/);
   assert.match(html, /background-color: #112233;/);
-  assert.match(html, /<img src="data:image\/svg\+xml,%3Csvg%2F%3E" alt="Running" class="hmi-symbolic-image-base"/);
+  const baseImage = html.match(/<img [^>]*class="hmi-symbolic-image-base"[^>]*>/)?.[0] ?? "";
+  assert.ok(baseImage.includes('src="data:image/svg+xml,%3Csvg%2F%3E"'));
+  assert.ok(baseImage.includes('alt="Running"'));
   assert.match(html, /animation: hmi-symbolic-base-flash 0.5s steps\(1, end\) infinite;/);
-  assert.match(html, /<img src="data:image\/svg\+xml,%3Csvg%20id%3D%22warning%22%2F%3E" alt="Running" class="hmi-symbolic-image-alternate"/);
+  const alternateImage = html.match(/<img [^>]*class="hmi-symbolic-image-alternate"[^>]*>/)?.[0] ?? "";
+  assert.ok(alternateImage.includes('src="data:image/svg+xml,%3Csvg%20id%3D%22warning%22%2F%3E"'));
+  assert.ok(alternateImage.includes('alt="Running"'));
   assert.match(html, /animation: hmi-symbolic-alternate-flash 0.5s steps\(1, end\) infinite;/);
   assert.doesNotMatch(html, /<select id="PumpState"/);
 });
