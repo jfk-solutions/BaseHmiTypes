@@ -11,6 +11,20 @@ namespace BaseHmiTypes.Tests;
 public class GaugeNeedleHtmlTests
 {
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task CenteredDialIsOptIn(bool centered)
+    {
+        var gauge = new HmiGauge { CenteredDial = centered, Width = 200, Height = 200 };
+        var screen = new HmiScreen();
+        var layer = new HmiLayer();
+        screen.Layers.Add(layer);
+        layer.Items.Add(gauge);
+        var html = await new HmiScreenToHtmlConverter().ConvertAsync(screen);
+        Assert.AreEqual(centered, html.Contains(" data-centered-dial", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     [DataRow(false, false, false)] [DataRow(false, false, true)]
     [DataRow(false, true, false)] [DataRow(false, true, true)]
     [DataRow(true, false, false)] [DataRow(true, false, true)]

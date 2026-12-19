@@ -7047,6 +7047,7 @@ function appendDynamicSvg(html: string[], dynamicSvg: HmiDynamicSvg, context: Hm
 
 function appendGauge(html: string[], gauge: HmiGauge, context: HmiHtmlConvertContext): void {
   html.push("<hmi-gauge");
+  if (gauge.centeredDial) html.push(" data-centered-dial");
   appendCommonAttributes(html, gauge, context);
   appendStaticAttribute(html, "background-color", context.effectiveProperties.resolve(gauge, "BackgroundColor", gauge.backgroundColor));
   appendStaticAttribute(html, "value", gauge.value);

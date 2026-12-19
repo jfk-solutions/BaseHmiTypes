@@ -6698,6 +6698,7 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendGauge(StringBuilder html, HmiGauge gauge, HmiHtmlConvertContext context)
     {
         html.Append("<hmi-gauge");
+        if (gauge.CenteredDial) html.Append(" data-centered-dial");
         AppendCommonAttributes(html, gauge, context);
         AppendStaticAttribute(html, "background-color", context.EffectiveProperties.Resolve(gauge, nameof(HmiPaintedScreenItemBase.BackgroundColor), gauge.BackgroundColor));
         AppendStaticAttribute(html, "value", gauge.Value);

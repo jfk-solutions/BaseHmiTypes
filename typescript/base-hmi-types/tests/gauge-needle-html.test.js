@@ -12,3 +12,14 @@ for(const width of [false,true])for(const color of [false,true])for(const tagged
     assert.equal(element.includes('needle-color="rgba(255,0,0,0.502)"'),color);
   });
 }
+
+test('centered dial is opt-in', async () => {
+  for (const centeredDial of [true, false]) {
+    const gauge = Object.assign(new HmiGauge(), { centeredDial, width: staticProperty(200), height: staticProperty(200) });
+    const screen = new HmiScreen(), layer = new HmiLayer();
+    screen.layers.push(layer);
+    layer.items.push(gauge);
+    const html = await new HmiScreenToHtmlConverter().convertAsync(screen);
+    assert.equal(html.includes(' data-centered-dial'), centeredDial);
+  }
+});

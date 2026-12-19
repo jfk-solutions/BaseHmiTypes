@@ -410,6 +410,8 @@ export class HmiGauge extends BaseCustomWebComponentConnectedReady {
     if (!(svg instanceof SVGSVGElement))
       return;
 
+    // A circular dial can be combined with concentric masks in the host faceplate.
+    svg.setAttribute("viewBox", this.hasAttribute("data-centered-dial") ? "0 5 100 100" : "0 0 100 100");
     const begin = this.beginValue;
     const end = this.endValue === begin ? begin + 1 : this.endValue;
     const range = end - begin;
@@ -483,7 +485,7 @@ export class HmiGauge extends BaseCustomWebComponentConnectedReady {
       parts.push(this.renderTick(angle, 38 - majorLength, 38, this.majorTicksBold ? 1.4 : 0.7));
 
       const value = begin + range * (division / divisionCount);
-      const labelPoint = polarPoint(50, 55, 44.5, angle);
+      const labelPoint = polarPoint(50, 55, this.hasAttribute("data-centered-dial") ? 41 : 44.5, angle);
       if (!this.hideTickLabels && division % labelInterval === 0) {
         parts.push(
           `<text x="${formatNumber(labelPoint.x)}" y="${formatNumber(labelPoint.y)}" ${labelStyle}>${this.formatTickLabel(value)}</text>`,

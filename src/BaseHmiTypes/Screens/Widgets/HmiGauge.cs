@@ -4,6 +4,9 @@ namespace BaseHmiTypes.Screens.Widgets;
 
 public class HmiGauge : HmiScaleWidgetBase
 {
+    /// <summary>Keep the dial concentric with surrounding circular faceplate graphics.</summary>
+    public bool CenteredDial { get; set; }
+
     public HmiGauge()
     {
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiGauge;
