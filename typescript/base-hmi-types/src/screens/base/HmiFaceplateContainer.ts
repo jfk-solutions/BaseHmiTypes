@@ -3,6 +3,7 @@ import { HmiObjectType } from "./HmiObjectType.js";
 import { HmiFaceplateInterfaceValue } from "./HmiFaceplateInterfaceValue.js";
 
 export class HmiFaceplateContainer extends HmiContainerBase {
+  fitToContainer?: boolean;
   faceplateId?: string;
   faceplateName?: string;
   faceplateVersion?: string;

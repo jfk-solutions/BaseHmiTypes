@@ -149,10 +149,14 @@ export interface HmiTagProperty<T> extends HmiDynamicProperty<T> {
 export interface HmiFaceplateInterfaceProperty<T> extends HmiProperty<T> {
   readonly kind: HmiPropertyKind.FaceplateInterface;
   interfaceName?: string;
+  /** Optional value mapping applied after the instance supplies its input. */
+  valueConverter?: HmiValueConverter;
 }
 
 export interface HmiScriptProperty<T> extends HmiDynamicProperty<T> {
   async?: boolean;
+  /** A property function evaluated with the value and quality of a single tag. */
+  tagInput?: { name: string; result: "ColorRef" | "Boolean" | "Number" };
   globalDefinitionAreaScriptCode?: string;
   /** Optional callable signature; script is the editable body. */
   functionName?: string;

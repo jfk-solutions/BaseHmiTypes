@@ -23,6 +23,8 @@ export class HmiTag implements IHmiObject {
   parentId?: string;
   parentType?: number;
   initialValue?: string;
+  /** Derived fallback only for isolated signal memory without an engineering start value. */
+  simulationDefault?: string;
   minimumValue?: number;
   maximumValue?: number;
   scale?: number;

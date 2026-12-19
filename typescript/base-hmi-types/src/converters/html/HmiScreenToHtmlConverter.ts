@@ -606,7 +606,8 @@ export class HmiScreenToHtmlConverter {
       : await context.references.resolveFaceplateAsync(faceplateContainer, signal);
 
     html.push("<div");
-    appendCommonAttributes(html, faceplateContainer, context);
+    const fit = faceplateContainer.fitToContainer === true;
+    appendCommonAttributes(html, faceplateContainer, context, true, fit ? "overflow:hidden;" : null);
     html.push(">");
     if (!resolved) {
       html.push("<div");
@@ -614,8 +615,18 @@ export class HmiScreenToHtmlConverter {
       html.push(">", escapeHtml(faceplateContainer.faceplateName ?? faceplateContainer.faceplateId ?? "Missing faceplate"), "</div>");
     } else {
       const childContext = context.withFaceplateInterfaceValues(faceplateContainer.interfaceValues, resolved.interfaceProperties);
+      const width = getStaticValueOrDefault(faceplateContainer.width, 0);
+      const height = getStaticValueOrDefault(faceplateContainer.height, 0);
+      const nativeWidth = getStaticValueOrDefault(resolved.width, 0);
+      const nativeHeight = getStaticValueOrDefault(resolved.height, 0);
+      const scale = fit && width > 0 && height > 0 && nativeWidth > 0 && nativeHeight > 0 &&
+        (width !== nativeWidth || height !== nativeHeight);
+      if (scale) {
+        html.push(`<div style="transform-origin:top left;transform:scale(${toCss(width / nativeWidth)},${toCss(height / nativeHeight)});">`);
+      }
       html.push(await this.convertCoreAsync(resolved, project, childContext, false, screenStack,
         `${key}/faceplate`, includeInspectionAttributes, signal));
+      if (scale) html.push("</div>");
     }
     html.push("</div>");
   }
