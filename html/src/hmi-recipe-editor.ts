@@ -1,3 +1,5 @@
+import { panelPickerStyle } from "./panel-picker-style.js";
+
 interface RecipeData {
   recipes: string[];
   records: string[];
@@ -33,6 +35,7 @@ export class HmiRecipeEditor extends HTMLElement {
       label{display:grid;grid-template-columns:1fr 1fr;align-items:center;padding:3px 5px;gap:4px;overflow-wrap:anywhere}
       label:nth-child(odd){background:rgb(127 127 127 / 12%)}
       footer{justify-content:end}
+      ${panelPickerStyle}
     </style><header></header><main></main><footer></footer>`;
     const header = this.root.querySelector("header")!;
     const select = (name:string, action:string, list:string[], current?:string) => {

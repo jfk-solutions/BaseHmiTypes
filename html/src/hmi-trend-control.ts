@@ -1,3 +1,4 @@
+import { panelPickerStyle } from "./panel-picker-style.js";
 import { summarizeTrendSamples } from "./trend-statistics.js";
 import { downloadTrendCsv, formatFunctionTrendCsv, formatTrendCsv, trendCsvFileName } from "./trend-csv.js";
 
@@ -1991,6 +1992,7 @@ export class HmiTrendControl extends HTMLElement {
           border-radius: 4px;
           background: #858d98;
         }
+        ${panelPickerStyle}
       </style>
       <div class="frame"${selectedTimeAxis ? ` data-time-axis="${escapeHtml(selectedTimeAxis.name)}"` : ""}>
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}

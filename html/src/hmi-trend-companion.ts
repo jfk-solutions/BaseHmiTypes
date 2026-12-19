@@ -1,3 +1,4 @@
+import { panelPickerStyle } from "./panel-picker-style.js";
 import { formatTimeLabel, HmiTrendControl, type TrendCompanionAppearance, type TrendCompanionFormat } from "./hmi-trend-control.js";
 import { downloadTrendCsv, formatTableCsv, trendCsvFileName } from "./trend-csv.js";
 
@@ -593,6 +594,7 @@ export class HmiTrendCompanion extends HTMLElement {
       .separator{border-inline-start:1px solid currentColor;height:1.2em;margin-inline:.2em}
       dialog{color:CanvasText;background:Canvas;font:14px/1.4 system-ui,sans-serif}
       dialog label{display:grid;gap:.4rem}dialog footer{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.8rem}
+        ${panelPickerStyle}
       </style>${bottom ? "" : toolbar}<table aria-label="${title}"${interactiveSelection ? ` role="grid" aria-multiselectable="${selectionType === "2"}"` : ""}><caption>${title}${this.getAttribute('source-control-name') ? ` · ${escape(this.getAttribute('source-control-name'))}` : ''}</caption><thead class="head"><tr>${rowLabelHeading}${selectHeading}${headings}</tr></thead><tbody>${body || `<tr><td class="empty" colspan="${columnCount}">No trend evaluation data</td></tr>`}</tbody></table>${bottom ? toolbar : ""}`;
     const table = this.root.querySelector?.("table");
     if (!table) return;
