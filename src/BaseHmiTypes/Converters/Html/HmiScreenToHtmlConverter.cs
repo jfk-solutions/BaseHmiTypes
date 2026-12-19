@@ -985,7 +985,7 @@ public partial class HmiScreenToHtmlConverter
         HmiScreenBase? resolved,
         HmiHtmlConvertContext context)
     {
-        var style = new StringBuilder();
+        var style = new StringBuilder("isolation: isolate;");
         var fitScreen = ResolveStaticValue(screenWindow.FitScreenToWindow, context);
         var fitWindow = ResolveStaticValue(screenWindow.FitWindowToScreen, context);
         var showScrollBars = ResolveStaticValue(screenWindow.ShowScrollBars, context);

@@ -964,7 +964,7 @@ function createScreenWindowStyle(screenWindow: HmiScreenWindow, resolved: HmiScr
   const fitWindow = getStaticValueOrDefault(screenWindow.fitWindowToScreen, false);
   const showScrollBars = getStaticValueOrDefault(screenWindow.showScrollBars, false);
   const zoom = getScreenWindowZoom(screenWindow, context);
-  let style = "";
+  let style = "isolation: isolate;";
   if (fitWindow && !fitScreen && resolved !== undefined) {
     const contentWidth = getScreenWindowContentExtent(getStaticValueOrDefault(resolved.width, 0), screenWindow.offsetLeft, context);
     const contentHeight = getScreenWindowContentExtent(getStaticValueOrDefault(resolved.height, 0), screenWindow.offsetTop, context);
