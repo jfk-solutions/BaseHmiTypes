@@ -1,3 +1,4 @@
+import { downloadTrendCsv, formatTableCsv } from "./trend-csv.js";
 import { editAlarmFilter } from "./alarm-filter-editor.js";
 import type { HmiAlarmDisplayData } from "../../typescript/base-hmi-types/dist/screens/controls/HmiAlarmDisplayData.js";
 
@@ -97,6 +98,25 @@ export class HmiAlarmControlElement extends HTMLElement {
 
   private runListCommand(command: string): boolean {
     const data = this.snapshot!;
+    if (command === "Print" || command === "ExportCsv") {
+      const table = this.querySelector<HTMLTableElement>("table.hmi-alarm-table");
+      if (!table || !data.rows.length) return true;
+      const records = [...table.querySelectorAll<HTMLTableRowElement>("tbody tr[data-alarm-key]")];
+      if (!records.length) return true;
+      const rows = records.map(row => [...row.cells].map(cell => cell.textContent ?? ""));
+      const headings = [...records[0].cells].map((cell, index) => {
+        const heading = table.tHead?.rows[0]?.cells[index]?.cloneNode(true) as HTMLElement | undefined;
+        heading?.querySelectorAll("[data-alarm-sort-label]").forEach(node => node.remove());
+        return heading?.textContent?.trim() || cell.dataset.columnSourceType || cell.dataset.columnType || "";
+      });
+      if (command === "ExportCsv")
+        downloadTrendCsv(this, "hmi-alarm-export", "alarms", formatTableCsv(headings, rows));
+      else
+        this.dispatchEvent(new CustomEvent("hmi-alarm-print", {
+          bubbles: true, composed: true, detail: { headings, rows }
+        }));
+      return true;
+    }
     if (command === "AcknowledgeVisible") {
       const keys = data.rows.filter(row => row.canAcknowledge).map(row => row.key);
       if (keys.length && this.dataset.readOnlyMode !== "true")
@@ -204,7 +224,7 @@ export class HmiAlarmControlElement extends HTMLElement {
         button.setAttribute("aria-pressed", String(!!this.snapshot?.operatorFilter));
       } else if (button.dataset.buttonType === "AcknowledgeVisible")
         button.disabled = !available || this.dataset.readOnlyMode === "true" || !this.snapshot?.rows.some(row => row.canAcknowledge);
-      else if (["FirstAlarm", "PreviousAlarm", "NextAlarm", "LastAlarm"].includes(button.dataset.buttonType!))
+      else if (["Print", "ExportCsv", "FirstAlarm", "PreviousAlarm", "NextAlarm", "LastAlarm"].includes(button.dataset.buttonType!))
         button.disabled = !available || !this.snapshot?.rows.length;
     }
     for (const button of this.querySelectorAll<HTMLButtonElement>('button[data-alarm-action="acknowledge"]'))
