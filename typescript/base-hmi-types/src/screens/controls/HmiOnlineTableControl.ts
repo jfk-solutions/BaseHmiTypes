@@ -108,6 +108,7 @@ export class HmiOnlineTableCellValue {
 }
 
 export interface HmiOnlineTableToolbarButton {
+  editing?: boolean | undefined;
   sourceId?: number | undefined;
   name?: string | undefined;
   exportsData?: boolean | undefined;

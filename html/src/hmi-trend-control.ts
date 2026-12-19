@@ -265,6 +265,7 @@ export class HmiTrendControl extends HTMLElement {
   private readonly trendVisibility = new Map<number, boolean>();
   private trendSelectionEditor?: HTMLDialogElement;
   private zoomMode?: TrendZoomMode;
+  private lastActivation?: number;
   private zoomArea?: TrendZoomArea;
   private zoomDrag?: TrendZoomDrag;
   private zoomPoints?: TrendPlotPoint[];
@@ -1277,11 +1278,28 @@ export class HmiTrendControl extends HTMLElement {
 
   connectedCallback(): void {
     this.render();
+    this.scheduleToolbarAction();
+  }
+
+  private scheduleToolbarAction(): void {
+    // Let the host finish synchronizing the data and axes before acting on them.
+    queueMicrotask(() => {
+      if (!this.isConnected) return;
+      const button = parseToolbarButtons(this).find(item => typeof item.activation === "number");
+      if (!button || typeof button.activation !== "number" || button.activation === this.lastActivation) return;
+      this.lastActivation = button.activation;
+      if (button.enabled === false || button.active === false) return;
+      if (isTrendZoomCommand(button.zoomCommand)) this.toggleZoom(button.zoomCommand);
+      else if (button.selectsTimeRange === true) this.openTimeRangeEditor();
+      else if (button.exportsData === true) this.exportTrendData();
+      else if (button.togglesDisplayUpdate === true) this.toggleDisplayUpdate();
+    });
   }
 
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue)
       return;
+    if (name === "toolbar-buttons") this.scheduleToolbarAction();
     if (name === "archive-data" && !this.selectedTimeRange) return;
     if (name === "xy-runtime-data" && this.pausedFunctionTrendData !== undefined) return;
     if (name === "runtime-data") {

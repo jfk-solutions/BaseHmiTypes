@@ -70,6 +70,7 @@ public sealed record HmiOnlineTableToolbarButton(
     HmiMultilingualText? Text, HmiMultilingualText? Tooltip)
 {
     public bool ExportsData { get; init; }
+    public bool Editing { get; init; }
     public HmiProperty<bool>? Enabled { get; init; }
     public HmiProperty<bool>? Active { get; init; }
 }

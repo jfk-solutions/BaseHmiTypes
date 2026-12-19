@@ -3360,6 +3360,7 @@ public partial class HmiScreenToHtmlConverter
     {
         var culture = context.CultureInfo;
         var rows = context.Options.OnlineTableRows?.Invoke(control);
+        var editing = control.ToolbarButtons.Any(button => button.Editing);
         var showRowLabels = rows is not null && control.ShowRowLabels is not null && ResolveStaticValue(control.ShowRowLabels, context);
         var columns = control.Columns.Where(column => column.IsTimeColumn).ToList();
         var valuesByTime = control.Columns.Where(column => !column.IsTimeColumn)
@@ -3610,6 +3611,11 @@ public partial class HmiScreenToHtmlConverter
                     if (TryGetStaticValue(column.Alignment, out var alignment))
                         style.Append("text-align:").Append(ToCss(alignment)).Append(';');
                     html.Append("<td");
+                    if (editing && !column.IsTimeColumn && !ResolveStaticValue(column.HideText, context))
+                    {
+                        html.Append(" contenteditable=\"plaintext-only\" spellcheck=\"false\"");
+                        style.Append("outline:1px dashed currentColor;outline-offset:-2px;cursor:text;");
+                    }
                     if (trackStatusCell)
                     {
                         AppendAttribute(html, "data-online-table-cell", columnNumber.ToString(CultureInfo.InvariantCulture));
@@ -7770,6 +7776,7 @@ public partial class HmiScreenToHtmlConverter
         {
             var properties = new List<string>();
             AddTrendJsonNumber(properties, "controlId", button.ControlId);
+            AddTrendJsonNumber(properties, "activation", button.Activation);
             if (button.TogglesValueRuler)
                 AddTrendJsonBoolean(properties, "togglesValueRuler", true);
             if (button.TogglesStatisticsRulers)

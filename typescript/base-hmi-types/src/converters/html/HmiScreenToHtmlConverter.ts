@@ -3306,6 +3306,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   const culture = context.options.cultureLcid;
   const flag = (property: HmiProperty<boolean> | undefined) => resolveStaticValue(property, context, tryConvertFaceplateBooleanValue);
   const rows = context.options.onlineTableRows?.(control);
+  const editing = control.toolbarButtons.some(button => button.editing === true);
   const showRowLabels = rows !== undefined && flag(control.showRowLabels) === true;
   const times = control.columns.filter(column => column.isTimeColumn);
   const valuesByTime = new Map<string | undefined, HmiOnlineTableColumn[]>();
@@ -3514,6 +3515,10 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
         const alignment = getStaticValue(column.alignment);
         if (alignment !== undefined) style.push(`text-align:${horizontalAlignmentToCss(alignment)};`);
         html.push("<td");
+        if (editing && !column.isTimeColumn && flag(column.hideText) !== true) {
+          html.push(' contenteditable="plaintext-only" spellcheck="false"');
+          style.push("outline:1px dashed currentColor;outline-offset:-2px;cursor:text;");
+        }
         if (trackStatusCell) {
           appendAttribute(html, "data-online-table-cell", String(columnIndex + 1));
           appendAttribute(html, "tabindex", index === 0 && columnIndex === 0 ? "0" : "-1");
@@ -7264,6 +7269,7 @@ function formatTrendToolbarButtons(buttons: readonly HmiTrendControlBase["toolba
   if (buttons.length === 0) return undefined;
   return JSON.stringify(buttons.map(button => ({
     controlId: button.controlId,
+    activation: button.activation,
     togglesValueRuler: button.togglesValueRuler ? true : undefined,
     togglesStatisticsRulers: button.togglesStatisticsRulers ? true : undefined,
     calculatesStatistics: button.calculatesStatistics ? true : undefined,
