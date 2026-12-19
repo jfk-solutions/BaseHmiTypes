@@ -226,3 +226,39 @@ select[data-hmi-list-divider] > option + option {
 img[data-hmi-image-src]:not([src]):not([srcset]) {
   visibility: hidden;
 }
+
+dialog.hmi-filter-editor {
+  font: 14px/1.4 system-ui, sans-serif;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid GrayText;
+  border-radius: 8px;
+  padding: 1em;
+  width: min(24em, 83vw);
+  box-shadow: 0 8px 28px #0003;
+}
+
+.hmi-filter-editor::backdrop { background: #10182065; }
+.hmi-filter-editor strong { font-size: 1.15em; }
+.hmi-filter-editor label { display: block; margin-top: .75em; }
+.hmi-filter-editor input { accent-color: Highlight; margin-inline-end: .5em; }
+.hmi-filter-editor input[type=text] {
+  display: block;
+  padding: .35em;
+  margin-top: .2em;
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+.hmi-filter-editor footer { display: flex; flex-wrap: wrap; margin-top: 1em; gap: .45em; }
+.hmi-filter-editor button {
+  font: inherit;
+  padding: .35em .65em;
+  border: 1px solid GrayText;
+  border-radius: 4px;
+}
+.hmi-filter-editor button:first-child { margin-inline-end: auto; }
+.hmi-filter-editor button:last-child, button[data-alarm-action="edit-filter"][aria-pressed=true] {
+  background: Highlight !important;
+  color: HighlightText !important;
+}

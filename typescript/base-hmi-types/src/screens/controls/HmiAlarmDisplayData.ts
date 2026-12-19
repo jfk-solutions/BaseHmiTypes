@@ -7,7 +7,15 @@ export interface HmiAlarmDisplayRow {
   canAcknowledge?: boolean;
   cells: Readonly<Record<string, string>>;
 }
+/** Additional per-view restrictions entered by the operator. Text is literal, never SQL. */
+export interface HmiAlarmOperatorFilter {
+  text: string;
+  alarmClass: string;
+  activeOnly: boolean;
+  unacknowledgedOnly: boolean;
+}
 export interface HmiAlarmDisplayData {
+  operatorFilter?: HmiAlarmOperatorFilter;
   rows: readonly HmiAlarmDisplayRow[];
   selectedKeys?: readonly string[];
 }
