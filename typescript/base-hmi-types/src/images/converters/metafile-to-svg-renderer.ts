@@ -638,6 +638,7 @@ export class MetafileToSvgRenderer {
           addWmfObject(objects, {
             kind: 'pen',
             width: Math.max(1, Math.abs(i16(bytes, p + 2))),
+            logicalWidth: Math.abs(i16(bytes, p + 2)),
             color: colorRef(bytes, p + 6),
             none: u16(bytes, p) === 5,
           });
@@ -2730,6 +2731,8 @@ function usesNativeCosmeticDashes(state:DrawState):boolean {return !!state.pen.c
 function strokeAttrs(state: DrawState): string {
   if (state.pen.none) return 'stroke="none"';
   const width=strokeDeviceWidth(state);let attributes = `stroke="${state.pen.color}" stroke-width="${width}"`;
+  // A zero-width GDI pen stays one device pixel wide at any drawing scale.
+  if (state.pen.logicalWidth === 0) attributes += ' vector-effect="non-scaling-stroke"';
   const cap=state.pen.lineCap??(state.pen.logicalWidth!==undefined&&width>1?'round':undefined),join=state.pen.lineJoin??(state.pen.logicalWidth!==undefined&&width>1?'round':undefined);
   if (cap !== undefined) attributes += ` stroke-linecap="${cap}"`;
   if (join !== undefined) attributes += ` stroke-linejoin="${join}"`;

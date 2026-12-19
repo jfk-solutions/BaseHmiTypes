@@ -13,6 +13,18 @@ namespace BaseHmiTypes.Tests;
 public class MetafileRoundRectTests
 {
     private static XElement Svg(byte[] bytes,string format=".emf")=>XDocument.Parse(new MetafileToSvgRenderer().Render(bytes,format)!).Root!;
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
+    public void CosmeticOutlineRetainsOneDevicePixel(int width)
+    {
+        var bytes = Wmf(WmfRecord(0x02fa, 0, (short)width, 0, 0, 0), WmfRecord(0x012d, 0),
+            WmfRecord(0x061c, 20, 10, 35, 35, 5, 5));
+        var shape = Svg(bytes, ".wmf").Descendants().Single(element => element.Name.LocalName == "path");
+        Assert.AreEqual(width == 0 ? "non-scaling-stroke" : null, shape.Attribute("vector-effect")?.Value);
+    }
+
     private static XElement Shape(params byte[][] records)=>Svg(Emf(records)).Elements().Single(e=>e.Name.LocalName=="path");
     [TestMethod] [DataRow(false)] [DataRow(true)]
     public void DrawsSelectedObjectsDirectlyOrInPath(bool active)

@@ -26,6 +26,14 @@ test('RoundRect viewport mapping',()=>assert.ok(shape(record(17,8),record(9,10,1
 for(const count of [0,1,2,3,4,5])test(`RoundRect truncated EMF ignored: ${count}`,()=>assert.equal(elements(emf(record(44,...Array(count).fill(5)))).length,0));
 test('RoundRect clip applied to direct rounded shape',()=>{const b=emf(record(59),round(),record(60),record(67,5),record(44,0,0,39,39,10,10));assert.equal([...render(b).matchAll(/<clipPath\b/g)].length,1);assert.equal(elements(b).at(-1)['clip-path'],'url(#clip1)');});
 for(const [mode,expected] of [[1,'evenodd'],[2,'nonzero']])test(`RoundRect selected fill rule: ${mode}`,()=>assert.equal(shape(record(19,mode),round())['fill-rule'],expected));
+test('WMF cosmetic outlines retain one device pixel when scaled', () => {
+  for (const width of [0, 1, 2]) {
+    const bytes = wmf(wmfRecord(0x02fa, 0, width, 0, 0, 0), wmfRecord(0x012d, 0),
+      wmfRecord(0x061c, 20, 10, 35, 35, 5, 5));
+    const svg = new MetafileToSvgRenderer().render(bytes, '.wmf');
+    assert.equal(svg.includes('vector-effect="non-scaling-stroke"'), width === 0);
+  }
+});
 test('WMF RoundRect native parameter order',()=>assert.ok(elements(wmf(wmfRecord(0x061c,20,10,35,35,5,5)),'.wmf')[0].d.startsWith(prefix)));
 for(const count of [0,1,2,3,4,5])test(`RoundRect truncated WMF ignored: ${count}`,()=>assert.equal(elements(wmf(wmfRecord(0x061c,...Array(count).fill(5))),'.wmf').length,0));
 for(const isWmf of [false,true])test(`RoundRect HTML without source mutation: ${isWmf}`,async()=>{const b=isWmf?wmf(wmfRecord(0x061c,20,10,35,35,5,5)):emf(round()),original=Buffer.from(b),uri='data:image/'+(isWmf?'wmf':'emf')+';base64,'+b.toString('base64'),item=Object.assign(new HmiGraphicView(),{name:'Rounded',source:p(uri)}),screen=new HmiScreen(),layer=new HmiLayer();screen.layers.push(layer);layer.items.push(item);const html=await new HmiScreenToHtmlConverter().convertAsync(screen),match=html.match(/src="data:image\/svg\+xml;charset=utf-8,([^"]+)"/);assert.ok(match);assert.ok(decodeURIComponent(match[1]).includes(prefix));assert.equal(item.source.staticValue,uri);assert.deepEqual(b,original);});

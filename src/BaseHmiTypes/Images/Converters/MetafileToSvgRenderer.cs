@@ -549,7 +549,14 @@ public sealed class MetafileToSvgRenderer
                         OffsetSelectedClip(I16(bytes, p + 2), I16(bytes, p), state, defs, ref clipSequence, clipExpansion);
                     break;
                 case META.CreatePenIndirect:
-                    AddWmfObject(objects, new PenObject { Width = Math.Max(1, Math.Abs((int)I16(bytes, p + 2))), Color = ColorRef(bytes, p + 6), None = U16(bytes, p) == 5 });
+                    var logicalWidth = Math.Abs((int)I16(bytes, p + 2));
+                    AddWmfObject(objects, new PenObject
+                    {
+                        Width = Math.Max(1, logicalWidth),
+                        LogicalWidth = logicalWidth,
+                        Color = ColorRef(bytes, p + 6),
+                        None = U16(bytes, p) == 5
+                    });
                     break;
                 case META.CreateBrushIndirect:
                     AddWmfObject(objects, new BrushObject { Color = ColorRef(bytes, p + 2), None = U16(bytes, p) == 1 });
@@ -2356,6 +2363,8 @@ public sealed class MetafileToSvgRenderer
     {
         if (state.Pen.None) return "stroke=\"none\"";
         var width=StrokeDeviceWidth(state);var attributes = $"stroke=\"{state.Pen.Color}\" stroke-width=\"{Number(width)}\"";
+        // A zero-width GDI pen stays one device pixel wide at any drawing scale.
+        if (state.Pen.LogicalWidth == 0) attributes += " vector-effect=\"non-scaling-stroke\"";
         var cap=state.Pen.LineCap??(state.Pen.LogicalWidth is not null&&width>1?"round":null);
         var join=state.Pen.LineJoin??(state.Pen.LogicalWidth is not null&&width>1?"round":null);
         if (cap is not null) attributes += $" stroke-linecap=\"{cap}\"";
