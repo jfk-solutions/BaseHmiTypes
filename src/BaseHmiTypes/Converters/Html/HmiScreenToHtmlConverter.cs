@@ -3076,6 +3076,9 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<time");
         AppendCommonAttributes(html, clock, context, additionalStyle: "display: flex; align-items: center; justify-content: center; overflow: hidden;" + ClockBackgroundOverride(clock, context));
         AppendAttribute(html, "datetime", "2000-01-01T12:34:56");
+        AppendAttribute(html, "data-clock-parts",
+            (showDate ? "D" : "") + (showTime && showHours ? "H" : "") +
+            (showTime && showMinutes ? "M" : "") + (showTime && showSeconds ? "S" : ""));
         AppendAttribute(html, "data-format", ResolveStaticValue(clock.Format, context));
         AppendAttribute(html, "data-time-zone", ResolveStaticValue(clock.TimeZone, context));
         AppendBooleanAttribute(html, "data-analog", clock.Analog is not null && ResolveStaticValue(clock.Analog, context));

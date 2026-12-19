@@ -2832,6 +2832,10 @@ function appendClock(html: string[], clock: HmiClock, context: HmiHtmlConvertCon
     "display: flex; align-items: center; justify-content: center; overflow: hidden;" + clockBackgroundOverride(clock),
   );
   appendAttribute(html, "datetime", "2000-01-01T12:34:56");
+  appendAttribute(html, "data-clock-parts", [
+    showDate ? "D" : "", showTime && showHours ? "H" : "",
+    showTime && showMinutes ? "M" : "", showTime && showSeconds ? "S" : "",
+  ].join(""));
   appendAttribute(html, "data-format", getStaticValue(clock.format));
   appendAttribute(html, "data-time-zone", getStaticValue(clock.timeZone));
   appendBooleanAttribute(html, "data-analog", getStaticValue(clock.analog) === true);
