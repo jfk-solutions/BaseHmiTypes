@@ -742,7 +742,7 @@ export class HmiScreenToHtmlConverter {
     else if (isEmptyCustomWidget)
       html.push(`<div class="hmi-hosted-window-content" style="flex: 1 1 auto; display: grid; place-items: center; min-height: 0; overflow: hidden;">${escapeHtml(getHostedWindowTitle(customWidget!))}</div>`);
     if (container instanceof HmiLayoutContainerBase && container.childCoordinateSpace === HmiChildCoordinateSpace.ScreenAbsolute) {
-      const childContext = context.withPositionOffset(-getStaticValueOrDefault(container.x, 0), -getStaticValueOrDefault(container.y, 0));
+      const childContext = context.withPositionOffset(-(container.childOriginX ?? getStaticValueOrDefault(container.x, 0)), -(container.childOriginY ?? getStaticValueOrDefault(container.y, 0)));
       for (let childIndex = 0; childIndex < items.length; childIndex++) {
         await this.appendItemAsync(
           html,

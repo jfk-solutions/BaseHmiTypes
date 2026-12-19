@@ -553,8 +553,8 @@ public partial class HmiScreenToHtmlConverter
         if (container is HmiLayoutContainerBase { ChildCoordinateSpace: HmiChildCoordinateSpace.ScreenAbsolute } layoutContainer)
         {
             var childContext = context.WithPositionOffset(
-                -layoutContainer.X.GetStaticValueOrDefault(),
-                -layoutContainer.Y.GetStaticValueOrDefault());
+                -(layoutContainer.ChildOriginX ?? layoutContainer.X.GetStaticValueOrDefault()),
+                -(layoutContainer.ChildOriginY ?? layoutContainer.Y.GetStaticValueOrDefault()));
             foreach (var child in itemList)
                 await AppendItemAsync(html, child, project, childContext, screenStack, cancellationToken).ConfigureAwait(false);
         }
