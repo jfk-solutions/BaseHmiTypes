@@ -8,6 +8,7 @@ import "./button-caption-image-layout.js";
 import "./image-color-key.js";
 import "./hmi-fit-text.js";
 import "./hmi-clock.js";
+import "./hmi-recipe-editor.js";
 import "./hmi-gauge.js";
 import "./hmi-toggle-switch.js";
 import "./hmi-trend-control.js";

@@ -9,6 +9,7 @@ public sealed class HmiRecipeControl : HmiControlWindowBase
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiRecipeControl;
     }
 
+    public HmiRecipeViewData? RuntimeData { get; set; }
     public HmiRecipeViewKind ViewKind { get; set; }
     /// <summary>Show one recipe/record/value selection page at a time.</summary>
     public bool? SimpleView { get; set; }

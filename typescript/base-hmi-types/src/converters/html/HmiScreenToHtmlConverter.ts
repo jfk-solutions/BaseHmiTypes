@@ -4354,6 +4354,12 @@ function appendRecipeControl(html: string[], recipeControl: HmiRecipeControl, co
   appendAttribute(html, "data-selection-foreground-color", resolvePropertyPreview(recipeControl.selectionForegroundColor));
   appendAttribute(html, "data-alternating-row-background-color", resolvePropertyPreview(recipeControl.alternatingRowBackgroundColor));
   html.push(">");
+  if (recipeControl.runtimeData) {
+    html.push("<hmi-recipe-editor");
+    appendAttribute(html, "runtime-data", JSON.stringify(recipeControl.runtimeData));
+    html.push("></hmi-recipe-editor></div>");
+    return;
+  }
   appendRecipeColumnMetadata(html, recipeControl, context);
 
   if (recipeControl.viewKind === HmiRecipeViewKind.Selector) {

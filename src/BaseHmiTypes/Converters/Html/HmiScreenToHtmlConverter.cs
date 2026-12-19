@@ -4131,6 +4131,17 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "data-selection-foreground-color", ResolvePropertyPreview(recipeControl.SelectionForegroundColor, context));
         AppendAttribute(html, "data-alternating-row-background-color", ResolvePropertyPreview(recipeControl.AlternatingRowBackgroundColor, context));
         html.Append('>');
+        if (recipeControl.RuntimeData is { } data)
+        {
+            html.Append("<hmi-recipe-editor");
+            AppendAttribute(html, "runtime-data", System.Text.Json.JsonSerializer.Serialize(new
+            {
+                recipes = data.Recipes, records = data.Records, recipe = data.Recipe, record = data.Record,
+                values = data.Values, locale = data.Locale, dirty = data.Dirty, readOnly = data.ReadOnly
+            }));
+            html.Append("></hmi-recipe-editor></div>");
+            return;
+        }
         AppendRecipeColumnMetadata(html, recipeControl, context);
 
         if (recipeControl.ViewKind == HmiRecipeViewKind.Selector)

@@ -7,6 +7,16 @@ import { HmiRecipeViewKind } from "./HmiRecipeViewKind.js";
 export class HmiRecipeControl extends HmiControlWindowBase {
   /** Show one recipe/record/value selection page at a time. */
   simpleView?: boolean;
+  runtimeData?: {
+    recipes: string[];
+    records: string[];
+    recipe?: string;
+    record?: string;
+    values: Record<string, string | boolean | number | null>;
+    locale: number;
+    dirty: boolean;
+    readOnly: boolean;
+  };
   constructor() {
     super();
     this.hmiObjectType = HmiObjectType.HmiRecipeControl;
