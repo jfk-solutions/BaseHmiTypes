@@ -1477,6 +1477,7 @@ public partial class HmiScreenToHtmlConverter
             return;
 
         var patternColor = GetPatternColor(item, context);
+        var bitmap = BitmapMarks(item, pattern.Value, ToCss(patternColor));
         var size = pattern switch
         {
             HmiFillPattern.DottedEvenOddFiner or HmiFillPattern.DiagonalCrossFiner or HmiFillPattern.CheckersFiner or HmiFillPattern.SmallBoxes => 4,
@@ -1485,13 +1486,21 @@ public partial class HmiScreenToHtmlConverter
         };
         html.Append("<defs><pattern");
         AppendAttribute(html, "id", GetFillPatternId(svgKey));
+        if (bitmap != null)
+        {
+            AppendAttribute(html, "x", ToCss(-item.X.GetStaticValueOrDefault() - context.PositionOffsetX));
+            AppendAttribute(html, "y", ToCss(-item.Y.GetStaticValueOrDefault() - context.PositionOffsetY));
+        }
         AppendAttribute(html, "patternUnits", "userSpaceOnUse");
         AppendAttribute(html, "width", size.ToString(CultureInfo.InvariantCulture));
         AppendAttribute(html, "height", size.ToString(CultureInfo.InvariantCulture));
         html.Append("><rect width=\"100%\" height=\"100%\"");
         AppendAttribute(html, "fill", ToCss(fillColor));
         html.Append("></rect>");
-        AppendSvgPatternMarks(html, pattern.Value, size, patternColor);
+        if (bitmap != null)
+            html.Append(bitmap);
+        else
+            AppendSvgPatternMarks(html, pattern.Value, size, patternColor);
         html.Append("</pattern></defs>");
     }
 
@@ -1593,6 +1602,7 @@ public partial class HmiScreenToHtmlConverter
             case HmiFillPattern.WideVertical:
                 AppendPatternPath(html, $"M1 0V{size} M{size / 2 + 1} 0V{size}", cssColor, pattern == HmiFillPattern.WideVertical ? 2 : 1);
                 break;
+            case HmiFillPattern.Cross:
             case HmiFillPattern.SmallBoxes:
             case HmiFillPattern.MediumBoxes:
             case HmiFillPattern.LargeBoxes:
@@ -1640,8 +1650,8 @@ public partial class HmiScreenToHtmlConverter
                 AppendPatternPath(html, $"M0 0H{size} M0 {size / 2}H{size} M{size / 2} 0V{size / 2} M0 {size / 2}V{size}", cssColor, 1);
                 break;
             default:
-                var leftToRight = pattern is HmiFillPattern.DiagonalLeftToRight or HmiFillPattern.Diagonal or HmiFillPattern.DiagonalCross or HmiFillPattern.DiagonalCrossFiner or HmiFillPattern.DiagonalCrossBold or HmiFillPattern.WideDiagonalLeftToRight;
-                var rightToLeft = pattern is HmiFillPattern.DiagonalRightToLeft or HmiFillPattern.DiagonalCross or HmiFillPattern.DiagonalCrossFiner or HmiFillPattern.DiagonalCrossBold or HmiFillPattern.WideDiagonalRightToLeft;
+                var leftToRight = pattern is HmiFillPattern.ForwardDiagonal or HmiFillPattern.DiagonalLeftToRight or HmiFillPattern.Diagonal or HmiFillPattern.DiagonalCross or HmiFillPattern.DiagonalCrossFiner or HmiFillPattern.DiagonalCrossBold or HmiFillPattern.WideDiagonalLeftToRight;
+                var rightToLeft = pattern is HmiFillPattern.BackwardDiagonal or HmiFillPattern.DiagonalRightToLeft or HmiFillPattern.DiagonalCross or HmiFillPattern.DiagonalCrossFiner or HmiFillPattern.DiagonalCrossBold or HmiFillPattern.WideDiagonalRightToLeft;
                 var lineWidth = pattern is HmiFillPattern.DiagonalCrossBold or HmiFillPattern.WideDiagonalLeftToRight or HmiFillPattern.WideDiagonalRightToLeft ? 2 : 1;
                 if (leftToRight)
                     AppendPatternPath(html, $"M-{size / 4} {size / 4}L{size / 4} -{size / 4} M0 {size}L{size} 0 M{size * 3 / 4} {size + size / 4}L{size + size / 4} {size * 3 / 4}", cssColor, lineWidth);
@@ -6154,17 +6164,43 @@ public partial class HmiScreenToHtmlConverter
         html.Append("</div>");
     }
 
+    // Eight rows, MSB first. Zero bits paint the pattern color, one bits reveal the configured background.
+    private static string? BitmapMarks(HmiPaintedScreenItemBase item, HmiFillPattern pattern, string color)
+    {
+        if (pattern != HmiFillPattern.Dots || !item.SourceProperties.TryGetValue("WinCC.BitmapPatternRows", out var rows)
+            || rows is not { Length: 16 } || !rows.All(Uri.IsHexDigit)) return null;
+        var path = new StringBuilder();
+        for (var y = 0; y < 8; y++)
+        {
+            var row = Convert.ToByte(rows.Substring(y * 2, 2), 16);
+            for (var x = 0; x < 8; x++)
+                if ((row & (128 >> x)) == 0) path.Append($"M{x} {y}h1v1h-1Z");
+        }
+        return $"<path shape-rendering=\"crispEdges\" fill=\"{color}\" d=\"{path}\"/>";
+    }
+
     private static void AppendFillPatternStyle(StringBuilder html, HmiPaintedScreenItemBase item, HmiHtmlConvertContext context, double surfaceOpacity = 1d)
     {
         var pattern = GetFillPattern(item, context);
         if (pattern is null)
             return;
-        AppendFillPatternStyle(html, pattern.Value, GetPatternColor(item, context), surfaceOpacity);
+        var color = GetPatternColor(item, context);
+        var bitmap = BitmapMarks(item, pattern.Value, WithSurfaceOpacity(ToCss(color), surfaceOpacity));
+        if (bitmap != null)
+        {
+            var svg = $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\">{bitmap}</svg>";
+            var x = -item.X.GetStaticValueOrDefault() - context.PositionOffsetX;
+            var y = -item.Y.GetStaticValueOrDefault() - context.PositionOffsetY;
+            html.Append($"background-image: url(data:image/svg+xml,{Uri.EscapeDataString(svg)});")
+                .Append($"background-size: 8px 8px;background-origin: border-box;background-position: {ToCss(x)}px {ToCss(y)}px;");
+            return;
+        }
+        AppendFillPatternStyle(html, pattern.Value, color, surfaceOpacity);
     }
 
     private static void AppendFillPatternStyle(StringBuilder html, HmiFillPattern pattern, HmiColor patternColor, double surfaceOpacity = 1d)
     {
-        if (pattern == HmiFillPattern.Solid)
+        if (pattern == HmiFillPattern.Solid || pattern.ToString().StartsWith("Gradient", StringComparison.Ordinal))
             return;
         if (pattern == HmiFillPattern.Transparent)
         {
@@ -6181,16 +6217,16 @@ public partial class HmiScreenToHtmlConverter
             HmiFillPattern.WideHorizontal => $"repeating-linear-gradient(to bottom, {color} 0 2px, transparent 2px 6px)",
             HmiFillPattern.Vertical => $"repeating-linear-gradient(to right, {color} 0 1px, transparent 1px 6px)",
             HmiFillPattern.WideVertical => $"repeating-linear-gradient(to right, {color} 0 2px, transparent 2px 6px)",
-            HmiFillPattern.DiagonalLeftToRight or HmiFillPattern.Diagonal => $"repeating-linear-gradient(135deg, {color} 0 1px, transparent 1px 6px)",
+            HmiFillPattern.BackwardDiagonal or HmiFillPattern.DiagonalLeftToRight or HmiFillPattern.Diagonal => $"repeating-linear-gradient(135deg, {color} 0 1px, transparent 1px 6px)",
             HmiFillPattern.WideDiagonalLeftToRight => $"repeating-linear-gradient(135deg, {color} 0 2px, transparent 2px 6px)",
-            HmiFillPattern.DiagonalRightToLeft => $"repeating-linear-gradient(45deg, {color} 0 1px, transparent 1px 6px)",
+            HmiFillPattern.ForwardDiagonal or HmiFillPattern.DiagonalRightToLeft => $"repeating-linear-gradient(45deg, {color} 0 1px, transparent 1px 6px)",
             HmiFillPattern.WideDiagonalRightToLeft => $"repeating-linear-gradient(45deg, {color} 0 2px, transparent 2px 6px)",
             HmiFillPattern.DiagonalCross or HmiFillPattern.DiagonalCrossFiner or HmiFillPattern.DiagonalCrossBold =>
                 $"repeating-linear-gradient(45deg, {color} 0 1px, transparent 1px 6px), repeating-linear-gradient(135deg, {color} 0 1px, transparent 1px 6px)",
             HmiFillPattern.Bricks or HmiFillPattern.BricksDiagonal =>
                 $"linear-gradient({color} 1px, transparent 1px), linear-gradient(90deg, {color} 1px, transparent 1px)",
             HmiFillPattern.HorizontalDifferentLines => $"repeating-linear-gradient(to bottom, {color} 0 1px, transparent 1px 4px, {color} 4px 6px, transparent 6px 10px)",
-            HmiFillPattern.SmallBoxes or HmiFillPattern.MediumBoxes or HmiFillPattern.LargeBoxes =>
+            HmiFillPattern.Cross or HmiFillPattern.SmallBoxes or HmiFillPattern.MediumBoxes or HmiFillPattern.LargeBoxes =>
                 $"linear-gradient({color} 1px, transparent 1px), linear-gradient(90deg, {color} 1px, transparent 1px)",
             HmiFillPattern.Ovals => $"radial-gradient(ellipse at center, transparent 0 35%, {color} 36% 45%, transparent 46%)",
             HmiFillPattern.Diamonds => $"linear-gradient(45deg, transparent 42%, {color} 43% 57%, transparent 58%), linear-gradient(-45deg, transparent 42%, {color} 43% 57%, transparent 58%)",

@@ -1545,6 +1545,7 @@ function appendSvgPatternDefinition(html: string[], item: HmiShapeBase, fillColo
   if (pattern === undefined || pattern === HmiFillPattern.Transparent || pattern === HmiFillPattern.Solid) return;
 
   const patternColor = colorToCss(getPatternColor(item, context));
+  const bitmap = bitmapMarks(item, pattern, patternColor);
   const size = pattern === HmiFillPattern.DottedEvenOddFiner || pattern === HmiFillPattern.DiagonalCrossFiner || pattern === HmiFillPattern.CheckersFiner || pattern === HmiFillPattern.SmallBoxes
     ? 4
     : pattern === HmiFillPattern.LargeBoxes || pattern === HmiFillPattern.Ovals || pattern === HmiFillPattern.Scales || pattern === HmiFillPattern.Waves
@@ -1552,13 +1553,18 @@ function appendSvgPatternDefinition(html: string[], item: HmiShapeBase, fillColo
       : 8;
   html.push("<defs><pattern");
   appendAttribute(html, "id", getFillPatternId(svgKey));
+  if (bitmap !== undefined) {
+    appendAttribute(html, "x", toCss(-getStaticValueOrDefault(item.x, 0) - context.positionOffsetX));
+    appendAttribute(html, "y", toCss(-getStaticValueOrDefault(item.y, 0) - context.positionOffsetY));
+  }
   appendAttribute(html, "patternUnits", "userSpaceOnUse");
   appendAttribute(html, "width", size.toString());
   appendAttribute(html, "height", size.toString());
   html.push("><rect width=\"100%\" height=\"100%\"");
   appendAttribute(html, "fill", colorToCss(fillColor));
   html.push("></rect>");
-  appendSvgPatternMarks(html, pattern, size, patternColor);
+  if (bitmap !== undefined) html.push(bitmap);
+  else appendSvgPatternMarks(html, pattern, size, patternColor);
   html.push("</pattern></defs>");
 }
 
@@ -1580,6 +1586,7 @@ function appendSvgPatternMarks(html: string[], pattern: HmiFillPattern, size: nu
     case HmiFillPattern.WideVertical:
       appendPatternPath(html, `M1 0V${size} M${size / 2 + 1} 0V${size}`, color, pattern === HmiFillPattern.WideVertical ? 2 : 1);
       break;
+    case HmiFillPattern.Cross:
     case HmiFillPattern.SmallBoxes:
     case HmiFillPattern.MediumBoxes:
     case HmiFillPattern.LargeBoxes:
@@ -1629,8 +1636,8 @@ function appendSvgPatternMarks(html: string[], pattern: HmiFillPattern, size: nu
       appendPatternPath(html, `M0 0H${size} M0 ${size / 2}H${size} M${size / 2} 0V${size / 2} M0 ${size / 2}V${size}`, color, 1);
       break;
     default: {
-      const leftToRight = pattern === HmiFillPattern.DiagonalLeftToRight || pattern === HmiFillPattern.Diagonal || pattern === HmiFillPattern.DiagonalCross || pattern === HmiFillPattern.DiagonalCrossFiner || pattern === HmiFillPattern.DiagonalCrossBold || pattern === HmiFillPattern.WideDiagonalLeftToRight;
-      const rightToLeft = pattern === HmiFillPattern.DiagonalRightToLeft || pattern === HmiFillPattern.DiagonalCross || pattern === HmiFillPattern.DiagonalCrossFiner || pattern === HmiFillPattern.DiagonalCrossBold || pattern === HmiFillPattern.WideDiagonalRightToLeft;
+      const leftToRight = pattern === HmiFillPattern.ForwardDiagonal || pattern === HmiFillPattern.DiagonalLeftToRight || pattern === HmiFillPattern.Diagonal || pattern === HmiFillPattern.DiagonalCross || pattern === HmiFillPattern.DiagonalCrossFiner || pattern === HmiFillPattern.DiagonalCrossBold || pattern === HmiFillPattern.WideDiagonalLeftToRight;
+      const rightToLeft = pattern === HmiFillPattern.BackwardDiagonal || pattern === HmiFillPattern.DiagonalRightToLeft || pattern === HmiFillPattern.DiagonalCross || pattern === HmiFillPattern.DiagonalCrossFiner || pattern === HmiFillPattern.DiagonalCrossBold || pattern === HmiFillPattern.WideDiagonalRightToLeft;
       const width = pattern === HmiFillPattern.DiagonalCrossBold || pattern === HmiFillPattern.WideDiagonalLeftToRight || pattern === HmiFillPattern.WideDiagonalRightToLeft ? 2 : 1;
       if (leftToRight)
         appendPatternPath(html, `M-${size / 4} ${size / 4}L${size / 4} -${size / 4} M0 ${size}L${size} 0 M${size * 3 / 4} ${size + size / 4}L${size + size / 4} ${size * 3 / 4}`, color, width);
@@ -6592,14 +6599,38 @@ function appendRectangle(html: string[], rectangle: HmiRectangle, context: HmiHt
   html.push("\"></div>");
 }
 
+/** Eight rows, MSB first. Zero bits paint the pattern color, one bits reveal the configured background. */
+function bitmapMarks(item: HmiPaintedScreenItemBase, pattern: HmiFillPattern, color: string): string | undefined {
+  const rows = item.sourceProperties["WinCC.BitmapPatternRows"];
+  if (pattern !== HmiFillPattern.Dots || !rows || !/^[0-9a-f]{16}$/i.test(rows)) return undefined;
+  let path = "";
+  for (let y = 0; y < 8; y++) {
+    const row = parseInt(rows.slice(y * 2, y * 2 + 2), 16);
+    for (let x = 0; x < 8; x++) {
+      if (!(row & (128 >> x))) path += `M${x} ${y}h1v1h-1Z`;
+    }
+  }
+  return `<path shape-rendering="crispEdges" fill="${color}" d="${path}"/>`;
+}
+
 function appendFillPatternStyle(html: string[], item: HmiPaintedScreenItemBase, context: HmiHtmlConvertContext, surfaceOpacity = 1): void {
   const pattern = getFillPattern(item, context);
   if (pattern === undefined) return;
-  appendFillPatternCss(html, pattern, getPatternColor(item, context), surfaceOpacity);
+  const color = getPatternColor(item, context);
+  const bitmap = bitmapMarks(item, pattern, withSurfaceOpacity(colorToCss(color), surfaceOpacity));
+  if (bitmap !== undefined) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">${bitmap}</svg>`;
+    const x = -getStaticValueOrDefault(item.x, 0) - context.positionOffsetX;
+    const y = -getStaticValueOrDefault(item.y, 0) - context.positionOffsetY;
+    html.push(`background-image: url(data:image/svg+xml,${encodeURIComponent(svg).replaceAll("(", "%28").replaceAll(")", "%29")});`,
+      `background-size: 8px 8px;background-origin: border-box;background-position: ${toCss(x)}px ${toCss(y)}px;`);
+    return;
+  }
+  appendFillPatternCss(html, pattern, color, surfaceOpacity);
 }
 
 function appendFillPatternCss(html: string[], pattern: HmiFillPattern, patternColor: HmiColor, surfaceOpacity = 1): void {
-  if (pattern === HmiFillPattern.Solid) return;
+  if (pattern === HmiFillPattern.Solid || String(pattern).startsWith("Gradient")) return;
   if (pattern === HmiFillPattern.Transparent) {
     html.push("background-color: transparent;");
     return;
@@ -6624,6 +6655,7 @@ function appendFillPatternCss(html: string[], pattern: HmiFillPattern, patternCo
     case HmiFillPattern.WideVertical:
       image = `repeating-linear-gradient(to right, ${color} 0 2px, transparent 2px 6px)`;
       break;
+    case HmiFillPattern.BackwardDiagonal:
     case HmiFillPattern.DiagonalLeftToRight:
     case HmiFillPattern.Diagonal:
       image = `repeating-linear-gradient(135deg, ${color} 0 1px, transparent 1px 6px)`;
@@ -6631,6 +6663,7 @@ function appendFillPatternCss(html: string[], pattern: HmiFillPattern, patternCo
     case HmiFillPattern.WideDiagonalLeftToRight:
       image = `repeating-linear-gradient(135deg, ${color} 0 2px, transparent 2px 6px)`;
       break;
+    case HmiFillPattern.ForwardDiagonal:
     case HmiFillPattern.DiagonalRightToLeft:
       image = `repeating-linear-gradient(45deg, ${color} 0 1px, transparent 1px 6px)`;
       break;
@@ -6649,6 +6682,7 @@ function appendFillPatternCss(html: string[], pattern: HmiFillPattern, patternCo
     case HmiFillPattern.HorizontalDifferentLines:
       image = `repeating-linear-gradient(to bottom, ${color} 0 1px, transparent 1px 4px, ${color} 4px 6px, transparent 6px 10px)`;
       break;
+    case HmiFillPattern.Cross:
     case HmiFillPattern.SmallBoxes:
     case HmiFillPattern.MediumBoxes:
     case HmiFillPattern.LargeBoxes:
