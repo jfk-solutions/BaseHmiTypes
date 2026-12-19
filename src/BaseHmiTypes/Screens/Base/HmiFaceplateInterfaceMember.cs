@@ -2,6 +2,10 @@ namespace BaseHmiTypes.Screens.Base;
 
 public class HmiFaceplateInterfaceMember
 {
+    public string? SourceId { get; set; }
+
+    public IList<HmiFaceplateInterfaceConnection> Connections { get; } = new List<HmiFaceplateInterfaceConnection>();
+
     public string? Name { get; set; }
 
     public string? DataType { get; set; }
