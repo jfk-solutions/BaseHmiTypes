@@ -16,5 +16,6 @@ export class HmiCustomWidgetContainer extends HmiLayoutContainerBase {
   showCloseButton?: HmiProperty<boolean>;
   alwaysOnTop?: HmiProperty<boolean>;
   hostedApplication?: HmiProperty<string>;
+  scriptDiagnostics?: boolean;
   hostedTemplate?: HmiProperty<string>;
 }

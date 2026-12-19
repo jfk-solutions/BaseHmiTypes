@@ -1,3 +1,4 @@
+import type { HmiAlarmControl, HmiAlarmLineControl, HmiAlarmDisplayData } from "../../index.js";
 import type { HmiTrendControlBase } from "../../screens/base/HmiTrendControlBase.js";
 import type { HmiScreenBase } from "../../screens/base/HmiScreenBase.js";
 import type { HmiScreenWindow } from "../../screens/screen/HmiScreenWindow.js";
@@ -24,6 +25,8 @@ export class HmiHtmlConvertOptions {
     tagValues?: ReadonlyMap<string, unknown>;
     /** Evaluated tag-limit states keyed by the same scoped names as tagValues. */
     tagLimitStates?: ReadonlyMap<string, HmiTagLimitState>;
+    scriptTrace?: () => readonly string[];
+    alarmSnapshot?: (control: HmiAlarmControl | HmiAlarmLineControl) => HmiAlarmDisplayData | undefined;
     /**
      * Supplies a table snapshot. The supplied order breaks ties in the table's saved sort, and
      * is kept when there is no sort. Row keys are saved column names. An undefined

@@ -2,11 +2,12 @@ import { HmiCustomWidgetContainer } from "./HmiCustomWidgetContainer.js";
 import { HmiAxHostState } from "./HmiAxHostState.js";
 import { HmiObjectType } from "./HmiObjectType.js";
 
+import type { HmiProperty } from "./HmiProperty.js";
 import type { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 
 export interface ProcessDiagnosticRow {
   label?: HmiMultilingualText | undefined;
-  cells: { index: number; text: HmiMultilingualText; color: number; active?: boolean }[];
+  cells: { index: number; text: HmiMultilingualText; color: number; active?: boolean; signal?: HmiProperty<boolean> }[];
 }
 
 export interface ProcessDiagnosticOverview {
@@ -27,8 +28,12 @@ export class HmiOcxControl extends HmiCustomWidgetContainer {
     this.hmiObjectType = HmiObjectType.HmiOcxControl;
   }
 
+  plcCodeViewer?: boolean;
+  plcCodeMessage?: string;
+  plcCodeDiagram?: string;
+  plcCodeSignals?: { name: string; trigger?: boolean; live?: boolean }[];
   processDiagnostics?: ProcessDiagnosticOverview;
-  criteriaTable?: {source: string; columns: string[]};
+  criteriaTable?: {source: string; columns: string[]; rows?: string[][]};
   ocxGuid?: string;
   ocxName?: string;
   ocxProgramId?: string;

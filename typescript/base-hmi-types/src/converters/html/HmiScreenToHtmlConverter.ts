@@ -733,7 +733,11 @@ export class HmiScreenToHtmlConverter {
     html.push(">");
     if (hasWindowChrome && getStaticValueOrDefault(customWidget.showCaption, false))
       appendHostedWindowCaption(html, customWidget);
-    if (isEmptyCustomWidget && !hasWindowChrome)
+    if (isEmptyCustomWidget && customWidget?.scriptDiagnostics && context.options.scriptTrace) {
+      const output = context.options.scriptTrace().map(message => escapeHtml(message)).join("");
+      html.push('<pre class="hmi-script-trace" role="log" style="flex: 1 1 auto; min-height: 0; height: 100%; overflow: auto; margin: 0; padding: 4px; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; color: #141414; background: white; font: 13px/1.35 monospace;">',
+        output, "</pre>");
+    } else if (isEmptyCustomWidget && !hasWindowChrome)
       html.push(`<span aria-hidden="true">${escapeHtml(container.name ?? "")}</span>`);
     else if (isEmptyCustomWidget)
       html.push(`<div class="hmi-hosted-window-content" style="flex: 1 1 auto; display: grid; place-items: center; min-height: 0; overflow: hidden;">${escapeHtml(getHostedWindowTitle(customWidget!))}</div>`);
@@ -778,6 +782,36 @@ export class HmiScreenToHtmlConverter {
     includeInspectionAttributes: boolean,
     signal?: AbortSignal,
   ): Promise<void> {
+    if (ocxControl.plcCodeViewer) {
+      html.push("<div");
+      appendCommonAttributes(html, ocxControl, context, true,
+        "display:flex;flex-direction:column;overflow:auto;background:#fff;color:#152735;");
+      html.push('><strong style="padding:8px;background:#d9e3eb">PLC Code Viewer</strong>',
+        '<div role="status" style="padding:12px;white-space:pre-wrap">',
+        escapeHtml(ocxControl.plcCodeMessage ?? ""), "</div>");
+      const signals = ocxControl.plcCodeSignals;
+      if (signals?.length) {
+        const labels = context.options.cultureLcid === 1031 ? ["Operand", "Bei Auslösung", "Aktuell"]
+          : context.options.cultureLcid === 2052 ? ["操作数", "触发时", "当前"] : ["Operand", "At trigger", "Live"];
+        const captured = signals.some(signal => signal.trigger !== undefined);
+        html.push('<table style="margin:0 12px;border-collapse:collapse;font:15px Arial,sans-serif;color:#142a39">',
+          '<thead style="background:#edf3f7"><tr><th style="padding:6px;text-align:left">', labels[0], '</th>',
+          captured ? '<th>' + labels[1] + '</th>' : '', '<th>', labels[2], '</th></tr></thead><tbody>');
+        const cell = (value?: boolean) => value === undefined ? '<td style="text-align:center">—</td>'
+          : '<td style="text-align:center;font-weight:bold;color:' + (value ? '#057440;background:#e5f6ec">1' : '#aa361e;background:#fff0ea">0') + '</td>';
+        for (const signal of signals) {
+          html.push('<tr style="border-bottom:1px solid #dfe8ef"><td style="padding:5px 6px">',
+            escapeHtml(signal.name), '</td>', captured ? cell(signal.trigger) : '', cell(signal.live), '</tr>');
+        }
+        html.push('</tbody></table>');
+      }
+      if (ocxControl.plcCodeDiagram?.startsWith("data:image/svg+xml,")) {
+        html.push('<img alt="PLC network" style="display:block;width:100%;height:auto;flex-shrink:0" src="',
+          escapeHtml(ocxControl.plcCodeDiagram), '">');
+      }
+      html.push("</div>");
+      return;
+    }
     if (appendDiagnostics(html, ocxControl, context)) return;
     html.push("<div");
     appendCommonAttributes(
@@ -3516,6 +3550,18 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     html.push("<tbody>");
     for (const [index, { row, originalIndex }] of sortOnlineTableRows(rows, sortColumns).entries()) {
       html.push("<tr");
+      const rowId = row.get("ID");
+      if (control.selectedId && typeof rowId === "number" && Number.isSafeInteger(rowId)) {
+        const selected = rowId === getStaticValue(control.selectedId);
+        appendAttribute(html, "data-archive-id", String(rowId));
+        appendAttribute(html, "aria-selected", String(selected));
+        const style = ["cursor:pointer;"];
+        if (selected) {
+          appendColorStyle(style, "background-color", control.selectedRowColor);
+          appendColorStyle(style, "color", control.selectedRowForegroundColor);
+        }
+        appendAttribute(html, "style", style.join(""));
+      }
       if (ranks) {
         appendAttribute(html, "data-online-table-row-order", String(originalIndex));
         appendAttribute(html, "data-online-table-ranks", ranks.map(rank => rank[originalIndex]).join(","));
@@ -4608,6 +4654,8 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
     (visibleColumns.length > 0 || columns.length === 0);
 
   html.push("<hmi-alarm-control");
+  const snapshot = context.options.alarmSnapshot?.(alarmControl);
+  if (snapshot) appendAttribute(html, "data-hmi-alarms", JSON.stringify(snapshot));
   appendCommonAttributes(
     html,
     alarmControl,
@@ -5423,7 +5471,7 @@ function appendSystemDiagnosisControl(
   };
   if (getStaticValue(systemDiagnosisControl.showToolbar) === true)
     bar("toolbar", systemDiagnosisControl.toolbarBackgroundColor, systemDiagnosisControl.toolbarForegroundColor, systemDiagnosisControl.toolbarFont, "Diagnostic commands not loaded");
-  const content = ["flex: 1 1 auto; overflow: hidden;"];
+  const content = [systemDiagnosisControl.configuredRows ? "flex:1;overflow:auto;" : "flex: 1 1 auto; overflow: hidden;"];
   appendParameterScrollStyle(content, "x", systemDiagnosisControl.horizontalScrollBarVisibility);
   appendParameterScrollStyle(content, "y", systemDiagnosisControl.verticalScrollBarVisibility);
   appendColorStyle(content, "background-color", systemDiagnosisControl.contentBackgroundColor); appendColorStyle(content, "color", systemDiagnosisControl.contentForegroundColor);
@@ -5484,7 +5532,22 @@ function appendSystemDiagnosisControl(
     if (getStaticValue(systemDiagnosisControl.rowHeight) === 0) cell.push("height: auto;"); else dimension("height", systemDiagnosisControl.rowHeight);
     dimension("padding-left", systemDiagnosisControl.cellPaddingLeft); dimension("padding-top", systemDiagnosisControl.cellPaddingTop);
     dimension("padding-right", systemDiagnosisControl.cellPaddingRight); dimension("padding-bottom", systemDiagnosisControl.cellPaddingBottom);
-    html.push('<tbody><tr><td colspan="', String(columns.length), '" style="', cell.join(""), 'text-align: center;">Diagnostic data not loaded</td></tr></tbody></table>');
+    const rows = systemDiagnosisControl.configuredRows;
+    if (rows?.length) {
+      html.push("<tbody>");
+      for (const row of rows) {
+        html.push("<tr>");
+        for (const column of columns) {
+          const key = column.sourceType;
+          const text = key && Object.hasOwn(row, key) ? row[key] : undefined;
+          html.push('<td style="', cell.join(""), 'padding:4px;overflow-wrap:anywhere;">', escapeHtml(text || "—"), "</td>");
+        }
+        html.push("</tr>");
+      }
+      html.push("</tbody></table>");
+    } else {
+      html.push('<tbody><tr><td colspan="', String(columns.length), '" style="', cell.join(""), 'text-align: center;">Diagnostic data not loaded</td></tr></tbody></table>');
+    }
   }
   html.push("</div>");
   if (getStaticValue(systemDiagnosisControl.showStatusBar) === true)
@@ -5498,6 +5561,8 @@ function appendAlarmLineControl(html: string[], alarmLineControl: HmiAlarmLineCo
   const alignment=getStaticValue(alarmLineControl.horizontalAlignment);if(alignment!==undefined)style.push(`text-align:${horizontalAlignmentToCss(alignment)};`);
   style.push(getStaticValue(alarmLineControl.wordWrap) ? "white-space:normal;" : "white-space:nowrap;");
   html.push("<hmi-alarm-line-control");
+  const snapshot = context.options.alarmSnapshot?.(alarmLineControl);
+  if (snapshot) appendAttribute(html, "data-hmi-alarms", JSON.stringify(snapshot));
   appendCommonAttributes(
     html,
     alarmLineControl,
@@ -7419,9 +7484,10 @@ function appendDiagnostics(html: string[], control: HmiOcxControl, context: HmiH
       if (row.label) html.push('<span style="width:42px;text-align:center;align-content:center">',
         escapeHtml(row.label.getDisplayText(context.options.cultureLcid) ?? ""), '</span>');
       for (const cell of row.cells) {
-        html.push('<span data-state="', cell.active === undefined ? "unknown" : cell.active ? "active" : "inactive",
+        const active = cell.signal ? getStaticValue(cell.signal) : cell.active;
+        html.push('<span data-state="', active == null ? "unknown" : active ? "active" : "inactive",
           '" style="flex:1;text-align:center;align-content:center;border:1px solid #808080;background:',
-          cell.active ? rgb(cell.color) : "transparent", '">',
+          active ? rgb(cell.color) : "transparent", '">',
           escapeHtml(cell.text.getDisplayText(context.options.cultureLcid) ?? ""), '</span>');
       }
       html.push('</div>');
@@ -7430,7 +7496,14 @@ function appendDiagnostics(html: string[], control: HmiOcxControl, context: HmiH
     appendAttribute(html, "data-source-control", table.source);
     html.push('><table style="width:100%;border-collapse:collapse"><thead><tr>');
     for (const name of table.columns) html.push('<th style="border:1px solid #999;padding:4px;background:#eee;color:#222;text-align:left">', escapeHtml(name), '</th>');
-    html.push('</tr></thead><tbody></tbody></table>');
+    html.push('</tr></thead><tbody>');
+    for (const row of table.rows ?? []) {
+      html.push('<tr>');
+      for (let index = 0; index < table.columns.length; index++)
+        html.push('<td style="border:1px solid #999;padding:4px;background:white;color:#222">', escapeHtml(row[index] ?? ""), '</td>');
+      html.push('</tr>');
+    }
+    html.push('</tbody></table>');
   }
   html.push("</div>");
   return true;

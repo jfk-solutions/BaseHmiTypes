@@ -18,6 +18,7 @@ import { HmiSystemDiagnosisSortCriterion } from "./HmiSystemDiagnosisSortCriteri
 
 export class HmiSystemDiagnosisControl extends HmiControlWindowBase {
   appearance?: HmiSystemDiagnosisAppearance;
+  configuredRows?: Record<string, string>[];
 
   constructor() {
     super();

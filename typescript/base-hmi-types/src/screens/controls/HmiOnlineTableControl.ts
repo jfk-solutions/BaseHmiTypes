@@ -13,6 +13,9 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
   }
 
   groupValueColumnsByTime = true;
+  selectedId?: HmiProperty<number> | undefined;
+  selectedRowColor?: HmiProperty<HmiColor> | undefined;
+  selectedRowForegroundColor?: HmiProperty<HmiColor> | undefined;
   caption?: HmiMultilingualText | undefined;
   showTitle?: HmiProperty<boolean> | undefined;
   showColumnHeaders?: HmiProperty<boolean> | undefined;
