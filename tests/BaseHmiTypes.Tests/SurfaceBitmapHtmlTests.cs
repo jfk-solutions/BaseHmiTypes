@@ -25,7 +25,7 @@ public class SurfaceBitmapHtmlTests
         shape.FillPattern = HmiFillPattern.Dots;
         shape.BackgroundColor = HmiColor.FromArgb(255, 12, 34, 56);
         shape.PatternColor = HmiColor.FromArgb(255, 0, 255, 255);
-        shape.SourceProperties["WinCC.BitmapPatternRows"] = "7FFFFFFFFFFFFFFE";
+        shape.BitmapPatternRows = "7FFFFFFFFFFFFFFE";
         layer.Items.Add(shape);
 
         async Task<string> Render()

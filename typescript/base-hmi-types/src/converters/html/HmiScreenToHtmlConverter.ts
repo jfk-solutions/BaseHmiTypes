@@ -6601,7 +6601,7 @@ function appendRectangle(html: string[], rectangle: HmiRectangle, context: HmiHt
 
 /** Eight rows, MSB first. Zero bits paint the pattern color, one bits reveal the configured background. */
 function bitmapMarks(item: HmiPaintedScreenItemBase, pattern: HmiFillPattern, color: string): string | undefined {
-  const rows = item.sourceProperties["WinCC.BitmapPatternRows"];
+  const rows = item instanceof HmiBar ? undefined : getStaticValue(item.bitmapPatternRows);
   if (pattern !== HmiFillPattern.Dots || !rows || !/^[0-9a-f]{16}$/i.test(rows)) return undefined;
   let path = "";
   for (let y = 0; y < 8; y++) {

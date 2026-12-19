@@ -16,7 +16,7 @@ for (const Type of [HmiRectangle, HmiCircle, HmiText, HmiButton, HmiGraphicView]
       backgroundColor: staticProperty(hmiColorFromArgb(255, 12, 34, 56)),
       patternColor: staticProperty(hmiColorFromArgb(255, 0, 255, 255)),
     });
-    item.sourceProperties['WinCC.BitmapPatternRows'] = '7FFFFFFFFFFFFFFE';
+    item.bitmapPatternRows = staticProperty('7FFFFFFFFFFFFFFE');
     layer.items.push(item);
     const render = async () => {
       const html = await new HmiScreenToHtmlConverter().convertAsync(screen);

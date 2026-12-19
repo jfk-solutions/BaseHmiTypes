@@ -6,6 +6,8 @@ import { HmiFillAnimation } from "./HmiFillAnimation.js";
 import { HmiColorAnimation } from "./HmiColorAnimation.js";
 
 export abstract class HmiPaintedScreenItemBase extends HmiScreenItemBase {
+  /** Eight screen-anchored rows as 16 hex digits, MSB left. Zero bits paint patternColor and one bits use the background or bar value color. */
+  bitmapPatternRows?: HmiProperty<string>;
   foregroundColor?: HmiProperty<HmiColor>;
   alternateForegroundColor?: HmiProperty<HmiColor>;
   disabledForegroundColor?: HmiProperty<HmiColor>;

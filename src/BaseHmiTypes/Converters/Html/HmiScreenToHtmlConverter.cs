@@ -6167,8 +6167,9 @@ public partial class HmiScreenToHtmlConverter
     // Eight rows, MSB first. Zero bits paint the pattern color, one bits reveal the configured background.
     private static string? BitmapMarks(HmiPaintedScreenItemBase item, HmiFillPattern pattern, string color)
     {
-        if (pattern != HmiFillPattern.Dots || !item.SourceProperties.TryGetValue("WinCC.BitmapPatternRows", out var rows)
-            || rows is not { Length: 16 } || !rows.All(Uri.IsHexDigit)) return null;
+        var rows = item.BitmapPatternRows?.StaticValue;
+        if (pattern != HmiFillPattern.Dots || item is HmiBar || rows is not { Length: 16 } || !rows.All(Uri.IsHexDigit))
+            return null;
         var path = new StringBuilder();
         for (var y = 0; y < 8; y++)
         {

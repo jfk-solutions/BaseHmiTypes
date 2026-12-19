@@ -7,8 +7,6 @@ import { HmiColor } from "../base/HmiColor.js";
 export class HmiBar extends HmiScaleWidgetBase {
   /** Gradient blends the value-region color to fillEndColor within each value rectangle. fillGradientStop is a percentage (default 100, clamped to 0..100); center directions start at the center. fillGradientDirection overrides fillGradientAxis ("vertical" or default horizontal). Missing end color retains solid fill. Not a pixel-exact native GDI+ brush. */
   fillStyle?: HmiProperty<HmiBarFillStyle>;
-  /** Eight top-to-bottom bitmap rows as 16 hex characters, MSB left. Zero bits use patternColor; one bits use the value color. Tiles are screen anchored. */
-  bitmapPatternRows?: HmiProperty<string>;
   /** GDI+ HatchStyle integer 0..52 for HatchPattern. Spacing is eight device pixels, not scaled logical pixels. Invalid indices paint no value region. */
   hatchStyle?: HmiProperty<number>;
   /** Native rectangle-gradient mode: 0 horizontal, 1 vertical, 2 forward diagonal, 3 backward diagonal (top-right to bottom-left). Overrides generic gradient direction/axis/stop. Invalid modes paint no value region; arbitrary-transform pixel fidelity is not guaranteed. */

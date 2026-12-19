@@ -2,6 +2,9 @@ namespace BaseHmiTypes.Screens.Base;
 
 public abstract class HmiPaintedScreenItemBase : HmiScreenItemBase
 {
+    /// <summary>Eight screen-anchored rows as 16 hex digits, MSB left. Zero bits paint PatternColor and one bits use the background or bar value color.</summary>
+    public HmiProperty<string>? BitmapPatternRows { get; set; }
+
     public HmiProperty<HmiColor>? ForegroundColor { get; set; }
 
     public HmiProperty<HmiColor>? AlternateForegroundColor { get; set; }
