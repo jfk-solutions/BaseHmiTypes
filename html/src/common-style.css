@@ -258,7 +258,7 @@ dialog.hmi-filter-editor {
   border-radius: 4px;
 }
 .hmi-filter-editor button:first-child { margin-inline-end: auto; }
-.hmi-filter-editor button:last-child, button:is([data-alarm-action="configure-sort"],[data-alarm-action="edit-filter"])[aria-pressed=true] {
+.hmi-filter-editor button:last-child, .hmi-alarm-toolbar button[data-button-type][aria-pressed=true] {
   background: Highlight !important;
   color: HighlightText !important;
 }

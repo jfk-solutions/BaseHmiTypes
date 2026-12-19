@@ -35,5 +35,8 @@ export enum HmiAlarmToolbarButtonType {
   FirstAlarm = "FirstAlarm",
   PreviousAlarm = "PreviousAlarm",
   NextAlarm = "NextAlarm",
-  LastAlarm = "LastAlarm"
+  LastAlarm = "LastAlarm",
+  ShowActiveAlarms = "ShowActiveAlarms",
+  ShowRecentAlarms = "ShowRecentAlarms",
+  ShowAlarmStatistics = "ShowAlarmStatistics"
 }

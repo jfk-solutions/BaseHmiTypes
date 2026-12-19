@@ -35,5 +35,7 @@ public enum HmiAlarmColumnType
     Tag3Value,
     Tag4Value,
     AlarmNumber,
-    EventDate
+    EventDate,
+    AverageDuration,
+    AverageAcknowledgmentTime
 }

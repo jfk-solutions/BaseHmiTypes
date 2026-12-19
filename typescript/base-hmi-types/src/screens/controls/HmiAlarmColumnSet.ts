@@ -1,9 +1,12 @@
+import type { HmiAlarmSourceType } from "./HmiAlarmSourceType.js";
 import { HmiAlarmColumn } from "./HmiAlarmColumn.js";
 import type { HmiProperty, HmiColor, HmiFont } from "../base.js";
 
 /** A named column configuration, such as a message list or statistics list. */
 export class HmiAlarmColumnSet {
   name?: string;
+  source?: HmiAlarmSourceType;
+  filterDefinition?: string;
   allowSort?: HmiProperty<boolean>;
   allowFilter?: HmiProperty<boolean>;
   allowColumnReorder?: HmiProperty<boolean>;

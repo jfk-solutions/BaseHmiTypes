@@ -33,4 +33,6 @@ export enum HmiAlarmColumnType {
   Tag4Value = "Tag4Value",
   AlarmNumber = "AlarmNumber",
   EventDate = "EventDate",
+  AverageDuration = "AverageDuration",
+  AverageAcknowledgmentTime = "AverageAcknowledgmentTime"
 }

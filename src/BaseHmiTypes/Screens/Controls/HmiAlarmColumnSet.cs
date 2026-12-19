@@ -6,6 +6,8 @@ namespace BaseHmiTypes.Screens.Controls;
 public sealed class HmiAlarmColumnSet
 {
     public string? Name { get; set; }
+    public HmiAlarmSourceType? Source { get; set; }
+    public string? FilterDefinition { get; set; }
     public HmiProperty<bool>? AllowSort { get; set; }
     public HmiProperty<bool>? AllowFilter { get; set; }
     public HmiProperty<bool>? AllowColumnReorder { get; set; }

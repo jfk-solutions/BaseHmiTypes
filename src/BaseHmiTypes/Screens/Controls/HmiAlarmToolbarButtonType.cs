@@ -38,5 +38,8 @@ public enum HmiAlarmToolbarButtonType
     FirstAlarm,
     PreviousAlarm,
     NextAlarm,
-    LastAlarm
+    LastAlarm,
+    ShowActiveAlarms,
+    ShowRecentAlarms,
+    ShowAlarmStatistics
 }

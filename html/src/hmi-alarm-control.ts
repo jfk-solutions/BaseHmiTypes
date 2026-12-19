@@ -3,6 +3,12 @@ import { alarmHeading, editAlarmSort, sortColumns } from "./alarm-sort-editor.js
 import { editAlarmFilter } from "./alarm-filter-editor.js";
 import type { HmiAlarmDisplayData } from "../../typescript/base-hmi-types/dist/screens/controls/HmiAlarmDisplayData.js";
 
+const alarmSources = new Map([
+  ["ShowActiveAlarms", "ActiveAlarms"],
+  ["ShowRecentAlarms", "LoggedAlarmsUpdated"],
+  ["ShowAlarmStatistics", "AlarmStatistics"]
+]);
+
 /** Presentation only: the host owns filtering, acquisition, alarm state and acknowledgement. */
 export class HmiAlarmControlElement extends HTMLElement {
   private filterDialog?: HTMLDialogElement;
@@ -106,6 +112,13 @@ export class HmiAlarmControlElement extends HTMLElement {
 
   private runListCommand(command: string): boolean {
     const data = this.snapshot!;
+    const source = alarmSources.get(command);
+    if (source) {
+      this.dispatchEvent(new CustomEvent("hmi-alarm-action", {
+        bubbles: true, composed: true, detail: { action: "change-source", source }
+      }));
+      return true;
+    }
     if (command === "Print" || command === "ExportCsv") {
       const table = this.querySelector<HTMLTableElement>("table.hmi-alarm-table");
       if (!table || !data.rows.length) return true;
@@ -226,7 +239,11 @@ export class HmiAlarmControlElement extends HTMLElement {
     updateAlarmColumnFill(table);
     for (const button of this.querySelectorAll<HTMLButtonElement>(".hmi-alarm-toolbar button[data-button-type]")) {
       const available = button.dataset.enabled !== "false" && button.dataset.active !== "false";
-      if (button.dataset.buttonType === "ConfigureSort") {
+      const source = alarmSources.get(button.dataset.buttonType ?? "");
+      if (source) {
+        button.disabled = !available || !this.snapshot;
+        button.setAttribute("aria-pressed", String(source === (this.dataset.alarmSourceType ?? "ActiveAlarms")));
+      } else if (button.dataset.buttonType === "ConfigureSort") {
         button.disabled = !available || !this.snapshot || !sortColumns(table, template).size;
         button.setAttribute("aria-pressed", String(!!this.snapshot?.operatorSort?.length));
       } else if (button.dataset.buttonType === "EditFilter") {
