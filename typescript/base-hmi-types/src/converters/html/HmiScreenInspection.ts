@@ -235,8 +235,8 @@ function createModelNode(
   modelsByKey.set(key, model);
   return {
     key,
-    name: model.name?.trim() || model.constructor.name,
-    typeName: model.constructor.name,
+    name: model.name?.trim() || objectType(model),
+    typeName: objectType(model),
     kind,
     origin,
     rendered,
@@ -400,7 +400,13 @@ function summarizeValue(value: unknown): string {
   if (isHmiColor(value))
     return colorSummary(value);
   const text = safeToString(value);
-  return text && text !== "[object Object]" ? text : value.constructor.name;
+  return text && text !== "[object Object]" ? text : objectType(value);
+}
+
+// Engineering records may use a null prototype or a data field named constructor.
+function objectType(value: object): string {
+  const ctor = Object.getPrototypeOf(value)?.constructor;
+  return typeof ctor === "function" && ctor.name ? ctor.name : "Object";
 }
 
 function valueType(value: unknown): string {
@@ -414,7 +420,7 @@ function valueType(value: unknown): string {
     return "map";
   if (value instanceof Uint8Array)
     return "bytes";
-  return typeof value === "object" ? value.constructor.name : typeof value;
+  return typeof value === "object" ? objectType(value) : typeof value;
 }
 
 function bindingSummary(property: Record<string, unknown> & { kind: HmiPropertyKind }): string {

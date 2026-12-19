@@ -889,3 +889,12 @@ function hasPropertyValue(properties, value) {
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+test("property inspection accepts prototype-free engineering records", () => {
+  const values = Object.assign(Object.create(null), { enabled: true });
+  const [property] = inspectHmiProperties({ values });
+  assert.equal(property.value, "Object");
+  assert.equal(property.valueType, "Object");
+  assert.equal(property.children[0].name, "enabled");
+  assert.equal(inspectHmiProperties({ values: { constructor: undefined } })[0].valueType, "Object");
+});
