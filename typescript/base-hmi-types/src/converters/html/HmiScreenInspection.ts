@@ -116,7 +116,7 @@ async function inspectScreen(
 
     for (let layerIndex = 0; layerIndex < screen.layers.length; layerIndex++) {
       const layer = screen.layers[layerIndex];
-      const layerRendered = rendered && getStaticValue(layer.visible) !== false;
+      const layerRendered = rendered && getStaticValue(references.options?.useRuntimeLayerVisibility ? layer.runtimeVisible ?? layer.visible : layer.visible) !== false;
       node.children.push(await inspectLayer(
         layer,
         project,

@@ -17,6 +17,7 @@ export class HmiHtmlConvertOptions {
     faceplateResolver?: (container: HmiFaceplateContainer, signal?: AbortSignal) => Promise<HmiFaceplateType | undefined>;
     /** Observes actual renderer dispatch, not per-property support. */
     itemDiagnostic?: (diagnostic: HmiHtmlItemDiagnostic) => void;
+    useRuntimeLayerVisibility = false;
     includeMetaCharset = true;
     /** Render invisible items and layers at half opacity for engineering previews without changing model visibility or opacity. */
     includeInvisibleItems = false;

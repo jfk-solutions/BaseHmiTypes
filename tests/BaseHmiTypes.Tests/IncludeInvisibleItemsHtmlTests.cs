@@ -23,6 +23,23 @@ public class IncludeInvisibleItemsHtmlTests
         return (screen, [header,footer,child,group], hiddenLayer);
     }
     [TestMethod]
+    public async Task RuntimeUsesTheSeparateLayerMask()
+    {
+        var (screen, _, layer) = Fixture(true);
+        layer.Visible = false;
+        layer.RuntimeVisible = true;
+        screen.Layers[0].RuntimeVisible = false;
+        var renderer = new HmiScreenToHtmlConverter();
+        var preview = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen));
+        StringAssert.Contains(preview, "Dummy Header");
+        Assert.IsFalse(preview.Contains("Dummy Footer"));
+        var options = new HmiHtmlConvertOptions { UseRuntimeLayerVisibility = true };
+        var runtime = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(screen, null, options));
+        StringAssert.Contains(runtime, "Dummy Footer");
+        Assert.IsFalse(runtime.Contains("Dummy Header"));
+    }
+
+    [TestMethod]
     public async Task EngineeringVisibilityRendersFullItemsWithoutChangingModelVisibilityOrDefaults()
     {
         var (screen,items,layer) = Fixture(false); var properties = items.Select(item => item.Visible).ToArray(); var layerProperty = layer.Visible;

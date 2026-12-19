@@ -36,3 +36,18 @@ test('native Unified text defaults center both axes and engineering opacity comp
  assert.equal(getStaticValue(header.opacity),0.4);assert.equal(getStaticValue(header.visible),false);
  header.visible=staticProperty(true);assert.match(await markup(),/<div id="Header"[^>]*opacity: 0.4;/);
 });
+
+test('runtime uses the separate layer mask',async()=>{
+ const {screen}=fixture(true),renderer=new HmiScreenToHtmlConverter();
+ screen.layers[0].runtimeVisible=staticProperty(false);
+ screen.layers[1].visible=staticProperty(false);
+ screen.layers[1].runtimeVisible=staticProperty(true);
+ const preview=withoutScripts(await renderer.convertAsync(screen));
+ assert.match(preview,/Dummy Header/);
+ assert.doesNotMatch(preview,/Dummy Footer/);
+ const options=new HmiHtmlConvertOptions();
+ options.useRuntimeLayerVisibility=true;
+ const runtime=withoutScripts((await renderer.convertInspectableAsync(screen,undefined,options)).html);
+ assert.match(runtime,/Dummy Footer/);
+ assert.doesNotMatch(runtime,/Dummy Header/);
+});

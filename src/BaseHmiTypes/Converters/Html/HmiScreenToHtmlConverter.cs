@@ -118,7 +118,8 @@ public partial class HmiScreenToHtmlConverter
 
             foreach (var layer in screen.Layers)
             {
-                var visible = layer.Visible == null || ResolveStaticValue(layer.Visible, context);
+                var visibility = context.Options.UseRuntimeLayerVisibility ? layer.RuntimeVisible ?? layer.Visible : layer.Visible;
+                var visible = visibility == null || ResolveStaticValue(visibility, context);
                 if (!context.Options.IncludeInvisibleItems && !visible)
                     continue;
 

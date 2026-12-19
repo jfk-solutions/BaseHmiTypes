@@ -287,7 +287,7 @@ export class HmiScreenToHtmlConverter {
 
       for (let layerIndex = 0; layerIndex < screen.layers.length; layerIndex++) {
         const layer = screen.layers[layerIndex];
-        const visible = resolveStaticValue(layer.visible, context, tryConvertFaceplateBooleanValue) ?? true;
+        const visible = resolveStaticValue(context.options.useRuntimeLayerVisibility ? layer.runtimeVisible ?? layer.visible : layer.visible, context, tryConvertFaceplateBooleanValue) ?? true;
         if (!context.options.includeInvisibleItems && !visible) {
           continue;
         }

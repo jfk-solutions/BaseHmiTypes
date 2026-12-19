@@ -11,6 +11,7 @@ public class HmiHtmlConvertOptions
     public bool IncludeMetaCharset { get; set; } = true;
     /// <summary>Render invisible items and layers at half opacity for engineering previews without changing model visibility or opacity.</summary>
     public bool IncludeInvisibleItems { get; set; }
+    public bool UseRuntimeLayerVisibility { get; set; }
 
     public int? CultureLcid { get; set; }
     /// <summary>Optional tag value snapshot for rendering mapped properties.</summary>
