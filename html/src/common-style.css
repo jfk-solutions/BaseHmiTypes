@@ -238,6 +238,12 @@ dialog.hmi-filter-editor {
   box-shadow: 0 8px 28px #0003;
 }
 
+.hmi-column-editor > div { max-height: 52vh; overflow: auto; margin-block: .5em; }
+.hmi-column-editor > div > div { display: flex; align-items: center; gap: .25em; padding: .2em; min-height: 2.4em; }
+.hmi-column-editor > div > div:hover { background: color-mix(in srgb, CanvasText 6%, Canvas); }
+.hmi-filter-editor.hmi-column-editor label { flex: 1; margin: 0; overflow-wrap: anywhere; }
+.hmi-column-editor > div button:last-child { background: ButtonFace !important; color: ButtonText !important; }
+.hmi-column-editor > div button:disabled { opacity: .4; }
 .hmi-filter-editor::backdrop { background: #10182065; }
 .hmi-filter-editor strong { font-size: 1.15em; }
 .hmi-filter-editor label { display: block; margin-top: .75em; }
@@ -258,7 +264,7 @@ dialog.hmi-filter-editor {
   border-radius: 4px;
 }
 .hmi-filter-editor button:first-child { margin-inline-end: auto; }
-.hmi-filter-editor button:last-child, .hmi-alarm-toolbar button[data-button-type][aria-pressed=true] {
+.hmi-filter-editor footer button:last-child, .hmi-alarm-toolbar button[data-button-type][aria-pressed=true] {
   background: Highlight !important;
   color: HighlightText !important;
 }

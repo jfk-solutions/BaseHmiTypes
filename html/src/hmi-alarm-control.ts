@@ -1,5 +1,6 @@
 import { downloadTrendCsv, formatTableCsv } from "./trend-csv.js";
 import { alarmHeading, editAlarmSort, sortColumns } from "./alarm-sort-editor.js";
+import { editAlarmColumns } from "./alarm-column-editor.js";
 import { editAlarmFilter } from "./alarm-filter-editor.js";
 import type { HmiAlarmDisplayData } from "../../typescript/base-hmi-types/dist/screens/controls/HmiAlarmDisplayData.js";
 
@@ -112,6 +113,10 @@ export class HmiAlarmControlElement extends HTMLElement {
 
   private runListCommand(command: string): boolean {
     const data = this.snapshot!;
+    if (command === "ConfigureColumns" && data.columnOptions) {
+      if (!this.filterDialog?.open) this.filterDialog = editAlarmColumns(this, data.columnOptions);
+      return true;
+    }
     const source = alarmSources.get(command);
     if (source) {
       this.dispatchEvent(new CustomEvent("hmi-alarm-action", {
@@ -243,6 +248,10 @@ export class HmiAlarmControlElement extends HTMLElement {
       if (source) {
         button.disabled = !available || !this.snapshot;
         button.setAttribute("aria-pressed", String(source === (this.dataset.alarmSourceType ?? "ActiveAlarms")));
+      } else if (button.dataset.buttonType === "ConfigureColumns") {
+        button.disabled = !available || !this.snapshot?.columnOptions?.headings.length;
+        button.setAttribute("aria-haspopup", "dialog");
+        button.setAttribute("aria-pressed", String(!!this.snapshot?.columnOptions?.selected));
       } else if (button.dataset.buttonType === "ConfigureSort") {
         button.disabled = !available || !this.snapshot || !sortColumns(table, template).size;
         button.setAttribute("aria-pressed", String(!!this.snapshot?.operatorSort?.length));

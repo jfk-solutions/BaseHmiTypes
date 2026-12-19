@@ -15,6 +15,13 @@ export interface HmiAlarmOperatorFilter {
   unacknowledgedOnly: boolean;
 }
 export interface HmiAlarmDisplayData {
+  columnOptions?: {
+    language: number;
+    source: number;
+    headings: readonly string[];
+    defaults: readonly number[];
+    selected?: readonly number[];
+  };
   operatorSort?: readonly { column: string; descending: boolean }[];
   operatorFilter?: HmiAlarmOperatorFilter;
   rows: readonly HmiAlarmDisplayRow[];
