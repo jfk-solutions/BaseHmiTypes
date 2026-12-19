@@ -190,6 +190,9 @@ public sealed class HmiFaceplateInterfaceProperty<T> : HmiProperty<T>
 
 public sealed class HmiScriptProperty<T> : HmiDynamicProperty<T>
 {
+    /// <summary>Interpret a numeric return value as a Windows COLORREF.</summary>
+    public bool ResultColorRef { get; set; }
+
     /// <summary>Optional callable signature; Script contains the editable body.</summary>
     public string? FunctionName { get; set; }
 
@@ -215,6 +218,9 @@ public sealed class HmiExpressionProperty<T> : HmiDynamicProperty<T>
 
 public sealed class HmiBlinkProperty<T> : HmiProperty<T>
 {
+    /// <summary>Independent base value used while flashing is disabled.</summary>
+    public HmiProperty<T>? InactiveValue { get; set; }
+
     public override HmiPropertyKind Kind => HmiPropertyKind.Blink;
 
     public T? BlinkValue { get; set; }

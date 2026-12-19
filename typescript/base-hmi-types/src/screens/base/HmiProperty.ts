@@ -154,6 +154,8 @@ export interface HmiFaceplateInterfaceProperty<T> extends HmiProperty<T> {
 }
 
 export interface HmiScriptProperty<T> extends HmiDynamicProperty<T> {
+  /** Interpret a numeric return value as a Windows COLORREF. */
+  resultColorRef?: boolean;
   async?: boolean;
   /** A property function evaluated with the value and quality of a single tag. */
   tagInput?: { name: string; result: "ColorRef" | "Boolean" | "Number" };
@@ -173,6 +175,8 @@ export interface HmiExpressionProperty<T> extends HmiDynamicProperty<T> {
 }
 
 export interface HmiBlinkProperty<T> extends HmiProperty<T> {
+  /** Independent base value used while flashing is disabled. */
+  inactiveValue?: HmiProperty<T>;
   readonly kind: HmiPropertyKind.Blink;
   blinkValue?: T;
   condition: HmiBlinkCondition;
