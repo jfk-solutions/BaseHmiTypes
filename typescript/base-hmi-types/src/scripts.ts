@@ -1,5 +1,6 @@
 export * from "./scripts/HmiAction.js";
 export * from "./scripts/commands/PanelDialogCommand.js";
+export * from "./scripts/commands/PanelOperandCommand.js";
 export * from "./scripts/HmiEventBinding.js";
 export * from "./scripts/HmiScript.js";
 export * from "./scripts/HmiScriptCommand.js";
