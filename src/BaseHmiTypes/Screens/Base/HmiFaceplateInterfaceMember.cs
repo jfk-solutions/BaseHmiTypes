@@ -12,5 +12,8 @@ public class HmiFaceplateInterfaceMember
 
     public object? DefaultValue { get; set; }
 
+    /// <summary>Relative fields allocated per instance when no external tag is bound.</summary>
+    public IList<BaseHmiTypes.Tags.HmiTag>? LocalTags { get; set; }
+
     public bool IsTag { get; set; }
 }
