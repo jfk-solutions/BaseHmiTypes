@@ -145,6 +145,14 @@ test("HTML conversion keeps screen-absolute group children at their source posit
 
   assert.match(html, /id="PumpGroup" style="position: absolute;left: 100px;top: 50px;width: 80px;height: 40px;/);
   assert.match(html, /id="PumpBody" style="position: absolute;left: 10px;top: 20px;width: 100px;height: 50px;/);
+
+  group.childOriginX = 100;
+  group.childOriginY = 50;
+  group.x = staticProperty(140);
+  group.y = staticProperty(75);
+  const moved = await new HmiScreenToHtmlConverter().convertAsync(screen);
+  assert.match(moved, /id="PumpGroup" style="position: absolute;left: 140px;top: 75px;width: 80px;height: 40px;/);
+  assert.match(moved, /id="PumpBody" style="position: absolute;left: 10px;top: 20px;width: 100px;height: 50px;/);
 });
 
 test("HTML conversion renders rectangle corner radii", async () => {

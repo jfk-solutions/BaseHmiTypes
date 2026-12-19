@@ -3267,6 +3267,14 @@ public class HmiScreenToHtmlConverterTests
         StringAssert.Contains(html, "id=\"PumpGroup\" style=\"position: absolute;left: 100px;top: 50px;width: 80px;height: 40px;\"");
         Assert.IsFalse(html.Contains("left: -100px;top: -50px;", StringComparison.Ordinal));
         StringAssert.Contains(html, "id=\"PumpLabel\" style=\"position: absolute;left: 10px;top: 20px;width: 40px;height: 20px;");
+
+        group.ChildOriginX = 100;
+        group.ChildOriginY = 50;
+        group.X = 140;
+        group.Y = 75;
+        var moved = await new HmiScreenToHtmlConverter().ConvertAsync(screen);
+        StringAssert.Contains(moved, "id=\"PumpGroup\" style=\"position: absolute;left: 140px;top: 75px;width: 80px;height: 40px;\"");
+        StringAssert.Contains(moved, "id=\"PumpLabel\" style=\"position: absolute;left: 10px;top: 20px;width: 40px;height: 20px;");
     }
 
     [TestMethod]
