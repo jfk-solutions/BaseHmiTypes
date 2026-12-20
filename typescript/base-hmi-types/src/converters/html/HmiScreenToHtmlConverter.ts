@@ -7428,6 +7428,7 @@ function formatTrendToolbarButtons(buttons: readonly HmiTrendControlBase["toolba
     togglesDisplayUpdate: button.togglesDisplayUpdate ? true : undefined,
     togglesRelativeAxis: button.togglesRelativeAxis ? true : undefined,
     selectsTimeRange: button.selectsTimeRange ? true : undefined,
+    opensProperties: button.opensProperties || undefined,
     selectsTrends: button.selectsTrends ? true : undefined,
     zoomCommand: button.zoomCommand,
     archiveNavigation: button.archiveNavigation,

@@ -3,6 +3,7 @@ import { HmiProperty } from "../base.js";
 import { HmiAlarmToolbarButtonType } from "./HmiAlarmToolbarButtonType.js";
 
 export class HmiAlarmToolbarButton {
+  controlId?: number;
   type = HmiAlarmToolbarButtonType.Unknown;
   sourceType?: string;
   visible?: HmiProperty<boolean>;

@@ -265,6 +265,8 @@ export class HmiTrendControl extends HTMLElement {
   private companionSpaceOwner?: HTMLElement;
   private readonly trendGroups = new Map<string, TrendPen[]>();
   private readonly trendVisibility = new Map<number, boolean>();
+  private propertiesEditor?: HTMLDialogElement;
+  private timeRangeAvailable = false;
   private trendSelectionEditor?: HTMLDialogElement;
   private zoomMode?: TrendZoomMode;
   private lastActivation?: number;
@@ -313,6 +315,12 @@ export class HmiTrendControl extends HTMLElement {
         ? event.target.closest<HTMLButtonElement>("[data-trend-archive-navigation]") : null;
       if (archiveButton && !archiveButton.disabled) {
         this.navigateArchive(archiveButton.dataset.trendArchiveNavigation);
+        return;
+      }
+      const properties = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>("[data-trend-properties]") : null;
+      if (properties && !properties.disabled) {
+        this.openProperties();
         return;
       }
       const trendSelectionButton = event.target instanceof Element
@@ -452,6 +460,8 @@ export class HmiTrendControl extends HTMLElement {
   disconnectedCallback(): void {
     this.axisLayout?.disconnect();
     this.cancelZoomDrag();
+    this.propertiesEditor?.remove();
+    this.propertiesEditor = undefined;
     this.timeRangeEditor?.dialog.remove();
     this.timeRangeEditor = undefined;
     this.trendSelectionEditor?.remove();
@@ -592,6 +602,31 @@ export class HmiTrendControl extends HTMLElement {
       bubbles: true, composed: true, detail: { results },
     }));
     this.dispatchEvent(new CustomEvent("hmi-trend-evaluation-change", { bubbles: true, composed: true }));
+  }
+
+  private openProperties(): void {
+    if (this.propertiesEditor || this.trendSelectionEditor || this.timeRangeEditor || this.statisticsDialog || this.exportDialog) return;
+    if (!this.trendGroups.size && !this.timeRangeAvailable) return;
+    const dialog = this.ownerDocument.createElement("dialog");
+    dialog.className = "trend-editor trend-properties";
+    dialog.setAttribute("aria-label", "Trend properties");
+    dialog.innerHTML = `<h2>Trend properties</h2>
+      <button value="pens" ${this.trendGroups.size ? "" : "disabled"}>Select trends</button>
+      <button value="range" ${this.timeRangeAvailable ? "" : "disabled"}>Select time range</button>
+      <footer><button value="cancel">Cancel</button></footer>`;
+    dialog.querySelectorAll("button").forEach(button => button.addEventListener("click", () => dialog.close(button.value)));
+    dialog.addEventListener("close", () => {
+      if (this.propertiesEditor !== dialog) return;
+      this.propertiesEditor = undefined;
+      dialog.remove();
+      this.renderPreservingWindowScroll();
+      if (dialog.returnValue === "pens") this.openTrendSelectionEditor();
+      else if (dialog.returnValue === "range") this.openTimeRangeEditor();
+      else this.root.querySelector<HTMLButtonElement>("[data-trend-properties]:enabled")?.focus({ preventScroll: true });
+    });
+    this.propertiesEditor = dialog;
+    this.root.append(dialog);
+    dialog.showModal();
   }
 
   private openTrendSelectionEditor(): void {
@@ -1291,7 +1326,9 @@ export class HmiTrendControl extends HTMLElement {
       if (!button || typeof button.activation !== "number" || button.activation === this.lastActivation) return;
       this.lastActivation = button.activation;
       if (button.enabled === false || button.active === false) return;
-      if (isTrendZoomCommand(button.zoomCommand)) this.toggleZoom(button.zoomCommand);
+      if (button.opensProperties === true) this.openProperties();
+      else if (button.selectsTrends === true) this.openTrendSelectionEditor();
+      else if (isTrendZoomCommand(button.zoomCommand)) this.toggleZoom(button.zoomCommand);
       else if (button.selectsTimeRange === true) this.openTimeRangeEditor();
       else if (button.exportsData === true) this.exportTrendData();
       else if (button.togglesDisplayUpdate === true) this.toggleDisplayUpdate();
@@ -1334,7 +1371,7 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private render(): void {
-    if (this.timeRangeEditor || this.trendSelectionEditor || this.statisticsDialog || this.exportDialog) return;
+    if (this.propertiesEditor || this.timeRangeEditor || this.trendSelectionEditor || this.statisticsDialog || this.exportDialog) return;
     const availableData = this.pausedSnapshot ?? parseRuntimeData(this, false);
     const data = availableData ?? parseRuntimeData(this);
     const computed = getComputedStyle(this);
@@ -1588,6 +1625,7 @@ export class HmiTrendControl extends HTMLElement {
       (!trendWindows.length || visibleTrendWindows.length > 0 && (!separateScrollbars || visibleTrendWindows.length === 1))
       : runtime !== undefined && sharedTimeViewport && (!runtime.selectionMode || runtime.selectionMode === "zoom");
     const timeRangeAvailable = sharedTimeViewport && availableData !== undefined;
+    this.timeRangeAvailable = timeRangeAvailable;
     const rulerPosition = (data: RuntimeTrendData, time: number) => ` style="left:${runtimePosition(data, time, xAxisFlipped)}%"`;
     const valueBar = rulerEnabled
       ? `<div class="value-bar"${runtime ? rulerPosition(runtime, this.ruler?.time ?? runtime.ruler ?? runtime.to) : ""} aria-hidden="true"></div>`
@@ -2248,6 +2286,10 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
     if (button.togglesRelativeAxis === true) {
       const disabled = relativeAxis === undefined || button.enabled === false || button.active === false;
       return `${separator}<button class="configured-toolbar-button" type="button" data-trend-toggle-relative-axis="" aria-pressed="${relativeAxis === true}"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>Relative axis</button>`;
+    }
+    if (button.opensProperties === true) {
+      const disabled = (!trendSelectionAvailable && !timeRangeAvailable) || !isEnabledTrendButton(button);
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-properties="" aria-haspopup="dialog"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>Trend properties</button>`;
     }
     if (button.selectsTimeRange === true) {
       const disabled = !timeRangeAvailable || !isEnabledTrendButton(button);

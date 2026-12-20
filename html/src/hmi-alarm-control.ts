@@ -92,6 +92,9 @@ export class HmiAlarmControlElement extends HTMLElement {
     }
     this.refresh();
     if (follow !== undefined) this.revealAlarm(follow);
+    const activation = this.snapshot?.columnOptions?.activation;
+    if (typeof activation === "number" && activation !== previous?.columnOptions?.activation && this.isConnected)
+      this.runListCommand("ConfigureColumns");
   }
 
   private toggleAutoScroll(): void {

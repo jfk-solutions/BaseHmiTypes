@@ -16,6 +16,7 @@ export interface HmiAlarmOperatorFilter {
 }
 export interface HmiAlarmDisplayData {
   columnOptions?: {
+    activation?: number;
     language: number;
     source: number;
     headings: readonly string[];

@@ -11,6 +11,7 @@ public sealed class HmiAlarmDisplayData
 }
 public sealed class HmiAlarmColumnOptions
 {
+    public int? Activation { get; set; }
     public int Language { get; set; }
     public int Source { get; set; }
     public IReadOnlyList<string> Headings { get; set; } = Array.Empty<string>();
