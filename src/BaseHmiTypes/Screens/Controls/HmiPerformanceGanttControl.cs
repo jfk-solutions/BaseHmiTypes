@@ -5,6 +5,7 @@ namespace BaseHmiTypes.Screens.Controls;
 
 public class HmiPerformanceGanttControl : HmiControlWindowBase
 {
+    public HmiDataPrintButton? PrintButton { get; set; }
     public HmiDataReloadButton? ReloadButton { get; set; }
 
     public HmiPerformanceGanttControl() => HmiObjectType = nameof(HmiPerformanceGanttControl);

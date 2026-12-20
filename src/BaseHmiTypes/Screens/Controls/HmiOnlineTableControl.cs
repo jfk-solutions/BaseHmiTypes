@@ -5,6 +5,7 @@ namespace BaseHmiTypes.Screens.Controls;
 
 public class HmiOnlineTableControl : HmiControlWindowBase
 {
+    public HmiDataPrintButton? PrintButton { get; set; }
     public HmiDataReloadButton? ReloadButton { get; set; }
 
     public HmiOnlineTableControl() => HmiObjectType = nameof(HmiOnlineTableControl);

@@ -2,6 +2,7 @@ namespace BaseHmiTypes.Screens.Base;
 
 public class HmiOcxControl : HmiCustomWidgetContainer
 {
+    public HmiDataPrintButton? PrintButton { get; set; }
     public HmiDataReloadButton? ReloadButton { get; set; }
 
     public HmiOcxControl()

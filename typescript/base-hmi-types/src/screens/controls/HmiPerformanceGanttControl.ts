@@ -1,3 +1,4 @@
+import type { HmiDataPrintButton } from "../base/HmiDataPrintButton.js";
 import type { HmiDataReloadButton } from "../base/HmiDataReloadButton.js";
 import type { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import type { HmiColor } from "../base/HmiColor.js";
@@ -6,6 +7,7 @@ import { HmiObjectType } from "../base/HmiObjectType.js";
 import type { HmiProperty } from "../base/HmiProperty.js";
 
 export class HmiPerformanceGanttControl extends HmiControlWindowBase {
+  printButton?: HmiDataPrintButton | undefined;
   reloadButton?: HmiDataReloadButton | undefined;
 
   constructor() {
