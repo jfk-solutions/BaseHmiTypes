@@ -6,6 +6,9 @@ public class HmiFaceplateInterfaceValue
 
     public object? Value { get; set; }
 
+    /// <summary>Project lookup ID of the bound text list. Value retains its script-visible name.</summary>
+    public string? TextListId { get; set; }
+
     public string? TagName { get; set; }
 
     public string? TagId { get; set; }
