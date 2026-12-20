@@ -8,6 +8,10 @@ public class HmiOnlineTableControl : HmiControlWindowBase
     public HmiOnlineTableControl() => HmiObjectType = nameof(HmiOnlineTableControl);
     public bool GroupValueColumnsByTime { get; set; } = true;
 
+    public HmiProperty<string>? ArchiveName { get; set; }
+    public HmiProperty<int>? SelectedId { get; set; }
+    public HmiProperty<HmiColor>? SelectedRowColor { get; set; }
+    public HmiProperty<HmiColor>? SelectedRowForegroundColor { get; set; }
     public HmiMultilingualText? Caption { get; set; }
     public HmiProperty<bool>? ShowTitle { get; set; }
     public HmiProperty<bool>? ShowColumnHeaders { get; set; }

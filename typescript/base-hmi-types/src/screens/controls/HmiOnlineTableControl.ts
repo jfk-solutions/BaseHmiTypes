@@ -13,6 +13,7 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
   }
 
   groupValueColumnsByTime = true;
+  archiveName?: HmiProperty<string> | undefined;
   selectedId?: HmiProperty<number> | undefined;
   selectedRowColor?: HmiProperty<HmiColor> | undefined;
   selectedRowForegroundColor?: HmiProperty<HmiColor> | undefined;
