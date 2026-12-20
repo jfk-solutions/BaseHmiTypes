@@ -26,6 +26,8 @@ export abstract class HmiPaintedScreenItemBase extends HmiScreenItemBase {
   focusHighlight?: HmiProperty<boolean>;
   pointerHighlight?: HmiProperty<boolean>;
   backgroundBlink?: HmiProperty<boolean>;
+  /** Configured fill percentage, readable even when the fill animation is disabled. */
+  fillPercent?: HmiProperty<number>;
   fillAnimation?: HmiFillAnimation;
   colorAnimation?: HmiColorAnimation;
   margin?: HmiThickness;

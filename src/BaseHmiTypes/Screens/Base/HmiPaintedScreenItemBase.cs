@@ -45,6 +45,9 @@ public abstract class HmiPaintedScreenItemBase : HmiScreenItemBase
 
     public HmiProperty<bool>? BackgroundBlink { get; set; }
 
+    /// <summary>Configured fill percentage, readable even when the fill animation is disabled.</summary>
+    public HmiProperty<int>? FillPercent { get; set; }
+
     public HmiFillAnimation? FillAnimation { get; set; }
 
     public HmiColorAnimation? ColorAnimation { get; set; }
