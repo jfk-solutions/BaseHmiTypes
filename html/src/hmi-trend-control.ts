@@ -2991,7 +2991,7 @@ function renderPens(
       : "";
     const markers = pen.marker === undefined || pen.marker === "0"
       ? ""
-      : points.filter((_point, pointIndex) => pointIndex % 5 === 0)
+      : (pen.lineType === 0 ? points : points.filter((_point, pointIndex) => pointIndex % 5 === 0))
         .map(point => renderMarker(
           pen,
           trendSegmentColor(pen, markerColor, point.value, point.uncertain),
@@ -3001,7 +3001,7 @@ function renderPens(
         ))
         .join("");
     const line = pen.lineType === 4 ? renderTrendBars(pen, points, color, width, scaledMinimum, span, penScaleType)
-      : segments.map(segment => runtime && segment.length === 1 && pen.lineType !== 3
+      : segments.map(segment => runtime && segment.length === 1 && pen.lineType !== 3 && !(pen.lineType === 0 && markers)
       ? `<circle cx="${toCss(segment[0]!.x)}" cy="${toCss(segment[0]!.y)}" r="${toCss(width)}" fill="${escapeHtml(color)}"></circle>`
       : renderTrendLine(pen, segment, trendPointText(segment,pen.lineType), color, width, penExponentialFormat, penDecimalPlaces)).join('');
     const alarms = renderAlarmSymbols(pen, points);

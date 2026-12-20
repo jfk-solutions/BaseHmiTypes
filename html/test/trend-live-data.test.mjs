@@ -25,3 +25,25 @@ test('bar series use the specified fraction of sample spacing and a signed basel
  control.setAttribute('x-axis-alignment','top');
  assert.ok(control.shadowRoot.innerHTML.includes('bottom: calc(100% + 0.35em)'));
 });
+
+test('point-only pens show every sample once while line markers remain spaced', () => {
+  const control = new HmiTrendControl();
+  control.setAttribute('pens', JSON.stringify([
+    { number: 1, minimum: 0, maximum: 10, lineType: 0, marker: '2' },
+    { number: 2, minimum: 0, maximum: 10, lineType: 1, marker: '2' },
+  ]));
+  const draw = count => {
+    const points = Array.from({ length: count }, (_, index) => ({ time: index * 100, value: index }));
+    control.setAttribute('runtime-data', JSON.stringify({
+      from: 0, to: 1000, series: [{ number: 1, points }, { number: 2, points }],
+    }));
+  };
+  const group = number => control.shadowRoot.innerHTML.split(`<g data-pen-number="${number}">`)[1].split('</g>')[0];
+  draw(8);
+  control.connectedCallback();
+  assert.equal(group(1).match(/<circle /gu).length, 8);
+  assert.doesNotMatch(group(1), /<polyline/u);
+  assert.equal(group(2).match(/<circle /gu).length, 2);
+  draw(1);
+  assert.equal(group(1).match(/<circle /gu).length, 1);
+});
