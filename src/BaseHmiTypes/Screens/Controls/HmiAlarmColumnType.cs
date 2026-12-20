@@ -37,5 +37,14 @@ public enum HmiAlarmColumnType
     AlarmNumber,
     EventDate,
     AverageDuration,
-    AverageAcknowledgmentTime
+    AverageAcknowledgmentTime,
+    MessageText2,
+    MessageText3,
+    MessageText4,
+    MessageText5,
+    MessageText6,
+    MessageText7,
+    MessageText8,
+    MessageText9,
+    MessageText10
 }
