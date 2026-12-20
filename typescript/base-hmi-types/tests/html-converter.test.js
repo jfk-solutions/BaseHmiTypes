@@ -30,7 +30,11 @@ test("HTML renderer supports symbolic border placement ("+[kind,inside,width,sta
     assert.ok(opening.includes("outline-offset: -5px;"));
     assert.ok(opening.includes(stateColor ? "outline-color: #0C2238;" : "outline-color: #010203;"));
   }
-  if (kind === 0) assert.match(html, /<img\b[^>]*\ssrc="picture\.svg"[^>]*>/u);
+  if (kind === 0) {
+    const image = html.slice(html.indexOf(opening) + opening.length).match(/^<img\b[^>]*>/u)?.[0] ?? "";
+    assert.match(image, /\ssrc="picture\.svg"/u);
+    assert.match(image, /\salt="FramedState"/u);
+  }
   if (kind === 1) assert.ok(opening.includes('value="Seven"'));
   if (kind === 2) assert.ok(html.includes(">Seven</option>"));
 });
@@ -3354,9 +3358,12 @@ test(`Button images honor stretch ${fit} and explicit padding`, async () => {
   button.name="Icon";button.mode=staticProperty(HmiButtonType.Graphic);
   button.image=staticProperty({uri:"data:image/png;base64,AA=="});button.graphicStretchMode=staticProperty(stretch);
   const converter=new HmiScreenToHtmlConverter();let html=await converter.convertAsync(screen);
-  assert.match(html,/padding: 0;/);assert.ok(html.includes(`object-fit: ${fit};`));
+  const buttonTag = document => document.match(/<button\b[^>]*\bid="Icon"[^>]*>/u)?.[0] ?? "";
+  assert.match(buttonTag(html),/padding: 0;/);assert.ok(html.includes(`object-fit: ${fit};`));
   button.padding=Object.assign(new HmiThickness(),{left:staticProperty(5),right:staticProperty(5),top:staticProperty(2),bottom:staticProperty(2)});
-  html=await converter.convertAsync(screen);assert.doesNotMatch(html,/padding: 0;/);
+  html=await converter.convertAsync(screen);
+  assert.match(buttonTag(html),/padding: 2px 5px 2px 5px;/);
+  assert.doesNotMatch(buttonTag(html),/padding: 0;/);
 });
 
 

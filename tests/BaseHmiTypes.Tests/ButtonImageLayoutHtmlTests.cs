@@ -21,10 +21,13 @@ public class ButtonImageLayoutHtmlTests
         layer.Items.Add(button);
         var converter = new HmiScreenToHtmlConverter();
         var html = await converter.ConvertAsync(screen);
-        StringAssert.Contains(html, "padding: 0;");
+        static string ButtonTag(string document) =>
+            System.Text.RegularExpressions.Regex.Match(document, "<button\\b[^>]*\\bid=\"Icon\"[^>]*>").Value;
+        StringAssert.Contains(ButtonTag(html), "padding: 0;");
         StringAssert.Contains(html, "object-fit: " + fit + ";");
         button.Padding = new HmiThickness { Left = 5, Right = 5, Top = 2, Bottom = 2 };
         html = await converter.ConvertAsync(screen);
-        Assert.IsFalse(html.Contains("padding: 0;"));
+        StringAssert.Contains(ButtonTag(html), "padding: 2px 5px 2px 5px;");
+        Assert.IsFalse(ButtonTag(html).Contains("padding: 0;"));
     }
 }

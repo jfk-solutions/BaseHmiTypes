@@ -57,7 +57,13 @@ public class HmiScreenToHtmlConverterTests
             StringAssert.Contains(opening, "outline-offset: -5px;");
             StringAssert.Contains(opening, stateColor ? "outline-color: #0C2238;" : "outline-color: #010203;");
         }
-        if (kind == 0) StringAssert.Contains(html, "<img src=\"picture.svg\"");
+        if (kind == 0)
+        {
+            var image = System.Text.RegularExpressions.Regex.Match(html[(html.IndexOf(opening, StringComparison.Ordinal) + opening.Length)..],
+                "^<img\\b[^>]*>").Value;
+            StringAssert.Contains(image, "src=\"picture.svg\"");
+            StringAssert.Contains(image, "alt=\"FramedState\"");
+        }
         if (kind == 1) StringAssert.Contains(opening, "value=\"Seven\"");
         if (kind == 2) StringAssert.Contains(html, ">Seven</option>");
     }
