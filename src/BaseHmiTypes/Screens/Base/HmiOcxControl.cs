@@ -2,6 +2,8 @@ namespace BaseHmiTypes.Screens.Base;
 
 public class HmiOcxControl : HmiCustomWidgetContainer
 {
+    public HmiDataReloadButton? ReloadButton { get; set; }
+
     public HmiOcxControl()
     {
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiOcxControl;

@@ -5,6 +5,8 @@ namespace BaseHmiTypes.Screens.Controls;
 
 public class HmiPerformanceGanttControl : HmiControlWindowBase
 {
+    public HmiDataReloadButton? ReloadButton { get; set; }
+
     public HmiPerformanceGanttControl() => HmiObjectType = nameof(HmiPerformanceGanttControl);
 
     public HmiMultilingualText? Caption { get; set; }

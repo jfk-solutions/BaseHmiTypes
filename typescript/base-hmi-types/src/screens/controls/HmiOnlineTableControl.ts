@@ -1,3 +1,4 @@
+import type { HmiDataReloadButton } from "../base/HmiDataReloadButton.js";
 import type { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiControlWindowBase } from "../base/HmiControlWindowBase.js";
 import type { HmiColor } from "../base/HmiColor.js";
@@ -7,6 +8,8 @@ import { HmiObjectType } from "../base/HmiObjectType.js";
 import type { HmiProperty } from "../base/HmiProperty.js";
 
 export class HmiOnlineTableControl extends HmiControlWindowBase {
+  reloadButton?: HmiDataReloadButton | undefined;
+
   constructor() {
     super();
     this.hmiObjectType = HmiObjectType.HmiOnlineTableControl;

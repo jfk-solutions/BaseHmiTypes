@@ -5,6 +5,8 @@ namespace BaseHmiTypes.Screens.Controls;
 
 public class HmiOnlineTableControl : HmiControlWindowBase
 {
+    public HmiDataReloadButton? ReloadButton { get; set; }
+
     public HmiOnlineTableControl() => HmiObjectType = nameof(HmiOnlineTableControl);
     public bool GroupValueColumnsByTime { get; set; } = true;
 

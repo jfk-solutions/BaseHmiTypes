@@ -1,3 +1,4 @@
+import type { HmiDataReloadButton } from "./HmiDataReloadButton.js";
 import { HmiCustomWidgetContainer } from "./HmiCustomWidgetContainer.js";
 import { HmiAxHostState } from "./HmiAxHostState.js";
 import { HmiObjectType } from "./HmiObjectType.js";
@@ -23,6 +24,8 @@ export interface ProcessDiagnosticOverview {
 }
 
 export class HmiOcxControl extends HmiCustomWidgetContainer {
+  reloadButton?: HmiDataReloadButton | undefined;
+
   constructor() {
     super();
     this.hmiObjectType = HmiObjectType.HmiOcxControl;
