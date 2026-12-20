@@ -4,6 +4,7 @@ import { HmiControlWindowBase } from "../base/HmiControlWindowBase.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
 import { HmiAlarmMessageBlock } from "./HmiAlarmMessageBlock.js";
 import { HmiAlarmColumn } from "./HmiAlarmColumn.js";
+import { HmiToolbarPosition } from "./HmiToolbarPosition.js";
 import { HmiAlarmColumnSet } from "./HmiAlarmColumnSet.js";
 import { HmiAlarmConditionPresentation } from "./HmiAlarmConditionPresentation.js";
 import { HmiAlarmSelectedIndicator } from "./HmiAlarmSelectedIndicator.js";
@@ -70,6 +71,8 @@ export class HmiAlarmControl extends HmiControlWindowBase {
   showToolbar?: HmiProperty<boolean>;
   showToolbarTooltips?: HmiProperty<boolean>;
   autoScroll?: HmiProperty<boolean>;
+  /** Four-sided placement, taking precedence over the legacy vertical alignment. */
+  toolbarPosition?: HmiProperty<HmiToolbarPosition>;
   toolbarAlignment?: HmiProperty<HmiVerticalAlignment>;
   toolbarButtonSize?: HmiProperty<number>;
   useToolbarBackgroundColor?: HmiProperty<boolean>;

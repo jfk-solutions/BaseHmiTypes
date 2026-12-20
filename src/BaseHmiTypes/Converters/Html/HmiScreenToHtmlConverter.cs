@@ -4425,7 +4425,12 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "data-header-border-color", ResolvePropertyPreview(alarmControl.HeaderBorderColor, context));
         AppendAttribute(html, "data-show-toolbar", ResolvePropertyPreview(alarmControl.ShowToolbar, context));
         AppendAttribute(html, "data-show-toolbar-tooltips", ResolvePropertyPreview(alarmControl.ShowToolbarTooltips, context));
-        AppendAttribute(html, "data-toolbar-alignment", ResolvePropertyPreview(alarmControl.ToolbarAlignment, context));
+        var position = alarmControl.ToolbarPosition is not null ? ResolveStaticValue(alarmControl.ToolbarPosition, context)
+            : alarmControl.ToolbarAlignment is not null && ResolveStaticValue(alarmControl.ToolbarAlignment, context) == HmiVerticalAlignment.Top
+                ? HmiToolbarPosition.Top : HmiToolbarPosition.Bottom;
+        AppendAttribute(html, "data-toolbar-alignment", alarmControl.ToolbarPosition is not null
+            ? ResolvePropertyPreview(alarmControl.ToolbarPosition, context)
+            : ResolvePropertyPreview(alarmControl.ToolbarAlignment, context));
         AppendAttribute(html, "data-toolbar-background-color", ResolvePropertyPreview(alarmControl.ToolbarBackgroundColor, context));
         AppendAttribute(html, "data-use-toolbar-background-color", ResolvePropertyPreview(alarmControl.UseToolbarBackgroundColor, context));
         AppendAttribute(html, "data-toolbar-foreground-color", ResolvePropertyPreview(alarmControl.ToolbarForegroundColor, context));
@@ -4532,10 +4537,11 @@ public partial class HmiScreenToHtmlConverter
             html.Append("</div>");
         }
 
-        var toolbarAtTop = ResolveStaticValue(alarmControl.ToolbarAlignment, context) == HmiVerticalAlignment.Top
-            && alarmControl.ToolbarAlignment is not null;
-        if (toolbarAtTop)
-            AppendAlarmToolbar(html, alarmControl, context, atTop: true, canToggleAutoScroll, autoScroll);
+        var side = position is HmiToolbarPosition.Left or HmiToolbarPosition.Right;
+        var before = position is HmiToolbarPosition.Top or HmiToolbarPosition.Left;
+        if (side) html.Append("<div class=\"hmi-alarm-body\" style=\"display:flex;flex:1 0 auto;min-width:0;\">");
+        if (before) AppendAlarmToolbar(html, alarmControl, context, position, canToggleAutoScroll, autoScroll);
+        if (side) html.Append("<div class=\"hmi-alarm-content\" style=\"flex:1 1 0;min-width:0;\">");
 
         html.Append("<table class=\"hmi-alarm-table");
         var coloringMode = TryGetStaticValue(selectedSet?.ColoringMode, out var configuredColoringMode) ? configuredColoringMode : (int?)null;
@@ -4688,8 +4694,9 @@ public partial class HmiScreenToHtmlConverter
         html.Append("</tr></template>");
 
 
-        if (!toolbarAtTop)
-            AppendAlarmToolbar(html, alarmControl, context, atTop: false, canToggleAutoScroll, autoScroll);
+        if (side) html.Append("</div>");
+        if (!before) AppendAlarmToolbar(html, alarmControl, context, position, canToggleAutoScroll, autoScroll);
+        if (side) html.Append("</div>");
         if (alarmControl.ShowStatusBar is not null && ResolveStaticValue(alarmControl.ShowStatusBar, context))
         {
             var statusStyle = new StringBuilder("flex: 0 0 auto; border-top: 1px solid currentColor; padding: 2px 4px;");
@@ -4722,7 +4729,7 @@ public partial class HmiScreenToHtmlConverter
         (button.Enabled is null || ResolveStaticValue(button.Enabled, context)) &&
         (button.Active is null || ResolveStaticValue(button.Active, context));
 
-    private static void AppendAlarmToolbar(StringBuilder html, HmiAlarmControl alarmControl, HmiHtmlConvertContext context, bool atTop,
+    private static void AppendAlarmToolbar(StringBuilder html, HmiAlarmControl alarmControl, HmiHtmlConvertContext context, HmiToolbarPosition position,
         bool canToggleAutoScroll, bool autoScroll)
     {
         var showAcknowledgeButton = alarmControl.ShowAcknowledgeButton is not null && ResolveStaticValue(alarmControl.ShowAcknowledgeButton, context);
@@ -4737,10 +4744,17 @@ public partial class HmiScreenToHtmlConverter
                 var pixels = ToCss(Math.Max(1, buttonSize == 0 ? 28 : buttonSize));
                 buttonSizeStyle = $"min-width: {pixels}px; min-height: {pixels}px;";
             }
+            var side = position is HmiToolbarPosition.Left or HmiToolbarPosition.Right;
+            var atTop = position == HmiToolbarPosition.Top;
             var toolbarStyle = new StringBuilder("flex: 0 0 auto; ");
-            toolbarStyle.Append(atTop ? "border-bottom: 1px solid currentColor; " : "border-top: 1px solid currentColor; ");
+            if (side)
+            {
+                toolbarStyle.Append("display:flex;flex-direction:column;max-width:45%;overflow:auto;box-sizing:border-box;")
+                    .Append(position == HmiToolbarPosition.Left ? "border-right: 1px solid currentColor; " : "border-left: 1px solid currentColor; ");
+            }
+            else toolbarStyle.Append(atTop ? "border-bottom: 1px solid currentColor; " : "border-top: 1px solid currentColor; ");
             toolbarStyle.Append("padding: 2px 4px;");
-            if (canToggleAutoScroll)
+            if (canToggleAutoScroll && !side)
                 toolbarStyle.Append("position: sticky; z-index: 1; background-color: Canvas;")
                     .Append(atTop ? "top: 0;" : "bottom: 0;");
             if (alarmControl.UseToolbarBackgroundColor is null || ResolveStaticValue(alarmControl.UseToolbarBackgroundColor, context))
@@ -4748,7 +4762,8 @@ public partial class HmiScreenToHtmlConverter
             AppendToolbarFontStyle(toolbarStyle, alarmControl.ToolbarFont?.GetForCulture(context.CultureInfo?.LCID));
             AppendColorStyle(toolbarStyle, "color", alarmControl.ToolbarForegroundColor);
             html.Append("<div class=\"hmi-alarm-toolbar\" role=\"toolbar\"");
-            if (canToggleAutoScroll) AppendAttribute(html, "data-alarm-auto-scroll-toolbar", atTop ? "top" : "bottom");
+            if (side) AppendAttribute(html, "aria-orientation", "vertical");
+            else if (canToggleAutoScroll) AppendAttribute(html, "data-alarm-auto-scroll-toolbar", atTop ? "top" : "bottom");
             html.Append(" style=\"").Append(toolbarStyle).Append("\">");
             if (alarmControl.ToolbarButtons.Count > 0)
             {

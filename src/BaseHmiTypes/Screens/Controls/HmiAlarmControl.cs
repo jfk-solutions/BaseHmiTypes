@@ -79,6 +79,8 @@ public class HmiAlarmControl : HmiControlWindowBase
 
     public HmiProperty<bool>? ShowToolbarTooltips { get; set; }
     public HmiProperty<bool>? AutoScroll { get; set; }
+    /// <summary>Four-sided placement, taking precedence over the legacy vertical alignment.</summary>
+    public HmiProperty<HmiToolbarPosition>? ToolbarPosition { get; set; }
     public HmiProperty<HmiVerticalAlignment>? ToolbarAlignment { get; set; }
     public HmiProperty<int>? ToolbarButtonSize { get; set; }
 

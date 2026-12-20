@@ -273,7 +273,7 @@ export class HmiAlarmControlElement extends HTMLElement {
   private availableRowHeight(table: HTMLTableElement): number {
     let remaining = this.clientHeight - (table.tHead?.offsetHeight ?? 0);
     for (const child of this.children)
-      if (child !== table && child instanceof HTMLElement) remaining -= child.offsetHeight;
+      if (child instanceof HTMLElement && !child.contains(table)) remaining -= child.offsetHeight;
     return Math.max(0, remaining);
   }
 
@@ -327,7 +327,7 @@ function updateAlarmColumnFill(table: HTMLTableElement): void {
       return parseFloat(width) * parseFloat(getComputedStyle(table).fontSize);
     return NaN;
   });
-  const available = control.clientWidth;
+  const available = table.closest<HTMLElement>(".hmi-alarm-content")?.clientWidth ?? control.clientWidth;
   const configured = widths.reduce((total, width) => total + width, 0);
   const fill = widths.length > 0 && widths.every(width => width > 0) && configured < available;
   table.style.width = "100%";

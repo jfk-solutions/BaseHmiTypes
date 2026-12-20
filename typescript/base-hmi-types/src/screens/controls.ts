@@ -9,6 +9,7 @@ export * from "./controls/HmiAlarmColumnSet.js";
 export * from "./controls/HmiAlarmColumnType.js";
 export * from "./controls/HmiAlarmToolbarButton.js";
 export * from "./controls/HmiAlarmToolbarButtonType.js";
+export * from "./controls/HmiToolbarPosition.js";
 export * from "./controls/HmiAlarmStatusBarPanel.js";
 export * from "./controls/HmiTrendStatusBarPanel.js";
 export * from "./controls/HmiTrendToolbarButton.js";

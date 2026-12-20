@@ -1,5 +1,5 @@
 import { applyColorKey } from "../../images/converters/color-key.js";
-import { HmiAlarmColumn, HmiAlarmColumnType, HmiAlarmToolbarButton, HmiAlarmToolbarButtonType, HmiAlarmSourceType, HmiSystemDiagnosisViewType } from "../../screens/controls.js";
+import { HmiAlarmColumn, HmiAlarmColumnType, HmiAlarmToolbarButton, HmiAlarmToolbarButtonType, HmiToolbarPosition, HmiAlarmSourceType, HmiSystemDiagnosisViewType } from "../../screens/controls.js";
 import { HmiRecipeToHtmlConverter } from "./HmiRecipeToHtmlConverter.js";
 import { HmiCharacterScreen } from "../../screens/screen/HmiCharacterScreen.js";
 import { formatScaleLabel } from "./format-scale-label.js";
@@ -4692,7 +4692,10 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   appendAttribute(html, "data-header-border-color", resolvePropertyPreview(alarmControl.headerBorderColor));
   appendAttribute(html, "data-show-toolbar", resolvePropertyPreview(alarmControl.showToolbar));
   appendAttribute(html, "data-show-toolbar-tooltips", resolvePropertyPreview(alarmControl.showToolbarTooltips));
-  appendAttribute(html, "data-toolbar-alignment", resolvePropertyPreview(alarmControl.toolbarAlignment));
+  const position = getStaticValue(alarmControl.toolbarPosition)
+    ?? (getStaticValue(alarmControl.toolbarAlignment) === HmiVerticalAlignment.Top ? HmiToolbarPosition.Top : HmiToolbarPosition.Bottom);
+  appendAttribute(html, "data-toolbar-alignment", alarmControl.toolbarPosition
+    ? resolvePropertyPreview(alarmControl.toolbarPosition) : resolvePropertyPreview(alarmControl.toolbarAlignment));
   appendAttribute(html, "data-toolbar-background-color", resolvePropertyPreview(alarmControl.toolbarBackgroundColor));
   appendAttribute(html, "data-use-toolbar-background-color", resolvePropertyPreview(alarmControl.useToolbarBackgroundColor));
   appendAttribute(html, "data-toolbar-foreground-color", resolvePropertyPreview(alarmControl.toolbarForegroundColor));
@@ -4793,9 +4796,11 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
     html.push("</div>");
   }
 
-  const toolbarAtTop = getStaticValue(alarmControl.toolbarAlignment) === HmiVerticalAlignment.Top;
-  if (toolbarAtTop)
-    appendAlarmToolbar(html, alarmControl, context, true, canToggleAutoScroll, autoScroll);
+  const side = position === HmiToolbarPosition.Left || position === HmiToolbarPosition.Right;
+  const before = position === HmiToolbarPosition.Top || position === HmiToolbarPosition.Left;
+  if (side) html.push('<div class="hmi-alarm-body" style="display:flex;flex:1 0 auto;min-width:0;">');
+  if (before) appendAlarmToolbar(html, alarmControl, context, position, canToggleAutoScroll, autoScroll);
+  if (side) html.push('<div class="hmi-alarm-content" style="flex:1 1 0;min-width:0;">');
 
   html.push("<table class=\"hmi-alarm-table");
   const coloringMode = getStaticValue(selectedSet?.coloringMode);
@@ -4932,8 +4937,9 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
   html.push('</tr></template>');
 
 
-  if (!toolbarAtTop)
-    appendAlarmToolbar(html, alarmControl, context, false, canToggleAutoScroll, autoScroll);
+  if (side) html.push("</div>");
+  if (!before) appendAlarmToolbar(html, alarmControl, context, position, canToggleAutoScroll, autoScroll);
+  if (side) html.push("</div>");
   if (getStaticValue(alarmControl.showStatusBar) === true) {
     const statusStyle = ["flex: 0 0 auto; border-top: 1px solid currentColor; padding: 2px 4px;"];
     if (alarmControl.useStatusBarBackgroundColor === undefined || getStaticValue(alarmControl.useStatusBarBackgroundColor) === true)
@@ -4966,7 +4972,7 @@ function isAlarmToolbarButtonAvailable(button: HmiAlarmToolbarButton, context: H
     (button.active === undefined || resolveStaticValue(button.active, context, tryConvertFaceplateBooleanValue) === true);
 }
 
-function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, context: HmiHtmlConvertContext, atTop: boolean,
+function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, context: HmiHtmlConvertContext, position: HmiToolbarPosition,
   canToggleAutoScroll: boolean, autoScroll: boolean): void {
   const showAcknowledgeButton = getStaticValue(alarmControl.showAcknowledgeButton) === true;
   const showHelpButton = getStaticValue(alarmControl.showHelpButton) === true;
@@ -4975,17 +4981,23 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
     const buttonSize = getStaticValue(alarmControl.toolbarButtonSize);
     const pixels = buttonSize === undefined ? undefined : toCss(Math.max(1, buttonSize === 0 ? 28 : buttonSize));
     const buttonSizeStyle = pixels === undefined ? undefined : `min-width: ${pixels}px; min-height: ${pixels}px;`;
-    const toolbarStyle = ["flex: 0 0 auto; ",
-      atTop ? "border-bottom: 1px solid currentColor; " : "border-top: 1px solid currentColor; ",
-      "padding: 2px 4px;"];
-    if (canToggleAutoScroll)
+    const side = position === HmiToolbarPosition.Left || position === HmiToolbarPosition.Right;
+    const atTop = position === HmiToolbarPosition.Top;
+    const toolbarStyle = ["flex: 0 0 auto; "];
+    if (side)
+      toolbarStyle.push("display:flex;flex-direction:column;max-width:45%;overflow:auto;box-sizing:border-box;",
+        position === HmiToolbarPosition.Left ? "border-right: 1px solid currentColor; " : "border-left: 1px solid currentColor; ");
+    else toolbarStyle.push(atTop ? "border-bottom: 1px solid currentColor; " : "border-top: 1px solid currentColor; ");
+    toolbarStyle.push("padding: 2px 4px;");
+    if (canToggleAutoScroll && !side)
       toolbarStyle.push("position: sticky; z-index: 1; background-color: Canvas;", atTop ? "top: 0;" : "bottom: 0;");
     if (alarmControl.useToolbarBackgroundColor === undefined || getStaticValue(alarmControl.useToolbarBackgroundColor) === true)
       appendColorStyle(toolbarStyle, "background-color", alarmControl.toolbarBackgroundColor);
     appendToolbarFontStyle(toolbarStyle, alarmControl.toolbarFont?.getForCulture(context.options.cultureLcid));
     appendColorStyle(toolbarStyle, "color", alarmControl.toolbarForegroundColor);
     html.push('<div class="hmi-alarm-toolbar" role="toolbar"');
-    if (canToggleAutoScroll) appendAttribute(html, "data-alarm-auto-scroll-toolbar", atTop ? "top" : "bottom");
+    if (side) appendAttribute(html, "aria-orientation", "vertical");
+    else if (canToggleAutoScroll) appendAttribute(html, "data-alarm-auto-scroll-toolbar", atTop ? "top" : "bottom");
     html.push(' style="', ...toolbarStyle, '">');
     if (alarmControl.toolbarButtons.length) {
       for (const button of alarmControl.toolbarButtons.filter(button => getStaticValue(button.visible) !== false)
