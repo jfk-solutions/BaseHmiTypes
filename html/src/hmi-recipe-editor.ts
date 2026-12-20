@@ -2,6 +2,10 @@ import { panelPickerStyle } from "./panel-picker-style.js";
 
 interface RecipeData {
   recipes: string[];
+  recipeLabels?: Record<string, string>;
+  recordLabels?: Record<string, string>;
+  parameterLabels?: Record<string, string>;
+  showSaveButton?: boolean;
   records: string[];
   recipe?: string;
   record?: string;
@@ -21,7 +25,8 @@ export class HmiRecipeEditor extends HTMLElement {
     this.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
   }
 
-  attributeChangedCallback() {
+  attributeChangedCallback(_name: string, previous: string | null, current: string | null) {
+    if (previous === current) return;
     const data: RecipeData = JSON.parse(this.getAttribute("runtime-data") || "null");
     if (!data) return;
     const label = (en: string, de: string, zh: string) => data.locale === 1031 ? de : data.locale === 2052 ? zh : en;
@@ -38,22 +43,24 @@ export class HmiRecipeEditor extends HTMLElement {
       ${panelPickerStyle}
     </style><header></header><main></main><footer></footer>`;
     const header = this.root.querySelector("header")!;
-    const select = (name:string, action:string, list:string[], current?:string) => {
+    const display = (labels: Record<string, string> | undefined, key: string) =>
+      labels && Object.prototype.hasOwnProperty.call(labels, key) && labels[key] || key;
+    const select = (name: string, action: string, list: string[], current?: string, labels?: Record<string, string>) => {
       const field = header.appendChild(document.createElement("select"));
       field.setAttribute("aria-label", name);
       field.add(new Option(name, ""));
       field.options[0].disabled = true;
-      for (const item of list) field.add(new Option(item,item));
+      for (const item of list) field.add(new Option(display(labels, item), item));
       field.value = current ?? "";
       field.disabled = !list.length;
       field.onchange = () => this.send(action, field.value);
     };
-    select(label("Recipe","Rezeptur","配方"), "recipe", data.recipes, data.recipe);
-    select(label("Record","Datensatz","记录"), "record", data.records, data.record);
+    select(label("Recipe","Rezeptur","配方"), "recipe", data.recipes, data.recipe, data.recipeLabels);
+    select(label("Record","Datensatz","记录"), "record", data.records, data.record, data.recordLabels);
     const main = this.root.querySelector("main")!;
     for (const [parameter,value] of Object.entries(data.values)) {
       const row = main.appendChild(document.createElement("label"));
-      row.textContent = parameter;
+      row.textContent = display(data.parameterLabels, parameter);
       const field = row.appendChild(document.createElement("input"));
       field.type = typeof value === "boolean" ? "checkbox" : typeof value === "number" ? "number" : "text";
       if (typeof value === "number") field.step = "any";
@@ -66,6 +73,10 @@ export class HmiRecipeEditor extends HTMLElement {
       };
     }
     main.scrollTop = scroll;
+    if (data.showSaveButton === false) {
+      this.root.querySelector("footer")!.remove();
+      return;
+    }
     const save = this.root.querySelector("footer")!.appendChild(document.createElement("button"));
     save.textContent = label("Save","Speichern","保存");
     save.disabled = !data.dirty || data.readOnly;

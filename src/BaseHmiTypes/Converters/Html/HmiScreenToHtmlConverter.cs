@@ -4169,6 +4169,8 @@ public partial class HmiScreenToHtmlConverter
             AppendAttribute(html, "runtime-data", System.Text.Json.JsonSerializer.Serialize(new
             {
                 recipes = data.Recipes, records = data.Records, recipe = data.Recipe, record = data.Record,
+                recipeLabels = data.RecipeLabels, recordLabels = data.RecordLabels, parameterLabels = data.ParameterLabels,
+                showSaveButton = recipeControl.ShowSaveButton is null || ResolveStaticValue(recipeControl.ShowSaveButton, context) != false,
                 values = data.Values, locale = data.Locale, dirty = data.Dirty, readOnly = data.ReadOnly
             }));
             html.Append("></hmi-recipe-editor></div>");

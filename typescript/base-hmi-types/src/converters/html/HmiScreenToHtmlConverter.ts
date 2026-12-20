@@ -4458,7 +4458,9 @@ function appendRecipeControl(html: string[], recipeControl: HmiRecipeControl, co
   html.push(">");
   if (recipeControl.runtimeData) {
     html.push("<hmi-recipe-editor");
-    appendAttribute(html, "runtime-data", JSON.stringify(recipeControl.runtimeData));
+    appendAttribute(html, "runtime-data", JSON.stringify({
+      ...recipeControl.runtimeData, showSaveButton: getStaticValue(recipeControl.showSaveButton),
+    }));
     html.push("></hmi-recipe-editor></div>");
     return;
   }

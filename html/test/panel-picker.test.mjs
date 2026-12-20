@@ -51,10 +51,24 @@ test("shadow pickers follow the scaled panel in a sandboxed frame", {
         editor.style.cssText = "position:absolute;top:100px;left:125px;width:520px;height:350px";
         editor.setAttribute("runtime-data", JSON.stringify({
           recipes: ["A", "B"], records: ["One", "Two"], recipe: "A", record: "One",
-          locale: 1031, dirty: false, readOnly: false, values: {},
+          locale: 1031, dirty: false, readOnly: false, values: { speed: 17 },
+          recipeLabels: { A: "Erste" }, recordLabels: { Two: "Zweiter" },
+          parameterLabels: { speed: "Drehzahl" }, showSaveButton: false,
         }));
       });
+      assert.equal(await frame.getByLabel("Rezeptur").locator("option:checked").textContent(), "Erste");
+      assert.equal(await frame.getByLabel("Drehzahl").inputValue(), "17");
+      assert.equal(await frame.locator("hmi-recipe-editor button").count(), 0);
       for (const label of ["Rezeptur", "Datensatz"]) await chooseLast(frame.getByLabel(label));
+      assert.equal(await frame.getByLabel("Datensatz").locator("option:checked").textContent(), "Zweiter");
+      assert.deepEqual(await frame.locator("hmi-recipe-editor").evaluate(node => JSON.parse(node.value)),
+        { action: "record", value: "Two" });
+      await frame.locator("hmi-recipe-editor").evaluate(node => {
+        const input = node.shadowRoot.querySelector("input");
+        input.focus();
+        node.setAttribute("runtime-data", node.getAttribute("runtime-data"));
+        if (input !== node.shadowRoot.activeElement) throw new Error("Repeated data reset the editor");
+      });
       for (const component of ["hmi-trend-control", "hmi-trend-companion"]) {
         await frame.evaluate(tag => {
           const control = document.body.appendChild(document.createElement(tag));
