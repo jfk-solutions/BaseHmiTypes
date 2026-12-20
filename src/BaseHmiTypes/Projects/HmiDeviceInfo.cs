@@ -9,6 +9,7 @@ public class HmiDeviceInfo
     public HmiDeviceFrame? Frame { get; set; }
     public HmiDeviceFrameLedRouting? FrameLedRouting { get; set; }
     public string? StartScreenId { get; set; }
+    public IReadOnlyList<HmiMonitorLayout>? MonitorLayouts { get; set; }
     public string? Author { get; set; }
     public string? Comment { get; set; }
 }

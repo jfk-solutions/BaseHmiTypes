@@ -1,3 +1,4 @@
+import type { HmiMonitorLayout } from "./HmiMonitorLayout.js";
 import type { HmiDeviceFrame } from "./HmiDeviceFrame.js";
 import type { HmiDeviceFrameLedRouting } from './HmiDeviceFrame.js';
 
@@ -9,6 +10,7 @@ export class HmiDeviceInfo {
   frame?: HmiDeviceFrame;
   frameLedRouting?: HmiDeviceFrameLedRouting;
   startScreenId?: string;
+  monitorLayouts?: readonly HmiMonitorLayout[];
   author?: string;
   comment?: string;
 }
