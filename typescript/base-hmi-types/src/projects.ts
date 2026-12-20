@@ -9,6 +9,7 @@ export * from "./projects/HmiProjectItemKind.js";
 export * from "./projects/HmiProjectSoftwareType.js";
 export * from "./projects/HmiDeviceInfo.js";
 export * from "./projects/HmiMonitorLayout.js";
+export * from "./projects/HmiPictureNode.js";
 export * from "./projects/HmiMonitorFields.js";
 export * from "./projects/HmiDeviceFrame.js";
 export * from "./projects/HmiProjectDevice.js";

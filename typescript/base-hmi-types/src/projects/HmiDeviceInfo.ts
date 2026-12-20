@@ -1,3 +1,4 @@
+import type { HmiPictureNode } from "./HmiPictureNode.js";
 import type { HmiMonitorLayout } from "./HmiMonitorLayout.js";
 import type { HmiDeviceFrame } from "./HmiDeviceFrame.js";
 import type { HmiDeviceFrameLedRouting } from './HmiDeviceFrame.js';
@@ -11,6 +12,7 @@ export class HmiDeviceInfo {
   frameLedRouting?: HmiDeviceFrameLedRouting;
   startScreenId?: string;
   monitorLayouts?: readonly HmiMonitorLayout[];
+  pictureHierarchy?: readonly HmiPictureNode[];
   author?: string;
   comment?: string;
 }
