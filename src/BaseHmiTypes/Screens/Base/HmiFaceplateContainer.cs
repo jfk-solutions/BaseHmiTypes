@@ -1,3 +1,5 @@
+using BaseHmiTypes.Common;
+
 namespace BaseHmiTypes.Screens.Base;
 
 public class HmiFaceplateContainer : HmiContainerBase
@@ -6,6 +8,10 @@ public class HmiFaceplateContainer : HmiContainerBase
     {
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiFaceplateContainer;
     }
+
+    public HmiProperty<bool>? ShowTitle { get; set; }
+    public HmiMultilingualText? Title { get; set; }
+    public HmiFont? HeaderFont { get; set; }
 
     public string? FaceplateId { get; set; }
 

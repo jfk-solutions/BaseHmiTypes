@@ -609,6 +609,18 @@ export class HmiScreenToHtmlConverter {
     const fit = faceplateContainer.fitToContainer === true;
     appendCommonAttributes(html, faceplateContainer, context, true, fit ? "overflow:hidden;" : null);
     html.push(">");
+    if (resolveStaticValue(faceplateContainer.showTitle, context, tryConvertFaceplateBooleanValue)) {
+      const titleStyle = ["position:absolute;inset:0 0 auto;z-index:1;overflow:hidden;white-space:nowrap;pointer-events:none;"];
+      const culture = context.options.cultureLcid;
+      if (faceplateContainer.headerFont) appendFont(titleStyle, faceplateContainer.headerFont.getForCulture(culture));
+      const color = resolveStaticValue(faceplateContainer.captionColor, context, tryConvertFaceplateColorValue);
+      const background = resolveStaticValue(faceplateContainer.captionBackgroundColor, context, tryConvertFaceplateColorValue);
+      if (color) titleStyle.push("color:", colorToCss(color), ";");
+      if (background) titleStyle.push("background-color:", colorToCss(background), ";");
+      html.push("<div data-faceplate-title");
+      appendAttribute(html, "style", titleStyle.join(""));
+      html.push(">", escapeHtml(faceplateContainer.title?.getText(culture) ?? ""), "</div>");
+    }
     if (!resolved) {
       html.push("<div");
       appendAttribute(html, "class", context.options.missingScreenPlaceholderCssClass);

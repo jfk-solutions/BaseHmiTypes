@@ -29,6 +29,19 @@ public class FaceplateButtonFlagHtmlTests
         };
         layer.Items.Add(button); return (root, rootLayer, instance, button, new Project(type));
     }
+    [TestMethod]
+    public async Task FaceplateTitleIsEscapedAndVisibleOnlyWhenEnabled()
+    {
+        var (root, _, instance, _, project) = Setup();
+        instance.Title = HmiMultilingualText.FromText("<Title>");
+        var converter = new HmiScreenToHtmlConverter();
+        Assert.IsFalse((await converter.ConvertAsync(root, project)).Contains("data-faceplate-title"));
+        instance.ShowTitle = true;
+        StringAssert.Contains(await converter.ConvertAsync(root, project), "&lt;Title&gt;");
+        instance.ShowTitle = false;
+        Assert.IsFalse((await converter.ConvertAsync(root, project)).Contains("&lt;Title&gt;"));
+    }
+
     private static async Task<string[]> Render(HmiScreen root, Project project)
     {
         var html = await new HmiScreenToHtmlConverter().ConvertAsync(root, project);

@@ -25,6 +25,17 @@ function definition(...items) {
 function instance(id) { const result = new HmiFaceplateContainer(); result.faceplateId = id; return result; }
 function label(text) { const result = new HmiLabel(); result.text = staticProperty(HmiMultilingualText.fromText(text)); return result; }
 
+test("Faceplate title is escaped and visible only when enabled", async () => {
+  const project = new Project(), item = instance("type"), converter = new HmiScreenToHtmlConverter();
+  project.byId.set("type", definition());
+  item.title = HmiMultilingualText.fromText("<Title>");
+  assert.doesNotMatch(await converter.convertAsync(screen(item), project), /data-faceplate-title/);
+  item.showTitle = staticProperty(true);
+  assert.match(await converter.convertAsync(screen(item), project), /&lt;Title&gt;/);
+  item.showTitle = staticProperty(false);
+  assert.doesNotMatch(await converter.convertAsync(screen(item), project), /&lt;Title&gt;/);
+});
+
 for (const idFound of [true, false]) test(`Faceplate lookup prefers ID and falls back to exact name/version: ${idFound}`, async () => {
   const project = new Project(), item = instance("type-id"); item.faceplateName = "GenericType"; item.faceplateVersion = "2.0";
   const type = definition(label("Resolved caption")); type.name = "Definition";

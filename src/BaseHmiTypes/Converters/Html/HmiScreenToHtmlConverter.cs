@@ -690,6 +690,18 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<div");
         AppendCommonAttributes(html, faceplateContainer, context);
         html.Append(">");
+        if (faceplateContainer.ShowTitle is not null && ResolveStaticValue(faceplateContainer.ShowTitle, context))
+        {
+            var titleStyle = new StringBuilder("position:absolute;inset:0 0 auto;z-index:1;overflow:hidden;white-space:nowrap;pointer-events:none;");
+            AppendFontStyle(titleStyle, faceplateContainer.HeaderFont?.GetForCulture(context.CultureInfo?.LCID));
+            if (faceplateContainer.CaptionColor is not null)
+                titleStyle.Append("color:").Append(ToCss(ResolveStaticValue(faceplateContainer.CaptionColor, context))).Append(';');
+            if (faceplateContainer.CaptionBackgroundColor is not null)
+                titleStyle.Append("background-color:").Append(ToCss(ResolveStaticValue(faceplateContainer.CaptionBackgroundColor, context))).Append(';');
+            html.Append("<div data-faceplate-title");
+            AppendAttribute(html, "style", titleStyle.ToString());
+            html.Append('>').Append(WebUtility.HtmlEncode(faceplateContainer.Title?.GetText(context.CultureInfo))).Append("</div>");
+        }
 
         if (resolved == null)
         {
