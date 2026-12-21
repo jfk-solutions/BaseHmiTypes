@@ -17,8 +17,37 @@ globalThis.customElements = { define() {} };
 globalThis.getComputedStyle = () => ({ backgroundColor: "#ffffff", color: "#111111", borderTopColor: "#111111", borderTopWidth: "0" });
 const { HmiTrendControl } = await import("../dist/hmi-trend-control.js");
 
-test("saved foreground grid follows the selected visible trace and its value ticks", () => {
+function mountedTrend() {
   const control = new HmiTrendControl();
+  control.connectedCallback();
+  return control;
+}
+
+test("detached trend controls render the latest attributes once on each connection", () => {
+  const control = new HmiTrendControl();
+  let renders = 0;
+  let html = "";
+  Object.defineProperty(control.shadowRoot, "innerHTML", {
+    get() { return html; },
+    set(value) { renders++; html = value; },
+  });
+  control.setAttribute("control-name", "Trend");
+  control.setAttribute("pens", JSON.stringify([{ number: 1, color: "#123456" }]));
+  control.setAttribute("x-axis-vertical", "true");
+  assert.equal(renders, 0);
+  control.connectedCallback();
+  assert.equal(renders, 1);
+  assert.ok(html.includes("#123456"));
+  control.disconnectedCallback();
+  control.setAttribute("pens", JSON.stringify([{ number: 1, color: "#654321" }]));
+  assert.equal(renders, 1);
+  control.connectedCallback();
+  assert.equal(renders, 2);
+  assert.ok(html.includes("#654321"));
+});
+
+test("saved foreground grid follows the selected visible trace and its value ticks", () => {
+  const control = mountedTrend();
   control.setAttribute("pens", JSON.stringify([
     { number: 1, color: "#123456", valueAxisDivisionCount: 2 },
     { number: 2, color: "#654321", valueAxisDivisionCount: 4 },
@@ -84,7 +113,7 @@ test("areas retain fractional heights, individual backgrounds, and hidden areas"
 });
 
 test("Function Trend plots paired samples in order with independent automatic ranges and gaps", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("chart-style", "XYPlot");
   control.setAttribute("pens", JSON.stringify([{ number: 1, xValueAxisName: "X", valueAxisName: "Y", color: "#123456" }]));
   control.setAttribute("x-value-axes", JSON.stringify([{ name: "X", autoRange: true }]));
@@ -127,7 +156,7 @@ function selectTrendRectangle(control, left, top, right, bottom, flipped = false
 }
 
 test("Function Trend rectangle zoom requires two visible measured pairs", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("chart-style", "XYPlot");
   control.setAttribute("pens", JSON.stringify([
     { number: 1, xValueAxisName: "X", valueAxisName: "Y" },
@@ -149,7 +178,7 @@ test("Function Trend rectangle zoom requires two visible measured pairs", () => 
 });
 
 test("Online Trend rectangle zoom counts measurements in the displayed time and value ranges", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("x-axis-flipped", "true");
   control.setAttribute("pens", JSON.stringify([
     { number: 1, minimum: 0, maximum: 100 },
@@ -243,7 +272,7 @@ test("separate windows use their assigned time-axis format, range, alignment and
   const originalNow = Date.now;
   Date.now = () => new Date(2020, 11, 24, 15, 4, 6, 12).getTime();
   try {
-    const parent = new HmiTrendControl();
+    const parent = mountedTrend();
     const axes = [
       { name: "Time A", visible: true, showDate: false, timeFormat: "TwentyFourHour", displayMilliseconds: true, timeSpan: 1, timeSpanUnit: "Milliseconds", color: "#445566", label: "Fast time" },
       { name: "Time B", visible: true, showDate: true, dateFormat: "dd/MM/yyyy", timeFormat: "TwelveHour", timeSpan: 2, timeSpanUnit: "Hours", alignment: "Top", inTrendColor: true, label: "Slow time" },
@@ -285,7 +314,7 @@ test("multiple time axes render independent rows without duplicating shared or h
   const originalNow = Date.now;
   Date.now = () => new Date(2020, 11, 24, 15, 4, 6, 12).getTime();
   try {
-    const control = new HmiTrendControl();
+    const control = mountedTrend();
     control.setAttribute("pens", JSON.stringify([
       { number: 1, timeAxisName: "Fast", visible: false, color: "#112233" },
       { number: 2, timeAxisName: "Fast", color: "#778899" },
@@ -325,7 +354,7 @@ test("multiple time axes render independent rows without duplicating shared or h
 });
 
 test("WinCC axis list order places earlier visible axes farther away on each side", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   const valueAxes = [
     { valueAxisName: "L1" }, { valueAxisName: "R1", valueAxisAlignment: "Right" },
     { valueAxisName: "Hidden left", valueAxisVisible: false },
@@ -361,7 +390,7 @@ test("WinCC axis list order places earlier visible axes farther away on each sid
 });
 
 test("time-axis range modes retain fixed endpoints and distinguish missing sample timestamps", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   const startTime = new Date(2018, 6, 19, 8, 51, 13).toISOString();
   const endTime = new Date(2018, 6, 19, 8, 52, 13).toISOString();
   control.setAttribute("time-axes", JSON.stringify([
@@ -395,7 +424,7 @@ test("time-axis range modes retain fixed endpoints and distinguish missing sampl
 });
 
 test("UTC and resolved project zones control named time labels across date and DST boundaries", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("lang", "en-US");
   control.setAttribute("time-base", "Utc");
   control.setAttribute("time-axes", JSON.stringify([{ name: "Clock", rangeType: "StartEnd", startTime: "2020-12-31T23:59:59.123Z", endTime: "2021-01-01T00:00:00.123Z", dateFormat: "dd.MMM.yyyy", timeFormat: "TwentyFourHour", displayMilliseconds: true }]));
@@ -424,7 +453,7 @@ test("legacy and nested trend windows retain their time-base setting", () => {
   const originalNow = Date.now;
   Date.now = () => Date.parse("2021-01-01T00:00:00Z");
   try {
-    const control = new HmiTrendControl();
+    const control = mountedTrend();
     control.setAttribute("time-base", "Utc");
     control.setAttribute("time-format", "TwentyFourHour");
     control.setAttribute("x-axis-time-span", "60000");
@@ -441,7 +470,7 @@ test("legacy and nested trend windows retain their time-base setting", () => {
 });
 
 test("time axes own their window independently of referencing pens", () => {
-  const parent = new HmiTrendControl();
+  const parent = mountedTrend();
   parent.setAttribute("trend-windows", JSON.stringify([{ name: "A" }, { name: "B" }, { name: "Empty" }]));
   parent.setAttribute("pens", JSON.stringify([{ number: 1, trendWindowName: "A", valueAxisName: "Value", timeAxisName: "Time" }]));
   parent.setAttribute("value-axes", JSON.stringify([{ valueAxisName: "Value", trendWindowName: "B" }]));
@@ -464,7 +493,7 @@ test("time axes own their window independently of referencing pens", () => {
 });
 
 test("trend windows route pens and axes, retain empty windows and apply independent settings", () => {
-  const parent = new HmiTrendControl();
+  const parent = mountedTrend();
   const windows = [
     { name: "A", spacePortion: 1, xAxisGridVisible: false },
     { name: "B", spacePortion: 3, yAxisGridVisible: false, majorGridColor: "#123456", useGraphicValueBar: true, valueBarColor: "#445566", valueBarWidth: 4 },
@@ -507,7 +536,7 @@ test("trend windows route pens and axes, retain empty windows and apply independ
 });
 
 test("independent pen, time-axis and value-axis window references survive rendering", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("value-axes", JSON.stringify([{ valueAxisName: "Axis", trendWindowName: "Axis <window>", minimum: 0, maximum: 10 }]));
   control.setAttribute("pens", JSON.stringify([{ number: 7, valueAxisName: "Axis", trendWindowName: "Pen <window>", timeAxisName: "Time & A" }]));
   const html = control.shadowRoot.innerHTML;
@@ -523,7 +552,7 @@ test("independent pen, time-axis and value-axis window references survive render
 });
 
 test("configured axes render without pens and override legacy assigned-axis copies", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   const axes = [{ valueAxisName: "Unused", valueAxisVisible: true, minimum: 5, maximum: 15, decimalPlaces: 1, valueAxisLabel: "Standalone" }];
   control.setAttribute("value-axes", JSON.stringify(axes));
   let html = control.shadowRoot.innerHTML;
@@ -574,7 +603,7 @@ test("named Y axes retain divisions and identify unavailable ranges and scaling"
 });
 
 test("named value axes are distinct, shared, independently visible and styled", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   const pens = [
     { number: 1, color: "#112233", visible: false, valueAxisName: "Pressure", valueAxisVisible: true, valueAxisAlignment: "Right", valueAxisInTrendColor: true, valueAxisLabel: "Pressure & load", minimum: 1, maximum: 100, axisScaleType: 1, decimalPlaces: 2 },
     { number: 2, valueAxisName: "Temperature", valueAxisVisible: true, valueAxisAlignment: "Left", valueAxisColor: "#445566", valueAxisLabel: "<Temperature>", minimum: -10, maximum: 20, decimalPlaces: 1 },
@@ -605,7 +634,7 @@ test("named value axes are distinct, shared, independently visible and styled", 
 });
 
 test("each pen uses its own axis range, scaling and precision", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("minimum-value", "0");
   control.setAttribute("maximum-value", "100");
   control.setAttribute("y-axis-decimal-places", "0");
@@ -659,7 +688,7 @@ test("time-axis date formats preserve token order, padding and localized month n
   const originalNow = Date.now;
   Date.now = () => new Date(2007, 11, 24, 15, 4, 6).getTime();
   try {
-    const control = new HmiTrendControl();
+    const control = mountedTrend();
     control.setAttribute("lang", "en-US");
     control.setAttribute("x-axis-time-span", "1");
     for (const [format, expected] of [
@@ -684,7 +713,7 @@ test("time labels retain three-digit milliseconds in both clock formats", () => 
   const originalNow = Date.now;
   Date.now = () => new Date(2020, 0, 1, 15, 4, 6, 12).getTime();
   try {
-    const control = new HmiTrendControl();
+    const control = mountedTrend();
     control.setAttribute("x-axis-time-span", "7");
     control.setAttribute("x-axis-time-span-unit", "Milliseconds");
     control.setAttribute("time-format", "TwentyFourHour");
@@ -702,7 +731,7 @@ test("time labels retain three-digit milliseconds in both clock formats", () => 
 });
 
 test("trend-colored axes follow configured order even when the first pen is hidden", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("pens", JSON.stringify([
     { number: 1, color: "#123456", visible: false },
     { number: 2, color: "#abcdef", visible: true },
@@ -719,7 +748,7 @@ test("trend-colored axes follow configured order even when the first pen is hidd
 });
 
 test("server time base preserves unavailable server-zone state across axes and windows", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("time-base", "Server");
   control.setAttribute("project-time-zone", "UTC");
   control.setAttribute("time-axes", JSON.stringify([{
@@ -737,7 +766,7 @@ test("server time base preserves unavailable server-zone state across axes and w
 });
 
 test("vertical plots rotate the time axis once and keep the toolbar upright", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("show-toolbar", "true");
   control.setAttribute("x-axis-vertical", "true");
   assert.match(control.shadowRoot.innerHTML, /class="plot-region" style="[^"]*rotate\(90deg\)/);

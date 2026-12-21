@@ -467,6 +467,7 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.mounted = false;
     this.axisLayout?.disconnect();
     this.cancelZoomDrag();
     this.propertiesEditor?.remove();
@@ -1325,7 +1326,10 @@ export class HmiTrendControl extends HTMLElement {
     this.setStringProperty("_typeName", value, "Trend control");
   }
 
+  private mounted = false;
+
   connectedCallback(): void {
+    this.mounted = true;
     this.render();
     this.scheduleToolbarAction();
   }
@@ -1350,7 +1354,7 @@ export class HmiTrendControl extends HTMLElement {
   attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
     if (oldValue === newValue)
       return;
-    if (name === "toolbar-buttons") this.scheduleToolbarAction();
+    if (this.mounted && name === "toolbar-buttons") this.scheduleToolbarAction();
     if (name === "archive-data" && !this.selectedTimeRange) return;
     if (name === "xy-runtime-data" && this.pausedFunctionTrendData !== undefined) return;
     if (name === "runtime-data") {
@@ -1383,6 +1387,9 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private render(): void {
+    // Initial attribute reactions run before connectedCallback, including for
+    // nested trend windows. Building those windows per attribute is quadratic.
+    if (!this.mounted) return;
     if (this.propertiesEditor || this.timeRangeEditor || this.trendSelectionEditor || this.statisticsDialog || this.exportDialog) return;
     const availableData = this.pausedSnapshot ?? parseRuntimeData(this, false);
     const data = availableData ?? parseRuntimeData(this);

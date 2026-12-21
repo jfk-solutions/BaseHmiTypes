@@ -15,6 +15,12 @@ globalThis.customElements = { define() {} };
 globalThis.getComputedStyle = () => ({ backgroundColor: "#ffffff", color: "#111111", borderTopColor: "#111111", borderTopWidth: "0" });
 const { HmiTrendControl } = await import("../dist/hmi-trend-control.js");
 
+function mountedTrend() {
+  const control = new HmiTrendControl();
+  control.connectedCallback();
+  return control;
+}
+
 test("configured trend toolbar retains identities and flags without executing commands",()=>{
  const control=new HmiTrendControl();control.setAttribute("show-toolbar","true");
  const buttons=[{sourceType:'Command "<A>',tooltip:'Inspect "<A> & B',enabled:true,order:2},{sourceType:'Command "<A>',tooltip:'',enabled:false,order:1},{sourceType:'Hidden command',visible:false,order:0},{order:3}];
@@ -31,7 +37,7 @@ for(const value of ["invalid","{}","[]","[null,3,\"text\"]"])test(`invalid or em
 });
 
 test("native zoom commands are available across connected visible trend windows", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("toolbar-buttons", JSON.stringify(["Area", "Time", "Value", "Original"].map(zoomCommand => ({ zoomCommand }))));
   control.setAttribute("runtime-data", JSON.stringify({ from: 1000, to: 2000, series: [] }));
   const buttons = () => [...control.shadowRoot.innerHTML.matchAll(/<button[^>]*data-trend-zoom-command="[^"]+"[^>]*>/gu)].map(match => match[0]);
@@ -47,7 +53,7 @@ test("native zoom commands are available across connected visible trend windows"
 });
 
 test("Function Trend Start/Stop follows the availability of paired samples", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("chart-style", "XYPlot");
   control.setAttribute("toolbar-buttons", JSON.stringify([{ sourceType: "StartStopUpdate", togglesDisplayUpdate: true }]));
   const button = () => control.shadowRoot.innerHTML.match(/<button[^>]*data-trend-toggle-update[^>]*>/u)?.[0];
@@ -59,7 +65,7 @@ test("Function Trend Start/Stop follows the availability of paired samples", () 
 });
 
 test("Function Trend CSV selection limits export to visible trends with samples", () => {
-  const control = new HmiTrendControl();
+  const control = mountedTrend();
   control.setAttribute("chart-style", "XYPlot");
   control.setAttribute("toolbar-buttons", JSON.stringify([{ sourceType: "Export", exportsData: true }]));
   control.setAttribute("pens", JSON.stringify([{ number: 1 }, { number: 2, visible: false }]));
