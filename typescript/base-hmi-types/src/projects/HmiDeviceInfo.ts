@@ -13,6 +13,8 @@ export class HmiDeviceInfo {
   startScreenId?: string;
   monitorLayouts?: readonly HmiMonitorLayout[];
   pictureHierarchy?: readonly HmiPictureNode[];
+  classicLayoutVersion?: string;
+  classicAlarmPageStyle?: number;
   author?: string;
   comment?: string;
 }

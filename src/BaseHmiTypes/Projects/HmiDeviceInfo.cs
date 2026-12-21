@@ -11,6 +11,8 @@ public class HmiDeviceInfo
     public string? StartScreenId { get; set; }
     public IReadOnlyList<HmiMonitorLayout>? MonitorLayouts { get; set; }
     public IReadOnlyList<HmiPictureNode>? PictureHierarchy { get; set; }
+    public string? ClassicLayoutVersion { get; set; }
+    public int? ClassicAlarmPageStyle { get; set; }
     public string? Author { get; set; }
     public string? Comment { get; set; }
 }
