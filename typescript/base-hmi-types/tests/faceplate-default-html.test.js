@@ -46,6 +46,20 @@ test("Defaults reach number, Boolean, color and image consumers", async () => {
   const html = await render(type); for (const value of ['aria-label="Default state"', "transform: translate(3px, 3px)", "color: #010203;", 'src="default.svg"']) assert.ok(html.includes(value), value);
   assert.equal(button.image.staticValue.uri, "fallback.svg");
 });
+test("Explicit nested inputs follow the current instance without mutating its definition", async () => {
+  const nested = instance("inner"), outer = definition(nested);
+  nested.interfaceValues.push({ name: "Caption", sourceInterfaceName: "title", value: "Saved value" });
+  outer.interfaceProperties.push(member("Title", "Outer title"));
+  const first = instance("outer"), second = instance("outer"), third = instance("outer");
+  second.interfaceValues.push({ name: "Title", value: "Custom title" });
+  third.interfaceValues.push({ name: "Title", value: "" });
+  const project = new Project(); project.types.set("outer", outer); project.types.set("inner", definition(caption()));
+  const html = await render(screen(first, second, third), project);
+  assert.equal((html.match(/Outer title/g) ?? []).length, 1);
+  assert.equal((html.match(/Custom title/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /Saved value|Control fallback/);
+  assert.equal(nested.interfaceValues[0].value, "Saved value");
+});
 test("Repeated and nested instances keep their own default scopes", async () => {
   const inner = definition(caption()); inner.interfaceProperties.push(member("Caption", "Inner default"));
   const nested = instance("inner"), outer = definition(caption(), nested); outer.interfaceProperties.push(member("Caption", "Outer default"));

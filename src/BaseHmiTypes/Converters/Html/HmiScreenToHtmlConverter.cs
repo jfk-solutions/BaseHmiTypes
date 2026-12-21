@@ -9016,8 +9016,14 @@ public partial class HmiScreenToHtmlConverter
             {
                 if (string.IsNullOrWhiteSpace(value.Name)) continue;
                 suppliedNames.Add(value.Name!);
-                if (!value.IsTagBinding && !dictionary.ContainsKey(value.Name!))
-                    dictionary.Add(value.Name!, value);
+                if (value.IsTagBinding || dictionary.ContainsKey(value.Name!)) continue;
+                if (!string.IsNullOrWhiteSpace(value.SourceInterfaceName) &&
+                    FaceplateInterfaceValues.TryGetValue(value.SourceInterfaceName!, out var parent))
+                    dictionary.Add(value.Name!, new HmiFaceplateInterfaceValue
+                    {
+                        Name = value.Name, Value = parent.Value, TextListId = parent.TextListId
+                    });
+                else dictionary.Add(value.Name!, value);
             }
             foreach (var member in defaults)
             {

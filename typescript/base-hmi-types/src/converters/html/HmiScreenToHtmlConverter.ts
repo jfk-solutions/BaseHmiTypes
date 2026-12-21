@@ -9482,7 +9482,10 @@ class HmiHtmlConvertContext {
     for (const value of values) {
       if (!value.name?.trim()) continue;
       const key = ordinalIgnoreCaseKey(value.name); suppliedNames.add(key);
-      if (!value.tagName?.trim() && !value.tagId?.trim() && !dictionary.has(key)) dictionary.set(key, value);
+      if (value.tagName?.trim() || value.tagId?.trim() || dictionary.has(key)) continue;
+      const parent = value.sourceInterfaceName?.trim()
+        ? this.faceplateInterfaceValues.get(ordinalIgnoreCaseKey(value.sourceInterfaceName)) : undefined;
+      dictionary.set(key, parent ? { ...parent, name: value.name } : value);
     }
     for (const member of defaults) {
       if (member.isTag || !member.name?.trim()) continue;

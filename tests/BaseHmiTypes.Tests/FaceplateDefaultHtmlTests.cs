@@ -85,6 +85,26 @@ public class FaceplateDefaultHtmlTests
     }
 
     [TestMethod]
+    public async Task ExplicitNestedInputsFollowTheCurrentInstance()
+    {
+        var nested = new HmiFaceplateContainer { FaceplateId = "inner" };
+        nested.InterfaceValues.Add(new() { Name = "Caption", SourceInterfaceName = "title", Value = "Saved value" });
+        var outer = Definition(nested);
+        outer.InterfaceProperties.Add(new() { Name = "Title", DefaultValue = "Outer title" });
+        var first = new HmiFaceplateContainer { FaceplateId = "outer" };
+        var second = new HmiFaceplateContainer { FaceplateId = "outer" };
+        var third = new HmiFaceplateContainer { FaceplateId = "outer" };
+        second.InterfaceValues.Add(new() { Name = "Title", Value = "Custom title" });
+        third.InterfaceValues.Add(new() { Name = "Title", Value = "" });
+        var project = new Project(); project.Types["outer"] = outer; project.Types["inner"] = Definition(Caption());
+        var html = await Render(Screen(first, second, third), project);
+        Assert.AreEqual(1, Regex.Matches(html, "Outer title").Count);
+        Assert.AreEqual(1, Regex.Matches(html, "Custom title").Count);
+        Assert.IsFalse(html.Contains("Saved value") || html.Contains("Control fallback"));
+        Assert.AreEqual("Saved value", nested.InterfaceValues[0].Value);
+    }
+
+    [TestMethod]
     public async Task RepeatedAndNestedInstancesKeepTheirOwnDefaultScopes()
     {
         var inner = Definition(Caption()); inner.InterfaceProperties.Add(new() { Name = "Caption", DefaultValue = "Inner default" });
