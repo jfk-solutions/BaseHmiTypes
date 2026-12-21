@@ -6280,7 +6280,11 @@ async function appendToggleSwitch(
   }
   // The web component's legacy numeric order differs from HmiSwitchType.
   const mode = getStaticValue(context.effectiveProperties.resolve<HmiSwitchType>(toggleSwitch, "Mode", toggleSwitch.mode));
-  if (mode !== undefined) appendAttribute(html, "mode", HmiSwitchType[mode]);
+  // Effective properties may already contain the serialized enum name.
+  if (mode !== undefined && Object.hasOwn(HmiSwitchType, mode)) {
+    const mapped = HmiSwitchType[mode];
+    appendAttribute(html, "mode", typeof mapped === "number" ? String(mode) : mapped);
+  }
   appendAttribute(html, "text", text?.getDisplayText(context.options.cultureLcid));
   appendAttribute(html, "alternate-text", alternateText?.getDisplayText(context.options.cultureLcid));
   appendAttribute(html, "image", await resolveImageUri(image, project, signal, context.options.cultureLcid));
