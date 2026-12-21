@@ -16,6 +16,26 @@ function definition(...items) {
 }
 function instance(id) { const result = new HmiFaceplateContainer(); result.faceplateId = id; return result; }
 function caption(text) { const result = new HmiLabel(); result.name = text; result.text = staticProperty(HmiMultilingualText.fromText(text)); return result; }
+test("runtime keys follow the rendered instances without opening hidden faceplates", async () => {
+  const hidden = instance("hidden"), visible = instance("visible"), child = caption("Child");
+  hidden.visible = staticProperty(false);
+  const root = screen(hidden, visible), type = definition(child);
+  const calls = [];
+  const project = new HmiProjectBase();
+  project.getFaceplate = async id => { calls.push(id); return type; };
+  const converter = new HmiScreenToHtmlConverter();
+  const runtime = await converter.convertRuntimeAsync(root, project);
+  assert.deepEqual(calls, ["visible"]);
+  const inspected = await converter.convertInspectableAsync(root, project);
+  assert.equal(runtime.html, inspected.html);
+  assert.ok([...runtime.modelsByKey.values()].includes(child));
+  assert.ok(![...runtime.modelsByKey.values()].includes(hidden));
+  for (const [, key] of markup(runtime.html).matchAll(/data-hmi-node-key="([^"]+)"/g)) {
+    assert.ok(runtime.modelsByKey.has(key));
+    assert.equal(runtime.modelsByKey.get(key), inspected.inspection.modelsByKey.get(key));
+  }
+});
+
 function flatten(node) { return [node, ...node.children.flatMap(flatten)]; }
 function markup(html) { return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ""); }
 function verifyKeys(result) {

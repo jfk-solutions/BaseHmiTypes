@@ -197,6 +197,20 @@ export class HmiScreenToHtmlConverter {
     return this.convertCoreAsync(screen, project, context, true, new Set<HmiScreenBase>(), "screen", false, signal);
   }
 
+  /** Index interaction targets during rendering without inspecting hidden subtrees. */
+  async convertRuntimeAsync(
+    screen: HmiScreenBase,
+    project?: IHmiProject,
+    options: HmiHtmlConvertOptions = new HmiHtmlConvertOptions(),
+    signal?: AbortSignal,
+  ): Promise<{ html: string; modelsByKey: ReadonlyMap<string, object> }> {
+    const modelsByKey = new Map<string, object>();
+    const references = new HmiHtmlReferenceResolver(project, options, modelsByKey);
+    const context = new HmiHtmlConvertContext(options, new HmiEffectivePropertyResolver(resolveDefaultProfile(project)), 0, 0, undefined, undefined, references);
+    const html = await this.convertCoreAsync(screen, project, context, true, new Set<HmiScreenBase>(), "screen", true, signal);
+    return { html, modelsByKey };
+  }
+
   async convertInspectableAsync(
     screen: HmiScreenBase,
     project?: IHmiProject,
@@ -262,6 +276,7 @@ export class HmiScreenToHtmlConverter {
       appendStaticAttribute(html, "data-background-image-layout", screen.backgroundImageLayout);
       appendStaticAttribute(html, "data-fill-pattern-alignment", screen.fillPatternAlignment);
       if (includeInspectionAttributes) {
+        context.references.runtimeModels?.set(key, screen);
         appendAttribute(html, "data-hmi-node-key", key);
       }
       html.push(" style=\"position: relative; overflow: hidden;");
@@ -296,6 +311,7 @@ export class HmiScreenToHtmlConverter {
         appendAttribute(html, "id", layer.name);
         appendAttribute(html, "data-hmi-layer", "true");
         if (includeInspectionAttributes) {
+          context.references.runtimeModels?.set(`${key}/layer:${layerIndex}`, layer);
           appendAttribute(html, "data-hmi-node-key", `${key}/layer:${layerIndex}`);
         }
         html.push(' style="position: absolute; inset: 0; pointer-events: none;' +
@@ -343,6 +359,7 @@ export class HmiScreenToHtmlConverter {
       reportItemDiagnostic(item, context, "Hidden");
       return;
     }
+    context.references.runtimeModels?.set(key, item);
     context = context.withSourceFormat(item.sourceFormat).withNodeKey(includeInspectionAttributes ? key : undefined);
 
     const materializedReference = item.referenceObject?.materializedObject;

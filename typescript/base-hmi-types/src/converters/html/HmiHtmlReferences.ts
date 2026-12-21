@@ -8,7 +8,11 @@ import { HmiScreenBase } from "../../screens/base/HmiScreenBase.js";
 export class HmiHtmlReferenceResolver {
   private readonly faceplates = new WeakMap<HmiFaceplateContainer, Promise<HmiFaceplateType | undefined>>();
 
-  constructor(private readonly project?: IHmiProject, readonly options?: HmiHtmlConvertOptions) {}
+  constructor(
+    private readonly project?: IHmiProject,
+    readonly options?: HmiHtmlConvertOptions,
+    readonly runtimeModels?: Map<string, object>,
+  ) {}
 
   resolveFaceplateAsync(item: HmiFaceplateContainer, signal?: AbortSignal): Promise<HmiFaceplateType | undefined> {
     signal?.throwIfAborted();
