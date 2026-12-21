@@ -11,6 +11,16 @@
   pointer-events: auto;
 }
 
+/* An inline SVG viewport can cover unrelated controls between segments.
+   Hit the painted line itself, never the surrounding empty rectangle. */
+[data-hmi-layer] > svg:has(> :is(line, polyline)) {
+  pointer-events: none;
+}
+
+[data-hmi-layer] > svg:not([aria-disabled="true"]) > :is(line, polyline) {
+  pointer-events: visiblePainted;
+}
+
 hmi-trend-companion[data-companion-auto-hidden] {
   display: none !important;
 }
