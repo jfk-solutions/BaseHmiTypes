@@ -27,6 +27,8 @@ public sealed class HmiAlarmClass
 
     public bool Acknowledgement { get; set; }
 
+    public bool LoggedOnly { get; set; }
+
     public override string ToString()
     {
         return Name + " (" + Priority + ")";

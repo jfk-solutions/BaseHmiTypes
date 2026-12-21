@@ -18,6 +18,7 @@ export class HmiAlarmClass {
   name?: string;
   priority = 0;
   acknowledgement = false;
+  loggedOnly?: boolean;
 
   toString(): string {
     return `${this.name ?? ""} (${this.priority})`;
