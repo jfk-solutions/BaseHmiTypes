@@ -7644,6 +7644,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   appendStaticBooleanValueAttribute(html, "x-axis-date-visible", trendControl.xAxisDateVisible);
   appendStaticValueAttribute(html, "x-axis-date-format", trendControl.xAxisDateFormat);
   appendStaticBooleanValueAttribute(html, "x-axis-flipped", trendControl.xAxisFlipped);
+  appendStaticBooleanValueAttribute(html, "x-axis-vertical", trendControl.xAxisVertical);
   appendStaticAttribute(html, "time-format", trendControl.timeFormat);
   appendStaticAttribute(html, "time-base", trendControl.timeBase);
   appendAttribute(html, "project-time-zone", trendControl.projectTimeZoneId);

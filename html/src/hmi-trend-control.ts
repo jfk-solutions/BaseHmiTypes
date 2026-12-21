@@ -56,6 +56,7 @@ const trendControlProperties = {
   xAxisDateVisible: String,
   xAxisDateFormat: String,
   xAxisFlipped: String,
+  xAxisVertical: String,
   timeFormat: String,
   timeBase: String,
   projectTimeZone: String,
@@ -187,7 +188,7 @@ interface FunctionTrendViewport {
 }
 interface TrendPlotPoint { x: number; y: number }
 interface TrendZoomDrag {
-  pointerId: number; capture: HTMLElement; rect: DOMRect; box?: HTMLElement; listeners: AbortController;
+  pointerId: number; capture: HTMLElement; rect: DOMRect; rotated: boolean; box?: HTMLElement; listeners: AbortController;
   from: number; to: number; flipped: boolean; x: number; y: number;
   measuredPoints?: readonly TrendPlotPoint[];
   pan?: { before?: TrendZoomArea; scrollFrom?: number; frame?: number; moveTime: boolean };
@@ -209,7 +210,14 @@ interface TrendRulerState {
   time?: number;
   windowName?: string;
 }
+function plotPoint(event: PointerEvent, rect: DOMRect, rotated: boolean) {
+  const x = (event.clientX - rect.left) / rect.width;
+  const y = (event.clientY - rect.top) / rect.height;
+  return rotated ? [y, 1 - x] as const : [x, y] as const;
+}
+
 interface TrendRulerTarget {
+  rotated: boolean;
   left: number;
   width: number;
   from: number;
@@ -375,8 +383,9 @@ export class HmiTrendControl extends HTMLElement {
     const fraction = (event: PointerEvent): number | undefined => {
       const plot = event.target instanceof Element ? event.target.closest('.plot') : null;
       if (!plot) return undefined; const rect = plot.getBoundingClientRect();
-      if (rect.width <= 0) return undefined;
-      const value = Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+      const rotated = readBooleanAttribute(this, "x-axis-vertical", false);
+      if ((rotated ? rect.height : rect.width) <= 0) return undefined;
+      const value = clamp(plotPoint(event, rect, rotated)[0], 0, 1);
       return this.getAttribute('x-axis-flipped') === 'true' ? 1-value : value;
     };
     this.root.addEventListener?.('pointerdown', event => { this.selectionStart = fraction(event as PointerEvent); });
@@ -396,27 +405,27 @@ export class HmiTrendControl extends HTMLElement {
       this.selectionStart = undefined;
       event.preventDefault();
       event.stopPropagation();
-      this.placeRuler(target, event.clientX);
+      this.placeRuler(target, event);
       this.updateRuler(false);
     }, true);
     this.root.addEventListener?.("pointerup", event => {
       if (!(event instanceof PointerEvent) || event.button !== 0 || !this.ruler?.enabled || this.rulerDrag || this.statisticsDrag || this.zoomMode) return;
       const target = this.getRulerTarget(event);
       if (!target) return;
-      this.placeRuler(target, event.clientX);
+      this.placeRuler(target, event);
       this.selectionStart = undefined;
       event.stopPropagation();
       this.updateRuler();
     }, true);
     this.addEventListener?.("pointermove", event => {
-      if (event.pointerId === this.statisticsDrag?.pointerId) this.moveStatisticsDrag(event.clientX);
+      if (event.pointerId === this.statisticsDrag?.pointerId) this.moveStatisticsDrag(event);
       if (event.pointerId !== this.rulerDrag?.pointerId) return;
-      this.placeRuler(this.rulerDrag.target, event.clientX);
+      this.placeRuler(this.rulerDrag.target, event);
       this.paintDraggedRuler();
     });
     this.addEventListener?.("pointerup", event => {
       if (event.pointerId === this.statisticsDrag?.pointerId) {
-        this.moveStatisticsDrag(event.clientX);
+        this.moveStatisticsDrag(event);
         const { area, target } = this.statisticsDrag;
         if (area[0] > area[1]) [area[0], area[1]] = [area[1], area[0]];
         this.statistics = { enabled: true, area, windowName: target.windowName };
@@ -425,7 +434,7 @@ export class HmiTrendControl extends HTMLElement {
         this.notifyStatistics();
       }
       if (event.pointerId !== this.rulerDrag?.pointerId) return;
-      this.placeRuler(this.rulerDrag.target, event.clientX);
+      this.placeRuler(this.rulerDrag.target, event);
       this.rulerDrag = undefined;
       this.updateRuler();
     });
@@ -803,15 +812,17 @@ export class HmiTrendControl extends HTMLElement {
     if (!(control instanceof HmiTrendControl) || !plot || !control.displayedInterval) return undefined;
     const { from, to, selectionMode } = control.displayedInterval;
     if (selectionMode && selectionMode !== mode) return undefined;
-    const { left, width } = plot.getBoundingClientRect();
+    const rect = plot.getBoundingClientRect();
+    const rotated = readBooleanAttribute(control, "x-axis-vertical", false);
+    const left = rotated ? rect.top : rect.left, width = rotated ? rect.height : rect.width;
     if (width <= 0) return undefined;
-    return { left, width, from, to, flipped: readBooleanAttribute(control, "x-axis-flipped", false),
+    return { left, width, rotated, from, to, flipped: readBooleanAttribute(control, "x-axis-flipped", false),
       windowName: control.dataset.trendWindow };
   }
 
-  private placeRuler(target: TrendRulerTarget, clientX: number): void {
+  private placeRuler(target: TrendRulerTarget, event: PointerEvent): void {
     if (!this.ruler) return;
-    this.ruler.time = rulerTimeAtPointer(target, clientX);
+    this.ruler.time = rulerTimeAtPointer(target, event);
     this.ruler.windowName = target.windowName;
   }
 
@@ -928,13 +939,14 @@ export class HmiTrendControl extends HTMLElement {
     }
     const capture = move ? this : plot;
     capture.setPointerCapture(event.pointerId);
-    const x = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    const y = clamp((event.clientY - rect.top) / rect.height, 0, 1);
+    const rotated = readBooleanAttribute(control, "x-axis-vertical", false);
+    const [px, py] = plotPoint(event, rect, rotated);
+    const x = clamp(px, 0, 1), y = clamp(py, 0, 1);
     const { from, to } = interval;
     const listeners = new AbortController();
     const pan: TrendZoomDrag["pan"] = move
       ? { before: this.zoomArea, scrollFrom: this.scrollFrom, moveTime: mode === "Move" } : undefined;
-    this.zoomDrag = { pointerId: event.pointerId, capture, rect, box, listeners, from, to, x, y, pan,
+    this.zoomDrag = { pointerId: event.pointerId, capture, rect, rotated, box, listeners, from, to, x, y, pan,
       measuredPoints: control.zoomPoints,
       flipped: readBooleanAttribute(control, "x-axis-flipped", false) };
     const options = { capture: true, signal: listeners.signal };
@@ -965,8 +977,8 @@ export class HmiTrendControl extends HTMLElement {
 
   private drawZoomDrag(event: PointerEvent): [number, number, number, number] {
     const { rect, box, x, y } = this.zoomDrag!;
-    const endX = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    const endY = clamp((event.clientY - rect.top) / rect.height, 0, 1);
+    const [px, py] = plotPoint(event, rect, this.zoomDrag!.rotated);
+    const endX = clamp(px, 0, 1), endY = clamp(py, 0, 1);
     const bounds: [number, number, number, number] = [Math.min(x, endX), Math.max(x, endX), Math.min(y, endY), Math.max(y, endY)];
     const [left, right, top, bottom] = bounds;
     if (box) box.style.inset = `${top * 100}% ${(1 - right) * 100}% ${(1 - bottom) * 100}% ${left * 100}%`;
@@ -980,10 +992,10 @@ export class HmiTrendControl extends HTMLElement {
       if (moved) this.notifyZoom();
       return;
     }
-    const { rect, from, to, flipped, measuredPoints } = this.zoomDrag!;
+    const { rect, rotated, from, to, flipped, measuredPoints } = this.zoomDrag!;
     const [left, right, top, bottom] = this.drawZoomDrag(event);
     this.cancelZoomDrag();
-    if ((right - left) * rect.width < 3 || (bottom - top) * rect.height < 3) return;
+    if ((right - left) * (rotated ? rect.height : rect.width) < 3 || (bottom - top) * (rotated ? rect.width : rect.height) < 3) return;
     if (measuredPoints && !containsTwoTrendSamples(measuredPoints, left * 100, right * 100, top * 100, bottom * 100))
       return;
     const time = to - from;
@@ -1007,8 +1019,8 @@ export class HmiTrendControl extends HTMLElement {
     const pan = drag?.pan;
     if (!pan || !drag) return false;
     const { rect, from, to, x, y, flipped } = drag;
-    const horizontal = (event.clientX - rect.left) / rect.width - x;
-    const vertical = y - (event.clientY - rect.top) / rect.height;
+    const [px, py] = plotPoint(event, rect, drag.rotated);
+    const horizontal = px - x, vertical = y - py;
     const deltaTime = pan.moveTime ? (to - from) * horizontal * (flipped ? 1 : -1) : 0;
     const [top, bottom] = pan.before?.zoomY ?? [0, 100];
     const deltaValue = (bottom - top) * vertical;
@@ -1052,10 +1064,10 @@ export class HmiTrendControl extends HTMLElement {
     }));
   }
 
-  private moveStatisticsDrag(clientX: number): void {
+  private moveStatisticsDrag(event: PointerEvent): void {
     const drag = this.statisticsDrag;
     if (!drag) return;
-    drag.area[drag.handle] = rulerTimeAtPointer(drag.target, clientX);
+    drag.area[drag.handle] = rulerTimeAtPointer(drag.target, event);
     const independent = !readBooleanAttribute(this, "connect-trend-windows", true);
     for (const control of [this, ...this.root.querySelectorAll<HmiTrendControl>("hmi-trend-control[data-trend-window]")]) {
       if (!control.displayedInterval || (independent && control.dataset.trendWindow !== drag.target.windowName)) continue;
@@ -1555,6 +1567,7 @@ export class HmiTrendControl extends HTMLElement {
     const xAxisAlignment = timeSource.getAttribute("x-axis-alignment")?.toLowerCase() === "top" ? "top" : "bottom";
     const xAxisLabel = timeSource.getAttribute("x-axis-label") ?? "";
     const xAxisDateVisible = readBooleanAttribute(timeSource, "x-axis-date-visible", true);
+    const rotatePlot = readBooleanAttribute(this, "x-axis-vertical", false) && !this.hasAttribute("data-trend-window");
     const xAxisFlipped = readBooleanAttribute(this, "x-axis-flipped", false);
     const timeFormat = timeSource.getAttribute("time-format")?.toLowerCase() === "twentyfourhour"
       ? "twenty-four-hour"
@@ -2040,7 +2053,8 @@ export class HmiTrendControl extends HTMLElement {
       <div class="frame"${selectedTimeAxis ? ` data-time-axis="${escapeHtml(selectedTimeAxis.name)}"` : ""}>
         ${displayChartTitle ? `<div class="title">${escapeHtml(chartTitle)}</div>` : ""}
         ${toolbarAtBottom ? "" : toolbarMarkup}
-        <div class="plot-region">
+        ${rotatePlot ? '<div style="grid-row:3;container-type:size;position:relative">' : ""}
+        <div class="plot-region"${rotatePlot ? ' style="position:absolute;top:0;left:100%;width:100cqh;height:100cqw;transform-origin:top left;transform:rotate(90deg)"' : ""}>
         ${trendWindows.length ? `<div class="plot window-layout">${renderTrendWindows(this, visibleTrendWindows, trendWindows[0]!.name,
           separateScrollbars ? savedPens : pens, separateScrollbars ? savedValueAxes : configuredValueAxes,
           backgroundColor, foregroundColor, scrolled ?? (this.ruler || this.statistics || this.pausedSnapshot ? runtime : undefined), windowDivider,
@@ -2067,6 +2081,7 @@ export class HmiTrendControl extends HTMLElement {
           ${yAxisVisible && yAxisLabel && !namedValueAxes.length ? `<span class="axis-label y-axis-title">${escapeHtml(yAxisLabel)}</span>` : ""}
         </div>`}
         </div>
+        ${rotatePlot ? "</div>" : ""}
         ${displayScrollMechanism ? renderTrendScrollbar(scrollRange, runtime, xAxisFlipped, chartLiveMode) : ""}
         ${toolbarAtBottom ? toolbarMarkup : ""}
         ${showStatusBar ? `<div class="status">${renderStatusPanels(this, `${chartLiveMode ? "LIVE" : "HISTORICAL"}${autoScale ? " · AUTO" : ""}`)}</div>` : ""}
@@ -3058,7 +3073,8 @@ function runtimePosition(data: Pick<RuntimeTrendData, "from" | "to">, time: numb
   const position = clip ? clamp(raw, 0, 100) : raw;
   return flipped ? 100 - position : position;
 }
-function rulerTimeAtPointer(target: TrendRulerTarget, clientX: number): number {
+function rulerTimeAtPointer(target: TrendRulerTarget, event: PointerEvent): number {
+  const clientX = target.rotated ? event.clientY : event.clientX;
   const offset = clamp((clientX - target.left) / target.width, 0, 1);
   return target.from + (target.to - target.from) * (target.flipped ? 1 - offset : offset);
 }

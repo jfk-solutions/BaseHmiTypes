@@ -476,6 +476,7 @@ public abstract class HmiTrendControlBase : HmiControlWindowBase
     public HmiProperty<bool>? LayoutLocked { get; set; }
 
     public HmiProperty<bool>? XAxisFlipped { get; set; }
+    public HmiProperty<bool>? XAxisVertical { get; set; }
 
     public HmiProperty<bool>? YAxisFlipped { get; set; }
 

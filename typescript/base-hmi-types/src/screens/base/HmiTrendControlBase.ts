@@ -281,6 +281,7 @@ export abstract class HmiTrendControlBase extends HmiControlWindowBase {
   windowStyle?: HmiProperty<HmiTrendWindowStyle>;
   layoutLocked?: HmiProperty<boolean>;
   xAxisFlipped?: HmiProperty<boolean>;
+  xAxisVertical?: HmiProperty<boolean>;
   yAxisFlipped?: HmiProperty<boolean>;
   axesLocked?: HmiProperty<boolean>;
   displayOverlayZoomPanel?: HmiProperty<boolean>;

@@ -7201,6 +7201,7 @@ public partial class HmiScreenToHtmlConverter
         AppendStaticBooleanValueAttribute(html, "x-axis-date-visible", trendControl.XAxisDateVisible);
         AppendStaticAttribute(html, "x-axis-date-format", trendControl.XAxisDateFormat);
         AppendStaticBooleanValueAttribute(html, "x-axis-flipped", trendControl.XAxisFlipped);
+        AppendStaticBooleanValueAttribute(html, "x-axis-vertical", trendControl.XAxisVertical);
         AppendStaticAttribute(html, "time-format", trendControl.TimeFormat);
         AppendStaticAttribute(html, "time-base", trendControl.TimeBase);
         AppendAttribute(html, "project-time-zone", trendControl.ProjectTimeZoneId);

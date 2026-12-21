@@ -735,3 +735,15 @@ test("server time base preserves unavailable server-zone state across axes and w
   const attributes = control.shadowRoot.innerHTML.match(/<hmi-trend-control\s+([^>]+)>/u)[1];
   assert.match(attributes, /time-base="Server"/u);
 });
+
+test("vertical plots rotate the time axis once and keep the toolbar upright", () => {
+  const control = new HmiTrendControl();
+  control.setAttribute("show-toolbar", "true");
+  control.setAttribute("x-axis-vertical", "true");
+  assert.match(control.shadowRoot.innerHTML, /class="plot-region" style="[^"]*rotate\(90deg\)/);
+  control.setAttribute("x-axis-vertical", "false");
+  assert.doesNotMatch(control.shadowRoot.innerHTML, /class="plot-region" style="[^"]*rotate/);
+  control.setAttribute("data-trend-window", "Child");
+  control.setAttribute("x-axis-vertical", "true");
+  assert.doesNotMatch(control.shadowRoot.innerHTML, /class="plot-region" style="[^"]*rotate/);
+});
