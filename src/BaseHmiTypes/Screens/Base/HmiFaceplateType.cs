@@ -8,6 +8,9 @@ public class HmiFaceplateType : HmiScreenBase
         Kind = HmiScreenKind.Faceplate;
     }
 
+    /// <summary>Private tag declarations scoped to each mounted instance.</summary>
+    public IList<BaseHmiTypes.Tags.HmiTag>? PrivateTags { get; set; }
+
     public string? Version { get; set; }
 
     public IList<HmiFaceplateInterfaceMember> InterfaceProperties { get; } = new List<HmiFaceplateInterfaceMember>();
