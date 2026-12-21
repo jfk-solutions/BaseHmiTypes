@@ -9,6 +9,8 @@ public class HmiPictureNode
     public int ContainerId { get; set; }
     public HmiMultilingualText? ContainerName { get; set; }
     public bool? IsArea { get; set; }
+    /// <summary>One-based overview buttons explicitly assigned to this area.</summary>
+    public int[]? AreaButtonIndices { get; set; }
     public string? PictureName { get; set; }
     public int? ParentId { get; set; }
     public int? LeftSiblingId { get; set; }

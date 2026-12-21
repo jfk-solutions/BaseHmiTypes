@@ -6,6 +6,8 @@ export class HmiPictureNode {
   containerId = 0;
   containerName?: HmiMultilingualText;
   isArea?: boolean;
+  /** One-based overview buttons explicitly assigned to this area. */
+  areaButtonIndices?: number[];
   pictureName?: string;
   parentId?: number;
   leftSiblingId?: number;
