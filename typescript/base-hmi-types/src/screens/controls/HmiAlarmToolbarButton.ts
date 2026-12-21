@@ -4,6 +4,7 @@ import { HmiAlarmToolbarButtonType } from "./HmiAlarmToolbarButtonType.js";
 
 export class HmiAlarmToolbarButton {
   controlId?: number;
+  customActionId?: number;
   type = HmiAlarmToolbarButtonType.Unknown;
   sourceType?: string;
   visible?: HmiProperty<boolean>;

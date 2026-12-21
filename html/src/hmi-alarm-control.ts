@@ -248,7 +248,9 @@ export class HmiAlarmControlElement extends HTMLElement {
     for (const button of this.querySelectorAll<HTMLButtonElement>(".hmi-alarm-toolbar button[data-button-type]")) {
       const available = button.dataset.enabled !== "false" && button.dataset.active !== "false";
       const source = alarmSources.get(button.dataset.buttonType ?? "");
-      if (source) {
+      if (button.dataset.alarmCustomId !== undefined) {
+        button.disabled = !available || !this.snapshot;
+      } else if (source) {
         button.disabled = !available || !this.snapshot;
         button.setAttribute("aria-pressed", String(source === (this.dataset.alarmSourceType ?? "ActiveAlarms")));
       } else if (button.dataset.buttonType === "ConfigureColumns") {

@@ -4777,6 +4777,10 @@ public partial class HmiScreenToHtmlConverter
                     if (!isToggle || !canToggleAutoScroll || !IsAlarmToolbarButtonAvailable(button, context)) html.Append(" disabled");
                     AppendAttribute(html, "style", buttonSizeStyle);
                     AppendAttribute(html, "data-button-type", button.Type.ToString());
+                    if (button.Type == HmiAlarmToolbarButtonType.Unknown && button.CustomActionId is int actionId &&
+                        alarmControl.Events.Any(e => e.EventName == "ToolbarButtonClicked") &&
+                        alarmControl.ToolbarButtons.Count(b => b.CustomActionId == actionId) == 1)
+                        AppendAttribute(html, "data-alarm-custom-id", actionId.ToString(CultureInfo.InvariantCulture));
                     if (button.Type == HmiAlarmToolbarButtonType.AcknowledgeSelected) AppendAttribute(html, "data-alarm-action", "acknowledge");
                     if (isToggle)
                     {

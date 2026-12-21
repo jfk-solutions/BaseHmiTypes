@@ -6,6 +6,7 @@ namespace BaseHmiTypes.Screens.Controls;
 public sealed class HmiAlarmToolbarButton
 {
     public int? ControlId { get; set; }
+    public int? CustomActionId { get; set; }
     public HmiAlarmToolbarButtonType Type { get; set; }
 
     public string? SourceType { get; set; }

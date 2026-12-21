@@ -5009,6 +5009,10 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
         if (!isToggle || !canToggleAutoScroll || !isAlarmToolbarButtonAvailable(button, context)) html.push(" disabled");
         appendAttribute(html, "style", buttonSizeStyle);
         appendAttribute(html, "data-button-type", button.type);
+        if (button.type === HmiAlarmToolbarButtonType.Unknown && Number.isInteger(button.customActionId) &&
+            alarmControl.events.some(e => e.eventName === "ToolbarButtonClicked") &&
+            alarmControl.toolbarButtons.filter(b => b.customActionId === button.customActionId).length === 1)
+          appendAttribute(html, "data-alarm-custom-id", String(button.customActionId));
         if (button.type === HmiAlarmToolbarButtonType.AcknowledgeSelected) appendAttribute(html, "data-alarm-action", "acknowledge");
         if (isToggle) {
           appendAttribute(html, "data-alarm-action", "auto-scroll");
