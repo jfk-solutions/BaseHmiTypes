@@ -6875,6 +6875,46 @@ public partial class HmiScreenToHtmlConverter
         html.Append("></hmi-gauge>");
     }
 
+    private static string AppendGroupSegmentStyle(StringBuilder html, HmiAlarmIndicator indicator,
+        IList<int>? classes, int word, HmiHtmlConvertContext context)
+    {
+        if (classes is null) return "";
+        var priority = 0;
+        var label = "";
+        HmiAlarmIndicatorColors? colors = null;
+        foreach (var index in classes)
+        {
+            if (index is < 1 or > 16) continue;
+            var bit = 1 << (16 - index);
+            var active = ((word >> 16) & bit) != 0;
+            var pending = (word & bit) == 0;
+            var rank = pending ? (active ? 3 : 2) : active ? 1 : 0;
+            if (rank <= priority) continue;
+            var state = !active ? HmiAlarmIndicatorState.WentUnacknowledged
+                : pending ? HmiAlarmIndicatorState.CameIn : HmiAlarmIndicatorState.CameInAcknowledged;
+            var entry = indicator.MessageClassAppearances.FirstOrDefault(x => x.Index == index && x.States != null);
+            if (string.IsNullOrEmpty(entry?.Label) || !entry.States!.TryGetValue(state, out var selected)) continue;
+            priority = rank;
+            colors = selected;
+            label = entry.Label;
+        }
+        if (colors is null) return "";
+        html.Append("background-color:").Append(ToCss(colors.Background)).Append(";color:").Append(ToCss(colors.Foreground)).Append(';');
+        var rate = indicator.FlashingRate is null ? 1000 : ResolveStaticValue(indicator.FlashingRate, context);
+        var animations = new List<string>();
+        void Flash(string channel, HmiColor on, HmiColor? off)
+        {
+            if (!off.HasValue) return;
+            html.Append("--hmi-").Append(channel).Append("-color-on:").Append(ToCss(on)).Append(';')
+                .Append("--hmi-").Append(channel).Append("-color-off:").Append(ToCss(off.Value)).Append(';');
+            animations.Add($"hmi-{channel}-color-flash {ToCss(rate > 0 ? rate : 1000)}ms steps(1,end) infinite");
+        }
+        Flash("foreground", colors.Foreground, colors.AlternateForeground);
+        Flash("background", colors.Background, colors.AlternateBackground);
+        if (animations.Count > 0) html.Append("animation:").AppendJoin(",", animations).Append(';');
+        return label;
+    }
+
     private static void AppendAlarmIndicator(StringBuilder html, HmiAlarmIndicator indicator, HmiHtmlConvertContext context)
     {
         var alarmState = indicator.AlarmState is null ? (int?)null : ResolveStaticValue(indicator.AlarmState, context);
@@ -7003,6 +7043,8 @@ public partial class HmiScreenToHtmlConverter
         html.Append('>');
         if (indicator.Segments.Count > 0)
         {
+            var grouped = !isLocked && alarmState.HasValue && indicator.MessageClassAppearances.Any(x => x.States != null)
+                && indicator.Segments.Any(s => s.MessageClasses != null && ResolveStaticValue(s.MessageClasses, context)?.Count > 0);
             var useEqualWidths = indicator.UseEqualSegmentWidths is not null &&
                 ResolveStaticValue(indicator.UseEqualSegmentWidths, context);
             foreach (var segment in indicator.Segments.OrderBy(candidate => candidate.Index))
@@ -7019,7 +7061,20 @@ public partial class HmiScreenToHtmlConverter
                     html.Append("flex: 1 1 0;");
                 else
                     html.Append("flex: 0 0 ").Append(ToCss(width)).Append("px;");
-                html.Append("height: 100%; min-width: 0; border-right: 1px solid currentColor;\"></span>");
+                var label = "";
+                if (grouped && segment.MessageClasses != null)
+                {
+                    if (width > 0) html.Append("display:flex;align-items:center;justify-content:center;overflow:hidden;");
+                    label = AppendGroupSegmentStyle(html, indicator, ResolveStaticValue(segment.MessageClasses, context),
+                        alarmState.GetValueOrDefault(), context);
+                }
+                html.Append("height: 100%; min-width: 0; border-right: 1px solid currentColor;\">")
+                    .Append(WebUtility.HtmlEncode(label)).Append("</span>");
+            }
+            if (grouped)
+            {
+                html.Append("</div>");
+                return;
             }
 
             var horizontalAlignment = indicator.HorizontalAlignment is null
