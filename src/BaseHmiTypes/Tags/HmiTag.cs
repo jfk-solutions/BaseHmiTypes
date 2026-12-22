@@ -10,6 +10,9 @@ public sealed class HmiTag : IHmiObject
 
     public string? DataType { get; set; }
 
+    /// <summary>Local operator-panel clock field, Date or Time.</summary>
+    public string? PanelClock { get; set; }
+
     public string? NativeDataType { get; set; }
     /// <summary>Reference to the structure type used by this tag.</summary>
     public string? StructureType { get; set; }

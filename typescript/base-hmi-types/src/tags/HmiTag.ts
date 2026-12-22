@@ -7,6 +7,8 @@ export class HmiTag implements IHmiObject {
   lastModified?: Date;
   name?: string;
   dataType?: string;
+  /** Local operator-panel clock field. Editing it changes only the simulated panel. */
+  panelClock?: "Date" | "Time";
   nativeDataType?: string;
   /** Reference to the structure type used by this tag. */
   structureType?: string;
