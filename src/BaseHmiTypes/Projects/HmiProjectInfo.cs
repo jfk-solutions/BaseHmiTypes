@@ -12,6 +12,8 @@ public class HmiProjectInfo
 
     public string? ProjectVersionString { get; set; }
 
+    public int? RuntimeLanguage { get; set; }
+
     public string? Author { get; set; }
 
     public string? EngineeringSoftwareVersionString { get; set; }

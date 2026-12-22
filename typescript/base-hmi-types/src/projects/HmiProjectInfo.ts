@@ -6,6 +6,7 @@ export class HmiProjectInfo {
   deviceFamilyString?: string;
   projectName?: string;
   projectVersionString?: string;
+  runtimeLanguage?: number;
   author?: string;
   engineeringSoftwareVersionString?: string;
   originalDateString?: string;
