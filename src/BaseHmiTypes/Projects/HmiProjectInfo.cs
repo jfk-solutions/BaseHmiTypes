@@ -14,6 +14,8 @@ public class HmiProjectInfo
 
     public int? RuntimeLanguage { get; set; }
 
+    public IReadOnlyList<int>? RuntimeLanguageIds { get; set; }
+
     public string? Author { get; set; }
 
     public string? EngineeringSoftwareVersionString { get; set; }

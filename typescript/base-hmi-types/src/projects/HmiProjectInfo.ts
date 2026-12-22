@@ -7,6 +7,7 @@ export class HmiProjectInfo {
   projectName?: string;
   projectVersionString?: string;
   runtimeLanguage?: number;
+  runtimeLanguageIds?: readonly number[];
   author?: string;
   engineeringSoftwareVersionString?: string;
   originalDateString?: string;
