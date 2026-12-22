@@ -172,6 +172,9 @@ public sealed class HmiTagProperty<T> : HmiDynamicProperty<T>
 {
     public override HmiPropertyKind Kind => HmiPropertyKind.Tag;
 
+    /// <summary>Decode a Classic numeric color tag as Windows COLORREF.</summary>
+    public bool ResultColorRef { get; set; }
+
     public string? TagName { get; set; }
 
     /// <summary>

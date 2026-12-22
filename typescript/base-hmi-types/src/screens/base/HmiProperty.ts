@@ -141,6 +141,8 @@ export interface HmiDefaultProperty<T> extends HmiProperty<T> {
 
 export interface HmiTagProperty<T> extends HmiDynamicProperty<T> {
   readonly kind: HmiPropertyKind.Tag;
+  /** Decode a Classic numeric color tag as Windows COLORREF. */
+  resultColorRef?: boolean;
   tagName?: string;
   /** Metadata property selected from the tag instead of its runtime value. */
   propertyName?: string;
