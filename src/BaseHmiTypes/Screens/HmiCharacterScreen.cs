@@ -27,6 +27,7 @@ public class HmiCharacterScreenEntry
 public sealed class HmiCharacterField
 {
     public int Width { get; set; }
+    public bool InputEnabled { get; set; }
     public string? Format { get; set; }
     public IReadOnlyDictionary<int, HmiMultilingualText>? Labels { get; set; }
     public HmiProperty<object>? Value { get; set; }
