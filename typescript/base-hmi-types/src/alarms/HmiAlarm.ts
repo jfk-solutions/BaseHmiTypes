@@ -47,6 +47,7 @@ export abstract class HmiBaseAlarm extends HmiAlarm {
   singleAcknowledgement?: boolean;
   latched?: boolean;
   alarmClass?: HmiAlarmClass;
+  messageTypeId?: number;
   alarmText?: HmiMultilingualText;
   /** Individual message columns in display order. Missing slots retain their position. */
   messageTexts?: readonly (HmiMultilingualText | undefined)[];

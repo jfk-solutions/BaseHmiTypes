@@ -179,6 +179,8 @@ public class HmiAlarmControl : HmiControlWindowBase
     public HmiProperty<string>? DefaultFilter { get; set; }
 
     public HmiProperty<string>? FilterDefinition { get; set; }
+    public HmiProperty<string>? DefaultMsgFilterSQL { get; set; }
+    public HmiProperty<string>? DefaultHitFilterSQL { get; set; }
 
     public HmiAlarmFilterExpression? FilterExpression { get; set; }
 

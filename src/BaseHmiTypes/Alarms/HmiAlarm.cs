@@ -73,6 +73,7 @@ public abstract class HmiBaseAlarm : HmiAlarm
     public bool? Latched { get; set; }
 
     public HmiAlarmClass? AlarmClass { get; set; }
+    public int? MessageTypeId { get; set; }
 
     public HmiMultilingualText? AlarmText { get; set; }
     /// <summary>Individual message columns in display order. Missing slots retain their position.</summary>

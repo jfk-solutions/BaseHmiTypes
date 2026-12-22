@@ -124,6 +124,8 @@ export class HmiAlarmControl extends HmiControlWindowBase {
   selectedAlarmMessageIdTag?: HmiProperty<string>;
   defaultFilter?: HmiProperty<string>;
   filterDefinition?: HmiProperty<string>;
+  defaultMsgFilterSQL?: HmiProperty<string>;
+  defaultHitFilterSQL?: HmiProperty<string>;
   filterExpression?: HmiAlarmFilterExpression;
   filterName?: HmiProperty<string>;
   readonly displayFilters: HmiAlarmDisplayFilter[] = [];
