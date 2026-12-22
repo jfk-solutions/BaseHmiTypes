@@ -1,6 +1,7 @@
 import { HmiScreen } from "./HmiScreen.js";
 import { HmiMultilingualText } from "../../common/HmiMultilingualText.js";
 import { HmiEventBinding } from "../../scripts/HmiEventBinding.js";
+import type { HmiProperty } from "../base/HmiProperty.js";
 
 /** Character-oriented screen with ordered entries and optional physical grid dimensions. */
 export class HmiCharacterScreen extends HmiScreen {
@@ -12,6 +13,14 @@ export class HmiCharacterScreen extends HmiScreen {
 }
 export class HmiCharacterScreenEntry {
   id = "";
+  /** One slot per object replacement character, in display order. */
+  readonly fields: HmiCharacterField[] = [];
   /** Significant spaces, LF line breaks, and U+FFFC for unresolved fields. */
   text = new HmiMultilingualText();
+}
+
+export interface HmiCharacterField {
+  width: number;
+  format?: "decimal" | "binary" | "text";
+  value?: HmiProperty<unknown>;
 }

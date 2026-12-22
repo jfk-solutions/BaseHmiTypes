@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BaseHmiTypes.Screens;
+using BaseHmiTypes.Screens.Base;
 using BaseHmiTypes.Scripts;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -8,6 +9,17 @@ namespace BaseHmiTypes.Tests;
 [TestClass]
 public class HmiCharacterFieldEventsTests
 {
+    [TestMethod]
+    public void CharacterDisplayFieldsRetainPositionsBeforeALiveTag()
+    {
+        var entry = new HmiCharacterScreenEntry();
+        entry.Fields.Add(new() { Width = 4 });
+        entry.Fields.Add(new() { Width = 8, Format = "binary", Value = HmiProperty.Tag<object>("Input") });
+        Assert.AreEqual(4, entry.Fields[0].Width);
+        Assert.AreEqual("Input", ((HmiTagProperty<object>)entry.Fields[1].Value!).TagName);
+        Assert.AreEqual("binary", entry.Fields[1].Format);
+    }
+
     [TestMethod]
     public void FieldActionsKeepOwnerMetadataAndSerializeWithTheSharedContract()
     {

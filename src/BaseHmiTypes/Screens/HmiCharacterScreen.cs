@@ -1,5 +1,6 @@
 using BaseHmiTypes.Common;
 using BaseHmiTypes.Scripts;
+using BaseHmiTypes.Screens.Base;
 
 namespace BaseHmiTypes.Screens;
 
@@ -17,6 +18,15 @@ public class HmiCharacterScreen : HmiScreen
 public class HmiCharacterScreenEntry
 {
     public string Id { get; set; } = string.Empty;
+    /// <summary>One slot per object replacement character, in display order.</summary>
+    public IList<HmiCharacterField> Fields { get; } = new List<HmiCharacterField>();
     /// <summary>Plain text with significant spaces and LF line breaks. U+FFFC denotes an unresolved field.</summary>
     public HmiMultilingualText Text { get; set; } = new();
+}
+
+public sealed class HmiCharacterField
+{
+    public int Width { get; set; }
+    public string? Format { get; set; }
+    public HmiProperty<object>? Value { get; set; }
 }
