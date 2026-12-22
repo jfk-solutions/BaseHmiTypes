@@ -4,6 +4,8 @@ import { evaluateSvgExpression,evalWithContext } from '../dist/svg-expression.js
 test('SVG formulas evaluate parameters, locals, helper calls and short circuit expressions',()=>{
  const svg={Value:42,_svgHmiProperties:new Map([['value',{name:'Value',default:25}]]),_svgHmiLocalDefs:new Map([['Angle',{value:Math.PI}]])};
  assert.equal(evalWithContext(svg,'ParamProps.Value + round(sin(LocalProps.Angle))'),42);
+ assert.equal(evalWithContext(svg,'Converter.Darker("#808080", 0.25)'),evalWithContext(svg,'Converter.Illuminate("#808080", 0.25)'));
+ assert.equal(evalWithContext(svg,'Converter.Lighter("#808080", 0.25)'),evalWithContext(svg,'Converter.Illuminate("#808080", -0.25)'));
  assert.equal(evalWithContext(svg,'Converter.Bounds(ParamProps.Value, 0, 10)'),10);
  assert.equal(evalWithContext(svg,'ParamProps.Value > 10 ? "large" : "small"'),'large');
  assert.equal(evalWithContext(svg,'false && window.location'),false);

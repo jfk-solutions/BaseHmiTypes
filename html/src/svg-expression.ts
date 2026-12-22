@@ -7,7 +7,7 @@ type Node = Record<string, any>;
 type SvgContext = { [name:string]:unknown; _svgHmiProperties:Map<string,{name:string;default:unknown}>; _svgHmiLocalDefs:Map<string,{value:unknown}> };
 const cache = new Map<string,Node>();
 const math = Object.fromEntries(Object.getOwnPropertyNames(Math).map(name=>[name,(Math as any)[name]]));
-const converters = Object.fromEntries(Object.getOwnPropertyNames(Converter).filter(name=>typeof (Converter as any)[name]==="function").map(name=>[name,(Converter as any)[name]]));
+const converters = Object.fromEntries(Object.getOwnPropertyNames(Converter).filter(name=>typeof (Converter as any)[name]==="function").map(name=>[name,(Converter as any)[name].bind(Converter)]));
 const builtins = { ...comparison, ...logic, ...math, abs:Math.abs, round:Math.round, floor:Math.floor, ceil:Math.ceil, sin:Math.sin, asin:Math.asin, cos:Math.cos, acos:Math.acos, tan:Math.tan, atan:Math.atan, atan2:Math.atan2, log:Math.log, log10:Math.log10, sqrt:Math.sqrt, pow:Math.pow,
   rad2deg:(x:number)=>x*180/Math.PI, deg2rad:(x:number)=>x*Math.PI/180, Number, String, Boolean, Math:math, Converter:converters };
 const callable = new Set([...Object.values(builtins), ...Object.values(math), ...Object.values(converters)].filter(value=>typeof value==='function'));
