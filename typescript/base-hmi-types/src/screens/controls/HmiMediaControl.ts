@@ -1,3 +1,4 @@
+import { staticProperty } from "../base/HmiProperty.js";
 import { HmiProperty, HmiColor, HmiFont } from "../base.js";
 import { HmiControlWindowBase } from "../base/HmiControlWindowBase.js";
 import { HmiObjectType } from "../base/HmiObjectType.js";
@@ -9,6 +10,7 @@ export class HmiMediaControl extends HmiControlWindowBase {
   }
 
   source?: HmiProperty<string>;
+  fullScreenToggle: HmiProperty<number> = staticProperty(0);
   autoPlay?: HmiProperty<boolean>;
   videoOutput?: HmiProperty<number>;
   toolbarFont?: HmiFont;

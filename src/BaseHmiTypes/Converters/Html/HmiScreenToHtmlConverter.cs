@@ -3151,6 +3151,7 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<div");
         AppendCommonAttributes(html, mediaControl, context,
             additionalStyle: "display: flex; flex-direction: column; overflow: hidden;");
+        AppendAttribute(html, "data-media-toggle", ResolvePropertyPreview(mediaControl.FullScreenToggle, context));
         AppendAttribute(html, "data-media-source", ResolvePropertyPreview(mediaControl.Source, context));
         AppendAttribute(html, "data-auto-play", autoPlay);
         AppendAttribute(html, "data-video-output", ResolvePropertyPreview(mediaControl.VideoOutput, context));
@@ -6911,7 +6912,7 @@ public partial class HmiScreenToHtmlConverter
         }
         Flash("foreground", colors.Foreground, colors.AlternateForeground);
         Flash("background", colors.Background, colors.AlternateBackground);
-        if (animations.Count > 0) html.Append("animation:").AppendJoin(",", animations).Append(';');
+        if (animations.Count > 0) html.Append("animation:").Append(string.Join(",", animations)).Append(';');
         return label;
     }
 
