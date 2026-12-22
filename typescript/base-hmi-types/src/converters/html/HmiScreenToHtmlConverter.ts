@@ -2817,10 +2817,11 @@ function appendSlider(html: string[], slider: HmiSlider, context: HmiHtmlConvert
   appendAttribute(html, "min", toCss(minimum));
   appendAttribute(html, "max", toCss(maximum));
   appendAttribute(html, "value", toCss(value));
-  // This is an inert process-value preview, not an operator setpoint editor.
-  // A native range step would quantize values that are not multiples of SmallChange.
-  appendAttribute(html, "step", "any");
-  appendAttribute(html, "disabled", "disabled");
+  const interactive = context.references.runtimeModels && slider.sourceFormat === "WinCC Classic PDL" &&
+    slider.events.some(event => event.eventName === "ProcessChanged") && isPreviewEnabled(slider,context);
+  // SmallChange controls keyboard increments, not the mouse resolution.
+  appendAttribute(html, "step", interactive && Number.isInteger(minimum) && Number.isInteger(maximum) ? "1" : "any");
+  if (!interactive) appendAttribute(html, "disabled", "disabled");
   html.push(">");
 }
 
