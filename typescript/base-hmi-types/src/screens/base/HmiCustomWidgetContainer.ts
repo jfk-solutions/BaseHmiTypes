@@ -5,6 +5,8 @@ import { HmiProperty } from "./HmiProperty.js";
 export interface HmiSceneState {
   objects: Record<string, {
     blink?: { interval: number; color: string; offColor?: string };
+    /** "*" covers the subtree. Numeric keys select a material on this mesh. */
+    materials?: Record<string, { color: string; transparent: boolean; opacity: number }>;
     rotation?: [number, number, number];
   }>;
   camera?: {
