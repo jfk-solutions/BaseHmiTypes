@@ -22,6 +22,10 @@ export class HmiCharacterScreenEntry {
 export interface HmiCharacterField {
   width: number;
   inputEnabled?: boolean;
+  /** A multi-line selection field reads choices from an array and commits to value. */
+  selection?: HmiProperty<unknown>;
+  cursor?: HmiProperty<unknown>;
+  visibleRows?: number;
   format?: "decimal" | "binary" | "text" | "symbolic" | "date" | "time";
   labels?: ReadonlyMap<number, HmiMultilingualText>;
   value?: HmiProperty<unknown>;
