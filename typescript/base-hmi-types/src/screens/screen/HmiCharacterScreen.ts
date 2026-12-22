@@ -21,6 +21,7 @@ export class HmiCharacterScreenEntry {
 
 export interface HmiCharacterField {
   width: number;
-  format?: "decimal" | "binary" | "text";
+  format?: "decimal" | "binary" | "text" | "symbolic";
+  labels?: ReadonlyMap<number, HmiMultilingualText>;
   value?: HmiProperty<unknown>;
 }
