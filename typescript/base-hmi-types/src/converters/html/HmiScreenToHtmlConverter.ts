@@ -7459,6 +7459,8 @@ function appendAlarmIndicator(
   appendIntegerListAttribute(html, "data-show-pending-alarm-classes", indicator.showPendingAlarmClasses);
   html.push(">");
   if (indicator.segments.length > 0) {
+    const grouped = !isLocked && alarmState !== undefined && indicator.messageClassAppearances.some(x => x.states)
+      && indicator.segments.some(segment => getStaticValue(segment.messageClasses)?.length);
     const useEqualWidths = getStaticValue(indicator.useEqualSegmentWidths) === true;
     for (const segment of [...indicator.segments].sort((left, right) => left.index - right.index)) {
       const width = getStaticValue(segment.width) ?? 0;
@@ -7470,7 +7472,46 @@ function appendAlarmIndicator(
       if (width <= 0) html.push("display: none;");
       else if (useEqualWidths) html.push("flex: 1 1 0;");
       else html.push(`flex: 0 0 ${toCss(width)}px;`);
-      html.push("height: 100%; min-width: 0; border-right: 1px solid currentColor;\"></span>");
+      let label = "";
+      if (grouped && alarmState !== undefined) {
+        if (width > 0) html.push("display:flex;align-items:center;justify-content:center;overflow:hidden;");
+        const classes = getStaticValue(segment.messageClasses) ?? [];
+        // Prefer pending alarms over acknowledged ones. Keep configured order within each state.
+        let priority = 0;
+        let css = "";
+        for (const index of classes) {
+          if (index < 1 || index > 16) continue;
+          const bit = 1 << (16 - index);
+          const active = ((alarmState >>> 16) & bit) !== 0;
+          const pending = (alarmState & bit) === 0;
+          const rank = pending ? (active ? 3 : 2) : active ? 1 : 0;
+          if (rank <= priority) continue;
+          const state = !active ? HmiAlarmIndicatorState.WentUnacknowledged
+            : pending ? HmiAlarmIndicatorState.CameIn : HmiAlarmIndicatorState.CameInAcknowledged;
+          const appearance = indicator.messageClassAppearances.find(x => x.index === index && x.states);
+          const colors = appearance?.states?.[state];
+          if (!colors || !appearance?.label) continue;
+          priority = rank;
+          label = appearance.label;
+          css = "background-color:" + colorToCss(colors.background) + ";color:" + colorToCss(colors.foreground) + ";";
+          const flashes: string[] = [];
+          for (const [channel, on, off] of [
+            ["foreground", colors.foreground, colors.alternateForeground],
+            ["background", colors.background, colors.alternateBackground],
+          ] as const) {
+            if (!off) continue;
+            css += `--hmi-${channel}-color-on:${colorToCss(on)};--hmi-${channel}-color-off:${colorToCss(off)};`;
+            flashes.push(`hmi-${channel}-color-flash ${toCss(getStaticValue(indicator.flashingRate) || 1000)}ms steps(1,end) infinite`);
+          }
+          if (flashes.length) css += "animation:" + flashes.join(",") + ";";
+        }
+        html.push(css);
+      }
+      html.push("height: 100%; min-width: 0; border-right: 1px solid currentColor;\">", escapeHtml(label), "</span>");
+    }
+    if (grouped) {
+      html.push("</div>");
+      return;
     }
     const horizontalAlignment = getStaticValue(indicator.horizontalAlignment) ?? HmiHorizontalAlignment.Center;
     const verticalAlignment = getStaticValue(indicator.verticalAlignment) ?? HmiVerticalAlignment.Center;
