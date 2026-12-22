@@ -160,7 +160,7 @@ export interface HmiScriptProperty<T> extends HmiDynamicProperty<T> {
   resultColorRef?: boolean;
   async?: boolean;
   /** A property function evaluated with the value and quality of a single tag. */
-  tagInput?: { name: string; result: "ColorRef" | "Boolean" | "Number" };
+  tagInput?: { name: string; result: "ColorRef" | "Boolean" | "Number" | "String" | "Text" };
   globalDefinitionAreaScriptCode?: string;
   /** Optional callable signature; script is the editable body. */
   functionName?: string;
