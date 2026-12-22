@@ -2,12 +2,33 @@ import { HmiLayoutContainerBase } from "./HmiLayoutContainerBase.js";
 import { HmiObjectType } from "./HmiObjectType.js";
 import { HmiProperty } from "./HmiProperty.js";
 
+export interface HmiSceneState {
+  objects: Record<string, {
+    blink?: { interval: number; color: string; offColor?: string };
+    rotation?: [number, number, number];
+  }>;
+  camera?: {
+    position: [number, number, number];
+    rotation: [number, number, number];
+    scale: [number, number, number];
+    fov: number; near: number; far: number; duration: number;
+  };
+}
+
 export class HmiCustomWidgetContainer extends HmiLayoutContainerBase {
   constructor() {
     super();
     this.hmiObjectType = HmiObjectType.HmiCustomWidgetContainer;
   }
 
+  scene3D?: {
+    fileName: string;
+    dataUri: string;
+    autoLoad?: boolean;
+    enableBackground?: boolean;
+    disableUserClick?: boolean;
+  };
+  sceneState?: HmiProperty<HmiSceneState>;
   resizable?: HmiProperty<boolean>;
   movable?: HmiProperty<boolean>;
   showWindowBorder?: HmiProperty<boolean>;
