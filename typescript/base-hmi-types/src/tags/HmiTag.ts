@@ -11,6 +11,8 @@ export class HmiTag implements IHmiObject {
   panelClock?: "Date" | "Time";
   /** Local selector for the operator panel's communication mode. */
   panelDeviceMode?: boolean;
+  /** Local Boolean setting for alarm presentation or buffer warnings. */
+  panelAlarmSetting?: 'FirstAlarm' | 'OverflowWarning';
   nativeDataType?: string;
   /** Reference to the structure type used by this tag. */
   structureType?: string;

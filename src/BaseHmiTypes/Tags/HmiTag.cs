@@ -16,6 +16,9 @@ public sealed class HmiTag : IHmiObject
     /// <summary>Local selector for the operator panel's communication mode.</summary>
     public bool? PanelDeviceMode { get; set; }
 
+    /// <summary>Local Boolean setting, FirstAlarm or OverflowWarning.</summary>
+    public string? PanelAlarmSetting { get; set; }
+
     public string? NativeDataType { get; set; }
     /// <summary>Reference to the structure type used by this tag.</summary>
     public string? StructureType { get; set; }
