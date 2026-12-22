@@ -1391,11 +1391,11 @@ function appendStrokeAttributes(html: string[], item: HmiShapeBase, fillColor: H
   const fillPattern = getFillPattern(item, context);
   const colorGradient = getColorGradient(item);
   const usesSolidFill = fillColor !== undefined && fillPattern !== HmiFillPattern.Transparent &&
-    tryGetFillPercentage(item.fillAnimation, context) === undefined && colorGradient === undefined &&
+    tryGetFillPercentage(item, context) === undefined && colorGradient === undefined &&
     (fillPattern === undefined || fillPattern === HmiFillPattern.Solid);
   const fill = fillColor === undefined || fillPattern === HmiFillPattern.Transparent
     ? "none"
-    : tryGetFillPercentage(item.fillAnimation, context) !== undefined
+    : tryGetFillPercentage(item, context) !== undefined
       ? `url(#${getFillGradientId(svgKey)})`
       : colorGradient !== undefined
         ? `url(#${getColorGradientId(svgKey)})`
@@ -1467,7 +1467,7 @@ function lineCapToCss(lineCap: HmiLineCap): string {
 
 function appendSvgFillDefinition(html: string[], item: HmiShapeBase, fillColor: HmiColor | undefined, svgKey: string, context: HmiHtmlConvertContext): void {
   if (fillColor === undefined || getFillPattern(item, context) === HmiFillPattern.Transparent) return;
-  const percentage = tryGetFillPercentage(item.fillAnimation, context);
+  const percentage = tryGetFillPercentage(item, context);
   if (percentage === undefined) {
     const colorGradient = getColorGradient(item);
     if (colorGradient !== undefined) {
@@ -1768,7 +1768,8 @@ function getPatternColor(item: HmiPaintedScreenItemBase, context: HmiHtmlConvert
     ?? { alpha: 255, red: 0, green: 0, blue: 0 };
 }
 
-function tryGetFillPercentage(animation: HmiFillAnimation | undefined, context: HmiHtmlConvertContext): number | undefined {
+function tryGetFillPercentage(item: HmiPaintedScreenItemBase, context: HmiHtmlConvertContext): number | undefined {
+  const animation = item.fillAnimation;
   if (animation === undefined) return undefined;
   const enabled = tryResolveTagSnapshotValue(animation.enabled, context, value => typeof value === "boolean" ? value : undefined)
     ?? resolveStaticValue(animation.enabled, context, tryConvertFaceplateBooleanValue);
@@ -1777,7 +1778,10 @@ function tryGetFillPercentage(animation: HmiFillAnimation | undefined, context: 
   const snapshot = animation.expressionTagName
     ? context.options.tagValues?.get(context.scopeTagName(animation.expressionTagName)) : undefined;
   const parsed = animation.expression === undefined ? Number.NaN : Number(animation.expression);
-  const value = typeof snapshot === "number" && Number.isFinite(snapshot) ? snapshot : animation.expressionFallback ?? parsed;
+  // Classic exposes FillingIndex as a writable property alongside the saved animation.
+  const level = item.sourceProperties["WinCC.Filling"] !== undefined
+    ? resolveStaticValue(item.fillPercent, context, tryConvertFaceplateDoubleValue) : undefined;
+  const value = typeof snapshot === "number" && Number.isFinite(snapshot) ? snapshot : level ?? animation.expressionFallback ?? parsed;
   if (!Number.isFinite(value)) return undefined;
 
   const expressionMinimum = animation.expressionMinimum ?? 0;
@@ -2819,6 +2823,8 @@ function appendSlider(html: string[], slider: HmiSlider, context: HmiHtmlConvert
   appendAttribute(html, "value", toCss(value));
   const interactive = context.references.runtimeModels && slider.sourceFormat === "WinCC Classic PDL" &&
     slider.events.some(event => event.eventName === "ProcessChanged") && isPreviewEnabled(slider,context);
+  if (interactive && slider.sourceProperties["WinCC.Slider.ContinuousChange"] === "true")
+    appendAttribute(html, "data-hmi-continuous", "true");
   // SmallChange controls keyboard increments, not the mouse resolution.
   appendAttribute(html, "step", interactive && Number.isInteger(minimum) && Number.isInteger(maximum) ? "1" : "any");
   if (!interactive) appendAttribute(html, "disabled", "disabled");
@@ -6872,7 +6878,7 @@ function gradientDirectionToCss(direction: HmiGradientDirection): string {
 
 function appendFillAnimationStyle(html: string[], item: HmiShapeBase, context: HmiHtmlConvertContext): void {
   if (getFillPattern(item, context) === HmiFillPattern.Transparent) return;
-  const percentage = tryGetFillPercentage(item.fillAnimation, context);
+  const percentage = tryGetFillPercentage(item, context);
   const fillColor = getFillColor(item, context);
   if (percentage === undefined || fillColor === undefined) return;
 
@@ -8847,7 +8853,7 @@ function appendStyle(html: string[], item: HmiPaintedScreenItemBase, context: Hm
         html.push(`background-color: ${withSurfaceOpacity(colorToCss(backgroundBlink.primary), surfaceOpacity)};`);
       html.push(`--hmi-background-color-off: ${withSurfaceOpacity(colorToCss(backgroundBlink.primary), surfaceOpacity)};`);
       html.push(`--hmi-background-color-on: ${withSurfaceOpacity(colorToCss(backgroundBlink.alternate), surfaceOpacity)};`);
-      const animation = item instanceof HmiRectangle && tryGetFillPercentage(item.fillAnimation, context) !== undefined
+      const animation = item instanceof HmiRectangle && tryGetFillPercentage(item, context) !== undefined
         ? "hmi-level-fill-color-flash"
         : "hmi-background-color-flash";
       animations.push(`${animation} ${backgroundBlink.duration}s steps(1, end) infinite`);
