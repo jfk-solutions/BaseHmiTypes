@@ -19,6 +19,8 @@ export class HmiOnlineTableControl extends HmiControlWindowBase {
 
   groupValueColumnsByTime = true;
   archiveName?: HmiProperty<string> | undefined;
+  defaultFilterSQL?: HmiProperty<string> | undefined;
+  filterSQL?: HmiProperty<string> | undefined;
   selectedId?: HmiProperty<number> | undefined;
   selectedRowColor?: HmiProperty<HmiColor> | undefined;
   selectedRowForegroundColor?: HmiProperty<HmiColor> | undefined;
@@ -76,6 +78,8 @@ export interface HmiOnlineTableStatusBarPanel {
 }
 
 export interface HmiOnlineTableColumn {
+  readOnly?: HmiProperty<boolean> | undefined;
+  length?: HmiProperty<number> | undefined;
   name?: string | undefined;
   sourceId?: number | undefined;
   caption?: HmiMultilingualText | undefined;

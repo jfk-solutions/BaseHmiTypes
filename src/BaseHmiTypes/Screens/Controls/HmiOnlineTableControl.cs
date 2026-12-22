@@ -12,6 +12,8 @@ public class HmiOnlineTableControl : HmiControlWindowBase
     public bool GroupValueColumnsByTime { get; set; } = true;
 
     public HmiProperty<string>? ArchiveName { get; set; }
+    public HmiProperty<string>? DefaultFilterSQL { get; set; }
+    public HmiProperty<string>? FilterSQL { get; set; }
     public HmiProperty<int>? SelectedId { get; set; }
     public HmiProperty<HmiColor>? SelectedRowColor { get; set; }
     public HmiProperty<HmiColor>? SelectedRowForegroundColor { get; set; }
@@ -84,6 +86,8 @@ public sealed record HmiOnlineTableToolbarButton(
 
 public sealed class HmiOnlineTableColumn
 {
+    public HmiProperty<bool>? ReadOnly { get; init; }
+    public HmiProperty<int>? Length { get; init; }
     public string? Name { get; init; }
     public int? SourceId { get; init; }
     public HmiMultilingualText? Caption { get; init; }
