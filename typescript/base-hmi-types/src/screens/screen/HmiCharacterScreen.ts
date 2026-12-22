@@ -22,7 +22,7 @@ export class HmiCharacterScreenEntry {
 export interface HmiCharacterField {
   width: number;
   inputEnabled?: boolean;
-  format?: "decimal" | "binary" | "text" | "symbolic";
+  format?: "decimal" | "binary" | "text" | "symbolic" | "date" | "time";
   labels?: ReadonlyMap<number, HmiMultilingualText>;
   value?: HmiProperty<unknown>;
 }
