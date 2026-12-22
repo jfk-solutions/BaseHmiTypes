@@ -1,7 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {HmiScreen,HmiLayer,HmiGroup,HmiText,HmiMultilingualText,HmiHorizontalAlignment,HmiVerticalAlignment,HmiHtmlConvertOptions,HmiScreenToHtmlConverter,staticProperty,getStaticValue} from '../dist/index.js';
+import {HmiScreenWindow,HmiScreen,HmiLayer,HmiGroup,HmiText,HmiMultilingualText,HmiHorizontalAlignment,HmiVerticalAlignment,HmiHtmlConvertOptions,HmiScreenToHtmlConverter,staticProperty,getStaticValue} from '../dist/index.js';
 const withoutScripts=html=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+test('runtime extended layer ranges use the picture window zoom, including boundaries',async()=>{
+ const {screen}=fixture(true),layer=screen.layers[1],renderer=new HmiScreenToHtmlConverter();
+ screen.sourceProperties['WinCC.Picture.ExtendedZoomingEnable']='true';
+ layer.visibilityMinZoom=staticProperty(180);
+ layer.visibilityMaxZoom=staticProperty(800);
+ const parent=Object.assign(new HmiScreen(),{name:'Host',width:screen.width,height:screen.height});
+ const window=Object.assign(new HmiScreenWindow(),{name:'ChildWindow',width:screen.width,height:screen.height});
+ parent.layers.push(new HmiLayer());
+ parent.layers[0].items.push(window);
+ const options=new HmiHtmlConvertOptions();
+ options.useRuntimeLayerVisibility=true;
+ options.screenWindowResolver=async()=>screen;
+ for(const zoom of [100,180,800,801]){
+  window.zoomPercent=staticProperty(zoom);
+  const result=await renderer.convertInspectableAsync(parent,undefined,options);
+  const html=withoutScripts(result.html);
+  assert.equal(result.inspection.root.children[0].children[0].children[0].children[1].rendered,zoom===180||zoom===800);
+  assert.match(html,/Dummy Header/);
+  assert.equal(html.includes('Dummy Footer'),zoom===180||zoom===800);
+ }
+ screen.sourceProperties['WinCC.Picture.ExtendedZoomingEnable']='false';
+ assert.match(await renderer.convertAsync(parent,undefined,options),/Dummy Footer/);
+});
 function fixture(visible){
  const screen=new HmiScreen(),layer=new HmiLayer(),hiddenLayer=new HmiLayer(),group=new HmiGroup();
  screen.name='Commissioning';screen.width=staticProperty(640);screen.height=staticProperty(480);

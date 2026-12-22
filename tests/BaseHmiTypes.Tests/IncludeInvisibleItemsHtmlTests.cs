@@ -23,6 +23,30 @@ public class IncludeInvisibleItemsHtmlTests
         return (screen, [header,footer,child,group], hiddenLayer);
     }
     [TestMethod]
+    public async Task RuntimeUsesPictureWindowZoomForExtendedLayerRanges()
+    {
+        var (screen, _, layer) = Fixture(true);
+        screen.SourceProperties["WinCC.Picture.ExtendedZoomingEnable"] = "true";
+        layer.VisibilityMinZoom = 180;
+        layer.VisibilityMaxZoom = 800;
+        var parent = new HmiScreen { Name = "Host", Width = 640, Height = 480 };
+        var window = new HmiScreenWindow { Name = "ChildWindow", Width = 640, Height = 480 };
+        parent.Layers.Add(new HmiLayer { Items = { window } });
+        var options = new HmiHtmlConvertOptions { UseRuntimeLayerVisibility = true,
+            ScreenWindowResolver = (_, _) => ValueTask.FromResult<HmiScreenBase?>(screen) };
+        var renderer = new HmiScreenToHtmlConverter();
+        foreach (var zoom in new[] { 100, 180, 800, 801 })
+        {
+            window.ZoomPercent = zoom;
+            var html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(parent, null, options));
+            StringAssert.Contains(html, "Dummy Header");
+            Assert.AreEqual(zoom is 180 or 800, html.Contains("Dummy Footer"));
+        }
+        screen.SourceProperties["WinCC.Picture.ExtendedZoomingEnable"] = "false";
+        StringAssert.Contains(await renderer.ConvertAsync(parent, null, options), "Dummy Footer");
+    }
+
+    [TestMethod]
     public async Task RuntimeUsesTheSeparateLayerMask()
     {
         var (screen, _, layer) = Fixture(true);

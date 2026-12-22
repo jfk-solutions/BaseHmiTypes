@@ -84,6 +84,11 @@ export function inspectHmiProperties(
     .filter((value): value is HmiInspectionProperty => value !== undefined);
 }
 
+export function layerInZoomRange(layer: HmiLayer, zoomPercent: number): boolean {
+  return zoomPercent >= (getStaticValue(layer.visibilityMinZoom) ?? 0)
+    && zoomPercent <= (getStaticValue(layer.visibilityMaxZoom) ?? Infinity);
+}
+
 async function inspectScreen(
   screen: HmiScreenBase,
   project: IHmiProject | undefined,
@@ -94,6 +99,7 @@ async function inspectScreen(
   modelsByKey: Map<string, object>,
   references: HmiHtmlReferenceResolver,
   signal?: AbortSignal,
+  zoomPercent = 100,
 ): Promise<HmiInspectionNode> {
   throwIfAborted(signal);
   screenStack.add(screen);
@@ -110,13 +116,15 @@ async function inspectScreen(
       } else if (isScreenInStack(template, screenStack, project)) {
         node.children.push(createReferenceNode(`${key}/template-reference`, template.name || referenceName, "template", "recursive"));
       } else {
-        node.children.push(await inspectScreen(template, project, `${key}/template`, "template", rendered, screenStack, modelsByKey, references, signal));
+        node.children.push(await inspectScreen(template, project, `${key}/template`, "template", rendered, screenStack, modelsByKey, references, signal, zoomPercent));
       }
     }
 
+    const extendedZoom = references.options?.useRuntimeLayerVisibility && screen.sourceProperties?.["WinCC.Picture.ExtendedZoomingEnable"] === "true";
     for (let layerIndex = 0; layerIndex < screen.layers.length; layerIndex++) {
       const layer = screen.layers[layerIndex];
-      const layerRendered = rendered && getStaticValue(references.options?.useRuntimeLayerVisibility ? layer.runtimeVisible ?? layer.visible : layer.visible) !== false;
+      const layerRendered = rendered && (!extendedZoom || layerInZoomRange(layer, zoomPercent))
+        && getStaticValue(references.options?.useRuntimeLayerVisibility ? layer.runtimeVisible ?? layer.visible : layer.visible) !== false;
       node.children.push(await inspectLayer(
         layer,
         project,
@@ -218,7 +226,8 @@ async function inspectItem(
     } else if (isScreenInStack(referenced, screenStack, project)) {
       node.children.push(createReferenceNode(`${key}/subscreen-reference`, referenced.name || referenceName, "subscreen", "recursive"));
     } else {
-      node.children.push(await inspectScreen(referenced, project, `${key}/subscreen`, "subscreen", rendered, screenStack, modelsByKey, references, signal));
+      const zoom = getStaticValue(item.zoomPercent) ?? 100;
+      node.children.push(await inspectScreen(referenced, project, `${key}/subscreen`, "subscreen", rendered, screenStack, modelsByKey, references, signal, zoom > 0 ? zoom : 100));
     }
   }
   return node;

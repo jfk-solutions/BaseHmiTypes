@@ -67,7 +67,8 @@ public partial class HmiScreenToHtmlConverter
         HmiHtmlConvertContext context,
         bool includeRuntime,
         IList<HmiScreenBase> screenStack,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        double zoomPercent = 100d)
     {
         if (includeRuntime && screen is HmiFaceplateType faceplateType)
             context = context.WithFaceplateInterfaceValues(Array.Empty<HmiFaceplateInterfaceValue>(), faceplateType.InterfaceProperties);
@@ -114,12 +115,15 @@ public partial class HmiScreenToHtmlConverter
 
             var template = await ResolveTemplateAsync(screen, project, screenStack, cancellationToken, context.Options).ConfigureAwait(false);
             if (template != null)
-                html.Append(await ConvertCoreAsync(template, project, context, false, screenStack, cancellationToken).ConfigureAwait(false));
+                html.Append(await ConvertCoreAsync(template, project, context, false, screenStack, cancellationToken, zoomPercent).ConfigureAwait(false));
 
             foreach (var layer in screen.Layers)
             {
                 var visibility = context.Options.UseRuntimeLayerVisibility ? layer.RuntimeVisible ?? layer.Visible : layer.Visible;
                 var visible = visibility == null || ResolveStaticValue(visibility, context);
+                if (context.Options.UseRuntimeLayerVisibility && screen.SourceProperties.TryGetValue("WinCC.Picture.ExtendedZoomingEnable", out var extended) && extended == "true")
+                    visible &= zoomPercent >= layer.VisibilityMinZoom.GetStaticValueOrDefault()
+                        && zoomPercent <= layer.VisibilityMaxZoom.GetStaticValueOrDefault(double.PositiveInfinity);
                 if (!context.Options.IncludeInvisibleItems && !visible)
                     continue;
 
@@ -964,7 +968,7 @@ public partial class HmiScreenToHtmlConverter
             var contentStyle = CreateScreenWindowContentStyle(screenWindow, resolved, context);
             if (contentStyle == null)
             {
-                html.Append(await ConvertCoreAsync(resolved, project, childContext, false, screenStack, cancellationToken).ConfigureAwait(false));
+                html.Append(await ConvertCoreAsync(resolved, project, childContext, false, screenStack, cancellationToken, GetScreenWindowZoomPercent(screenWindow, context)).ConfigureAwait(false));
             }
             else
             {
@@ -973,7 +977,7 @@ public partial class HmiScreenToHtmlConverter
                 html.Append("><div");
                 AppendAttribute(html, "style", CreateScreenWindowTransformStyle(screenWindow, resolved, context));
                 html.Append(">");
-                html.Append(await ConvertCoreAsync(resolved, project, childContext, false, screenStack, cancellationToken).ConfigureAwait(false));
+                html.Append(await ConvertCoreAsync(resolved, project, childContext, false, screenStack, cancellationToken, GetScreenWindowZoomPercent(screenWindow, context)).ConfigureAwait(false));
                 html.Append("</div></div>");
             }
         }
@@ -1075,8 +1079,13 @@ public partial class HmiScreenToHtmlConverter
 
     private static double GetScreenWindowZoom(HmiScreenWindow screenWindow, HmiHtmlConvertContext context)
     {
+        return GetScreenWindowZoomPercent(screenWindow, context) / 100d;
+    }
+
+    private static double GetScreenWindowZoomPercent(HmiScreenWindow screenWindow, HmiHtmlConvertContext context)
+    {
         var zoomPercent = ResolveFiniteTagSnapshotNumber(screenWindow.ZoomPercent, context);
-        return zoomPercent > 0d ? zoomPercent / 100d : 1d;
+        return zoomPercent > 0d ? zoomPercent : 100d;
     }
 
     private static double GetScreenWindowContentExtent(

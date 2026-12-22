@@ -170,7 +170,7 @@ import { HmiSystemDiagnosisColumnType } from "../../screens/controls/HmiSystemDi
 import { HmiSystemDiagnosisViewKind } from "../../screens/controls/HmiSystemDiagnosisViewKind.js";
 import { HmiMediaControl } from "../../screens/controls/HmiMediaControl.js";
 import { HmiWebControl } from "../../screens/controls/HmiWebControl.js";
-import { HmiInspectableScreenHtml, inspectHmiScreenAsync } from "./HmiScreenInspection.js";
+import { HmiInspectableScreenHtml, inspectHmiScreenAsync, layerInZoomRange } from "./HmiScreenInspection.js";
 
 type ArcShape = HmiCircularArc | HmiEllipticalArc | HmiCircleSegment | HmiEllipseSegment;
 
@@ -234,6 +234,7 @@ export class HmiScreenToHtmlConverter {
     key: string,
     includeInspectionAttributes: boolean,
     signal?: AbortSignal,
+    zoomPercent = 100,
   ): Promise<string> {
     if (includeRuntime && screen instanceof HmiFaceplateType)
       context = context.withFaceplateInterfaceValues([], screen.interfaceProperties);
@@ -298,12 +299,15 @@ export class HmiScreenToHtmlConverter {
           `${key}/template`,
           includeInspectionAttributes,
           signal,
+          zoomPercent,
         ));
       }
 
+      const extendedZoom = context.options.useRuntimeLayerVisibility && screen.sourceProperties?.["WinCC.Picture.ExtendedZoomingEnable"] === "true";
       for (let layerIndex = 0; layerIndex < screen.layers.length; layerIndex++) {
         const layer = screen.layers[layerIndex];
-        const visible = resolveStaticValue(context.options.useRuntimeLayerVisibility ? layer.runtimeVisible ?? layer.visible : layer.visible, context, tryConvertFaceplateBooleanValue) ?? true;
+        const inRange = !extendedZoom || layerInZoomRange(layer, zoomPercent);
+        const visible = inRange && (resolveStaticValue(context.options.useRuntimeLayerVisibility ? layer.runtimeVisible ?? layer.visible : layer.visible, context, tryConvertFaceplateBooleanValue) ?? true);
         if (!context.options.includeInvisibleItems && !visible) {
           continue;
         }
@@ -1011,6 +1015,7 @@ export class HmiScreenToHtmlConverter {
           `${key}/subscreen`,
           includeInspectionAttributes,
           signal,
+          getScreenWindowZoomPercent(screenWindow, context),
         ));
       if (contentStyle !== undefined) {
         html.push("</div></div>");
@@ -1124,8 +1129,12 @@ function createScreenWindowTransformStyle(screenWindow: HmiScreenWindow, resolve
 }
 
 function getScreenWindowZoom(screenWindow: HmiScreenWindow, context: HmiHtmlConvertContext): number {
+  return getScreenWindowZoomPercent(screenWindow, context) / 100;
+}
+
+function getScreenWindowZoomPercent(screenWindow: HmiScreenWindow, context: HmiHtmlConvertContext): number {
   const zoomPercent = resolveFiniteTagSnapshotNumber(screenWindow.zoomPercent, context);
-  return zoomPercent > 0 ? zoomPercent / 100 : 1;
+  return zoomPercent > 0 ? zoomPercent : 100;
 }
 
 function getScreenWindowContentExtent(screenExtent: number, offset: HmiProperty<number> | undefined, context: HmiHtmlConvertContext): number {
