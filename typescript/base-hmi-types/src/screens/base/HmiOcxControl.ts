@@ -24,7 +24,20 @@ export interface ProcessDiagnosticOverview {
   supervision?: ProcessDiagnosticRow | undefined;
 }
 
+export interface HmiOfficeChart {
+  type: "pie" | "bar" | "radar";
+  categories: string[];
+  series: { caption?: string; color?: string; values: number[] }[];
+  title?: string;
+  legend?: "left" | "bottom";
+  background?: string;
+  border?: string;
+  percent?: boolean;
+}
+
 export class HmiOcxControl extends HmiCustomWidgetContainer {
+  officeChart?: HmiOfficeChart;
+  officeSheet?: string[][];
   printButton?: HmiDataPrintButton | undefined;
   reloadButton?: HmiDataReloadButton | undefined;
 

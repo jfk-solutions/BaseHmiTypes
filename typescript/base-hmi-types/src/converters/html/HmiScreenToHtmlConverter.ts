@@ -1,3 +1,4 @@
+import { officeChartSvg, officeSheetHtml } from "./OfficeChart.js";
 import { applyColorKey } from "../../images/converters/color-key.js";
 import { HmiAlarmColumn, HmiAlarmColumnType, HmiAlarmToolbarButton, HmiAlarmToolbarButtonType, HmiToolbarPosition, HmiAlarmSourceType, HmiSystemDiagnosisViewType } from "../../screens/controls.js";
 import { HmiRecipeToHtmlConverter } from "./HmiRecipeToHtmlConverter.js";
@@ -811,6 +812,18 @@ export class HmiScreenToHtmlConverter {
     includeInspectionAttributes: boolean,
     signal?: AbortSignal,
   ): Promise<void> {
+    if (ocxControl.officeChart || ocxControl.officeSheet) {
+      html.push("<div");
+      appendCommonAttributes(html, ocxControl, context, true, ocxControl.officeChart ? "overflow:hidden;" : "overflow:auto;background:white;");
+      html.push(">");
+      if (ocxControl.officeChart) {
+        const width = resolveStaticValue(ocxControl.width, context, tryConvertFaceplateInt32Value) ?? 320;
+        const height = resolveStaticValue(ocxControl.height, context, tryConvertFaceplateInt32Value) ?? 240;
+        html.push(officeChartSvg(ocxControl.officeChart, width, height, escapeHtml));
+      } else html.push(officeSheetHtml(ocxControl.officeSheet!, escapeHtml));
+      html.push("</div>");
+      return;
+    }
     if (ocxControl.plcCodeViewer) {
       html.push("<div");
       appendCommonAttributes(html, ocxControl, context, true,
