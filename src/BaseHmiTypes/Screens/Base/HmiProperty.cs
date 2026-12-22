@@ -221,6 +221,10 @@ public sealed class HmiBlinkProperty<T> : HmiProperty<T>
     /// <summary>Independent base value used while flashing is disabled.</summary>
     public HmiProperty<T>? InactiveValue { get; set; }
 
+    /// <summary>Dynamic enable and on-phase values use their own triggers.</summary>
+    public HmiProperty<bool>? ConditionSource { get; set; }
+    public HmiProperty<T>? BlinkSource { get; set; }
+
     public override HmiPropertyKind Kind => HmiPropertyKind.Blink;
 
     public T? BlinkValue { get; set; }
