@@ -15,6 +15,8 @@ export class HmiDeviceInfo {
   pictureHierarchy?: readonly HmiPictureNode[];
   classicLayoutVersion?: string;
   classicAlarmPageStyle?: number;
+  classicAlarmButtonPicture?: string;
+  classicAlarmListPicture?: string;
   author?: string;
   comment?: string;
 }

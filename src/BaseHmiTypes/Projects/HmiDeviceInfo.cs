@@ -13,6 +13,8 @@ public class HmiDeviceInfo
     public IReadOnlyList<HmiPictureNode>? PictureHierarchy { get; set; }
     public string? ClassicLayoutVersion { get; set; }
     public int? ClassicAlarmPageStyle { get; set; }
+    public string? ClassicAlarmButtonPicture { get; set; }
+    public string? ClassicAlarmListPicture { get; set; }
     public string? Author { get; set; }
     public string? Comment { get; set; }
 }
