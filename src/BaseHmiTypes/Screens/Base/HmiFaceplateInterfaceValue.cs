@@ -6,6 +6,9 @@ public class HmiFaceplateInterfaceValue
 
     public object? Value { get; set; }
 
+    /// <summary>Evaluated on the container in its parent screen, once per instance.</summary>
+    public HmiScriptProperty<object>? Dynamic { get; set; }
+
     /// <summary>Interface member on the containing faceplate that supplies this input.</summary>
     public string? SourceInterfaceName { get; set; }
 
