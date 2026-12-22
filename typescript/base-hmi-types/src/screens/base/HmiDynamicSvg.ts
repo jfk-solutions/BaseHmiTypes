@@ -1,4 +1,5 @@
 import { HmiCustomWidgetContainer } from "./HmiCustomWidgetContainer.js";
+import { HmiFillPattern } from "./HmiFillPattern.js";
 import { HmiColor } from "./HmiColor.js";
 import { HmiDynamicSvgProperty } from "./HmiDynamicSvgProperty.js";
 import { HmiDynamicSvgType } from "./HmiDynamicSvgType.js";
@@ -12,6 +13,8 @@ export class HmiDynamicSvg extends HmiCustomWidgetContainer {
     this.hmiObjectType = HmiObjectType.HmiDynamicSvg;
   }
 
+  fillPattern?: HmiProperty<HmiFillPattern>;
+  backFillPattern?: HmiProperty<number>;
   svgType?: HmiProperty<HmiDynamicSvgType>;
   image?: HmiProperty<HmiImageSource>;
   transparentColor?: HmiProperty<HmiColor>;

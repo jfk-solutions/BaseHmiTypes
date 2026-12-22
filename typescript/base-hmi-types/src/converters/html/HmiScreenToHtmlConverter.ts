@@ -1784,7 +1784,7 @@ function getLineMarkerId(svgKey: string, start: boolean): string {
 function getFillPattern(item: HmiPaintedScreenItemBase, context: HmiHtmlConvertContext): HmiFillPattern | undefined {
   if ((item instanceof HmiShapeBase || item instanceof HmiWidgetBase || item instanceof HmiWindowBase) && item.fillPattern === undefined && getStaticValue(item.backFillPattern) === 65536)
     return HmiFillPattern.Transparent;
-  if (item instanceof HmiShapeBase || item instanceof HmiWidgetBase || item instanceof HmiWindowBase || item instanceof HmiAlarmIndicator)
+  if (item instanceof HmiShapeBase || item instanceof HmiWidgetBase || item instanceof HmiWindowBase || item instanceof HmiAlarmIndicator || item instanceof HmiDynamicSvg)
     return context.effectiveProperties.tryGetStaticValue<HmiFillPattern>(item, "FillPattern", item.fillPattern).value;
   return undefined;
 }

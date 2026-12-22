@@ -432,6 +432,8 @@ test("HTML conversion renders configured color gradients", async () => {
 test("HTML conversion serializes dynamic SVG colors in HMI format", async () => {
   const dynamicSvg = new HmiDynamicSvg();
   dynamicSvg.name = "Valve";
+  dynamicSvg.fillPattern = staticProperty(HmiFillPattern.Transparent);
+  dynamicSvg.backgroundColor = staticProperty(hmiColorFromArgb(255, 24, 50, 64));
   dynamicSvg.width = staticProperty(32);
   dynamicSvg.height = staticProperty(32);
   const fillColor = new HmiDynamicSvgProperty();
@@ -443,6 +445,9 @@ test("HTML conversion serializes dynamic SVG colors in HMI format", async () => 
 
   const html = await new HmiScreenToHtmlConverter().convertAsync(screen);
 
+  assert.doesNotMatch(html, /<node-projects-svghmi[^>]*background-color: #183240/i);
+  dynamicSvg.fillPattern = staticProperty(HmiFillPattern.Solid);
+  assert.match(await new HmiScreenToHtmlConverter().convertAsync(screen), /<node-projects-svghmi[^>]*background-color: #183240/i);
   assert.match(html, /fill-color="0xFF0080FF"/);
 });
 
