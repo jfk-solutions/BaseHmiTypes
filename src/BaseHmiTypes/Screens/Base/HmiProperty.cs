@@ -224,6 +224,7 @@ public sealed class HmiBlinkProperty<T> : HmiProperty<T>
     /// <summary>Dynamic enable and on-phase values use their own triggers.</summary>
     public HmiProperty<bool>? ConditionSource { get; set; }
     public HmiProperty<T>? BlinkSource { get; set; }
+    public HmiProperty<T>? OffSource { get; set; }
 
     public override HmiPropertyKind Kind => HmiPropertyKind.Blink;
 

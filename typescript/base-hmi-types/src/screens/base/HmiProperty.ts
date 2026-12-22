@@ -180,6 +180,7 @@ export interface HmiBlinkProperty<T> extends HmiProperty<T> {
   /** Dynamic enable and on-phase values, evaluated on their own triggers. */
   conditionSource?: HmiProperty<boolean>;
   blinkSource?: HmiProperty<T>;
+  offSource?: HmiProperty<T>;
   readonly kind: HmiPropertyKind.Blink;
   blinkValue?: T;
   condition: HmiBlinkCondition;
