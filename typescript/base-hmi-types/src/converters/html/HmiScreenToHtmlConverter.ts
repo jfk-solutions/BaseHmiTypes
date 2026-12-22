@@ -1,6 +1,7 @@
 import { iconFont } from "./IconFont.g.js";
 import { officeChartSvg, officeSheetHtml } from "./OfficeChart.js";
 import { applyColorKey } from "../../images/converters/color-key.js";
+import { alarmToolbarIcon } from "./AlarmToolbarIcon.js";
 import { HmiAlarmColumn, HmiAlarmColumnType, HmiAlarmToolbarButton, HmiAlarmToolbarButtonType, HmiToolbarPosition, HmiAlarmSourceType, HmiSystemDiagnosisViewType } from "../../screens/controls.js";
 import { HmiRecipeToHtmlConverter } from "./HmiRecipeToHtmlConverter.js";
 import { HmiCharacterScreen } from "../../screens/screen/HmiCharacterScreen.js";
@@ -5070,9 +5071,14 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
         if (resolveStaticValue(button.beginGroup, context, tryConvertFaceplateBooleanValue) === true)
           html.push('<span class="hmi-toolbar-separator" aria-hidden="true" style="display: inline-block; height: 1.2em; border-inline-start: 1px solid currentColor; margin-inline: .35em; vertical-align: middle;"></span>');
         const isToggle = button.type === HmiAlarmToolbarButtonType.ToggleAutoScroll;
+        const caption = button.caption?.getDisplayText(context.options.cultureLcid);
+        const icon = caption?.trim() ? undefined : alarmToolbarIcon(button, context.options.cultureLcid);
+        const tooltip = button.tooltip?.getDisplayText(context.options.cultureLcid);
+        const label = tooltip?.trim() || icon?.label;
         html.push('<button type="button"');
         if (!isToggle || !canToggleAutoScroll || !isAlarmToolbarButtonAvailable(button, context)) html.push(" disabled");
-        appendAttribute(html, "style", buttonSizeStyle);
+        appendAttribute(html, "style", icon ? `${buttonSizeStyle ?? ""}padding: 2px;` : buttonSizeStyle);
+        if (icon) appendAttribute(html, "aria-label", label);
         appendAttribute(html, "data-button-type", button.type);
         if (button.type === HmiAlarmToolbarButtonType.Unknown && Number.isInteger(button.customActionId) &&
             alarmControl.events.some(e => e.eventName === "ToolbarButtonClicked") &&
@@ -5091,8 +5097,8 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
         appendAttribute(html, "data-active", resolvePropertyPreview(button.active));
         appendAttribute(html, "data-enabled", resolvePropertyPreview(button.enabled));
         if (resolveStaticValue(alarmControl.showToolbarTooltips, context, tryConvertFaceplateBooleanValue) !== false)
-          appendAttribute(html, "title", button.tooltip?.getDisplayText(context.options.cultureLcid));
-        html.push(">", escapeHtml(button.caption?.getDisplayText(context.options.cultureLcid) ?? button.sourceType ?? button.type), "</button>");
+          appendAttribute(html, "title", label);
+        html.push(">", icon?.svg ?? escapeHtml(caption ?? button.sourceType ?? button.type), "</button>");
       }
     } else {
       if (showAcknowledgeButton) {

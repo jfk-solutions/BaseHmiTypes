@@ -38,6 +38,7 @@ export enum HmiAlarmToolbarButtonType {
   LastAlarm = "LastAlarm",
   ShowActiveAlarms = "ShowActiveAlarms",
   ShowRecentAlarms = "ShowRecentAlarms",
+  ShowArchivedAlarms = "ShowArchivedAlarms",
   ShowAlarmStatistics = "ShowAlarmStatistics",
   ConfigureColumns = "ConfigureColumns"
 }
