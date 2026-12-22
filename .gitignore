@@ -7,3 +7,5 @@ node_modules/
 *.suo
 *.nupkg
 *.snupkg
+
+typescript/base-hmi-types/src/converters/html/IconFont.g.ts

@@ -140,7 +140,10 @@ public partial class HmiScreenToHtmlConverter
             }
 
             html.Append("</div>");
-            return html.ToString();
+            var result = html.ToString();
+            if (includeRuntime && result.IndexOf("font-family: FontAwesome;", StringComparison.OrdinalIgnoreCase) >= 0)
+                result = result.Insert(result.IndexOf("</style>", StringComparison.Ordinal), IconFont.Value);
+            return result;
         }
         finally
         {
@@ -1948,6 +1951,13 @@ public partial class HmiScreenToHtmlConverter
         html.Append(HmiHtmlRuntimeModule.Script);
         html.Append("</script>");
     }
+
+    private static readonly Lazy<string> IconFont = new(() =>
+    {
+        using var stream = typeof(HmiScreenToHtmlConverter).Assembly.GetManifestResourceStream("BaseHmiTypes.FontAwesome.css")!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    });
 
     private static void AppendGlobalStyle(StringBuilder html)
     {

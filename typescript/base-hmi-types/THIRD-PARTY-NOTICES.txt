@@ -34,3 +34,8 @@ THIRD-PARTY-LICENSES/Apache-2.0-emf-converter.txt.
 Changes: C# and TypeScript ports, integration with native ellipse and Bezier builders,
 exact integer rounding, rational cap-arc selection, bounded single-segment
 outlines for all cap styles, round-joined open/closed polylines, native curve endpoint-tangent integration, and native compound polygon fill integration.
+
+Font Awesome 4.7.0 — https://fontawesome.com/v4/
+Copyright Dave Gandy 2016. All rights reserved.
+Unmodified fontawesome-webfont.woff2 from npm font-awesome@4.7.0.
+Licensed under the SIL Open Font License 1.1 (THIRD-PARTY-LICENSES/Font-Awesome-OFL-1.1.txt).

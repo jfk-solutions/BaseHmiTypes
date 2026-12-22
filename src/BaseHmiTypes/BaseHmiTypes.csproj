@@ -35,6 +35,7 @@
 
   <ItemGroup>
     <PackageReference Include="YamlDotNet" Version="16.3.0" />
+    <EmbeddedResource Include="Converters/Html/FontAwesome.css" LogicalName="BaseHmiTypes.FontAwesome.css" />
     <EmbeddedResource Include="..\..\catalogs\unified\catalog.xml.gz" LogicalName="BaseHmiTypes.Converters.UnifiedXml.Catalog.xml.gz" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
     <None Include="..\..\THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />

@@ -1,3 +1,4 @@
+import { iconFont } from "./IconFont.g.js";
 import { officeChartSvg, officeSheetHtml } from "./OfficeChart.js";
 import { applyColorKey } from "../../images/converters/color-key.js";
 import { HmiAlarmColumn, HmiAlarmColumnType, HmiAlarmToolbarButton, HmiAlarmToolbarButtonType, HmiToolbarPosition, HmiAlarmSourceType, HmiSystemDiagnosisViewType } from "../../screens/controls.js";
@@ -337,7 +338,9 @@ export class HmiScreenToHtmlConverter {
       }
 
       html.push("</div>");
-      return html.join("");
+      const result = html.join("");
+      return includeRuntime && /font-family: FontAwesome;/i.test(result)
+        ? result.replace("</style>", () => iconFont + "</style>") : result;
     } finally {
       screenStack.delete(screen);
     }
