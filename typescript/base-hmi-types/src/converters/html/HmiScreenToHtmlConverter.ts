@@ -771,7 +771,15 @@ export class HmiScreenToHtmlConverter {
     html.push(">");
     if (hasWindowChrome && getStaticValueOrDefault(customWidget.showCaption, false))
       appendHostedWindowCaption(html, customWidget);
-    if (isEmptyCustomWidget && customWidget?.scriptDiagnostics && context.options.scriptTrace) {
+    if (isEmptyCustomWidget && customWidget?.scene3D) {
+      const model = customWidget.scene3D;
+      html.push('<hmi-scene-3d style="display:block;width:100%;height:100%;overflow:hidden"');
+      appendAttribute(html, "aria-label", model.fileName);
+      appendAttribute(html, "data-model", model.dataUri);
+      appendAttribute(html, "data-state", JSON.stringify(getStaticValue(customWidget.sceneState) ?? {objects:{}}));
+      if (model.disableUserClick) html.push(" inert");
+      html.push("></hmi-scene-3d>");
+    } else if (isEmptyCustomWidget && customWidget?.scriptDiagnostics && context.options.scriptTrace) {
       const output = context.options.scriptTrace().map(message => escapeHtml(message)).join("");
       html.push('<pre class="hmi-script-trace" role="log" style="flex: 1 1 auto; min-height: 0; height: 100%; overflow: auto; margin: 0; padding: 4px; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; color: #141414; background: white; font: 13px/1.35 monospace;">',
         output, "</pre>");
