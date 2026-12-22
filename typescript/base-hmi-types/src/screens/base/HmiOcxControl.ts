@@ -36,6 +36,8 @@ export interface HmiOfficeChart {
 }
 
 export class HmiOcxControl extends HmiCustomWidgetContainer {
+  pickerMode?: "date" | "time";
+  pickerValue?: HmiProperty<string>;
   officeChart?: HmiOfficeChart;
   officeSheet?: string[][];
   printButton?: HmiDataPrintButton | undefined;

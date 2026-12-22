@@ -10,6 +10,9 @@ public class HmiOcxControl : HmiCustomWidgetContainer
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiOcxControl;
     }
 
+    public string? PickerMode { get; set; }
+    public HmiProperty<string>? PickerValue { get; set; }
+
     public string? OcxGuid { get; set; }
 
     public string? OcxName { get; set; }

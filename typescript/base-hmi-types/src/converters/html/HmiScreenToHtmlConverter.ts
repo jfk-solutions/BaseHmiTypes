@@ -812,6 +812,21 @@ export class HmiScreenToHtmlConverter {
     includeInspectionAttributes: boolean,
     signal?: AbortSignal,
   ): Promise<void> {
+    if (ocxControl.pickerMode && ocxControl.pickerValue) {
+      html.push("<input");
+      appendCommonAttributes(html, ocxControl, context, true, "box-sizing:border-box;padding:0 2px;");
+      appendAttribute(html, "type", ocxControl.pickerMode);
+      const value = getStaticValue(ocxControl.pickerValue);
+      if (value) appendAttribute(html, "value", ocxControl.pickerMode === "date" ? value.slice(0,10) : value.slice(11));
+      if (ocxControl.pickerMode === "time") appendAttribute(html, "step", "1");
+      else {
+        appendAttribute(html, "min", "1601-01-01");
+        appendAttribute(html, "max", "9999-12-31");
+      }
+      if (!context.references.runtimeModels || !isPreviewEnabled(ocxControl, context)) appendAttribute(html, "disabled", "disabled");
+      html.push(">");
+      return;
+    }
     if (ocxControl.officeChart || ocxControl.officeSheet) {
       html.push("<div");
       appendCommonAttributes(html, ocxControl, context, true, ocxControl.officeChart ? "overflow:hidden;" : "overflow:auto;background:white;");
