@@ -154,6 +154,7 @@ interface NumericXAxis {
 }
 
 interface RuntimeTrendData {
+  backup?: {from:number;to:number;window?:RuntimeTrendData};
   series: {number: number; points: {time: number; value: number | null; quality?: string}[]}[];
   from: number; to: number; ruler?: number; rulerEnabled?: boolean;
   selectionMode?: string; statisticsArea?: number[]; statisticsEnabled?: boolean; running?: boolean;
@@ -795,6 +796,7 @@ export class HmiTrendControl extends HTMLElement {
     this.resumeDisplayUpdate();
     this.pausedSnapshot = snapshot;
     this.selectedTimeRange = selection;
+    if ("to" in selection && snapshot.backup) this.requestBackup(selection.from, selection.to);
     if (this.statistics?.enabled) this.statistics = { enabled: true };
     this.closeTimeRangeEditor();
     if (!wasPaused) this.notifyDisplayUpdate();
@@ -1273,7 +1275,14 @@ export class HmiTrendControl extends HTMLElement {
     return true;
   }
 
+  private requestBackup(from?:number, to?:number): void {
+    this.dispatchEvent(new CustomEvent("hmi-trend-backup-range", {
+      bubbles:true, composed:true, detail:from === undefined ? {} : {from,to},
+    }));
+  }
+
   private resumeDisplayUpdate(): void {
+    if (this.pausedSnapshot?.backup?.window) this.requestBackup();
     this.pausedSnapshot = undefined;
     this.resumeWhenStatisticsCloses = false;
     this.pausedForZoom = false;
@@ -1306,6 +1315,10 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private setDisplayedTime(from: number, duration: number, focusScrollbar = false): void {
+    if (this.pausedSnapshot?.backup) {
+      this.selectedTimeRange = {from,to:from+duration};
+      this.requestBackup(from,from+duration);
+    }
     this.scrollFrom = from;
     this.render();
     if (focusScrollbar) this.root.querySelector<HTMLInputElement>("[data-trend-time-scroll]")?.focus({ preventScroll: true });
@@ -1380,7 +1393,20 @@ export class HmiTrendControl extends HTMLElement {
     if (name === "archive-data" && !this.selectedTimeRange) return;
     if (name === "xy-runtime-data" && this.pausedFunctionTrendData !== undefined) return;
     if (name === "runtime-data") {
-      if (this.pausedSnapshot || this.timeRangeEditor) return;
+      if (this.pausedSnapshot) {
+        const backup = parseRuntimeData(this, false)?.backup;
+        const previous = this.pausedSnapshot.backup;
+        if (previous || backup) {
+          if (!backup && previous?.window) {
+            this.selectedTimeRange = undefined;
+            this.resetRuntimeViewport();
+          }
+          this.pausedSnapshot.backup = backup;
+          this.render();
+        }
+        return;
+      }
+      if (this.timeRangeEditor) return;
       this.resetRuntimeViewport();
       if (this.statistics?.enabled && this.pauseForStatistics()) {
         this.render();
@@ -1439,7 +1465,7 @@ export class HmiTrendControl extends HTMLElement {
       windowsWithData.has(pen.renderWindowName ?? pen.trendWindowName ?? trendWindows[0]!.name)) : savedPens;
     const xyPlot = this.getAttribute("chart-style") === "XYPlot";
     const range = this.selectedTimeRange;
-    const archive = range && parseRuntimeData(this, false, "archive-data");
+    const archive = range && (data?.backup?.window ?? parseRuntimeData(this, false, "archive-data"));
     const sourceSnapshot = range && data ? resolveTimeSelection(range, data, archive, windowPens) : data;
     const snapshot = xyPlot ? undefined : sourceSnapshot && (this.zoomArea || this.zoomMode)
       ? { ...sourceSnapshot, ...this.zoomArea, zoomSelecting: this.zoomMode } : sourceSnapshot;
@@ -1452,7 +1478,7 @@ export class HmiTrendControl extends HTMLElement {
     this.functionExportInput = functionSamples ? {
       samples: functionSamples, pens: savedPens, visible: new Set(windowPens.filter(pen => pen.visible !== false).map(pen => pen.number)),
     } : undefined;
-    const scrollRange = !separateScrollbars && !xyPlot && snapshot ? resolveTrendScrollRange(snapshot, windowPens) : undefined;
+    const scrollRange = !separateScrollbars && !xyPlot && snapshot ? resolveTrendScrollRange(snapshot, windowPens, data?.backup) : undefined;
     this.scrollRange = scrollRange;
     const from = scrollRange && this.scrollFrom !== undefined
       ? clamp(this.scrollFrom, scrollRange.first, scrollRange.last)
@@ -2329,6 +2355,11 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
       const disabled = (!source.hasAttribute("runtime-data") && !source.hasAttribute("xy-runtime-data")) || !isEnabledTrendButton(button);
       return `${separator}<button class="configured-toolbar-button" type="button" data-control-print="true"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>Print</button>`;
     }
+    if ((id === 24 && identity === "AttachDB") || (id === 25 && identity === "DetachDB")) {
+      const disabled = !source.hasAttribute("runtime-data") || !isEnabledTrendButton(button);
+      const label = typeof button.tooltip === "string" && button.tooltip.trim() || (id === 24 ? "Attach archive" : "Detach archive");
+      return `${separator}<button class="configured-toolbar-button" type="button" data-trend-backup="${id}"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${escapeHtml(label)}</button>`;
+    }
     if (id === 1 && identity === "ShowHelp") {
       const label = typeof button.tooltip === "string" && button.tooltip.trim() || "?";
       const disabled = (!source.hasAttribute("runtime-data") && !source.hasAttribute("xy-runtime-data")) || !isEnabledTrendButton(button);
@@ -2503,7 +2534,13 @@ function resolveAutomaticValueRanges(pens: readonly TrendPen[], runtime: Runtime
   return ranges;
 }
 
-function resolveTrendScrollRange(snapshot: RuntimeTrendData, pens: readonly TrendPen[]): TrendScrollRange | undefined {
+function resolveTrendScrollRange(snapshot: RuntimeTrendData, pens: readonly TrendPen[], backup?:RuntimeTrendData["backup"]): TrendScrollRange | undefined {
+  if (backup && Number.isFinite(backup.from) && Number.isFinite(backup.to) && backup.from<=backup.to) {
+    const duration=snapshot.to-snapshot.from;
+    const archiveLast=Math.max(backup.from,backup.to-duration);
+    return {duration,first:Math.min(snapshot.from,backup.from),last:Math.max(snapshot.from,archiveLast),
+      archiveFirst:backup.from,archiveLast};
+  }
   const visible = new Set(pens.filter(pen => pen.visible !== false).map(pen => pen.number));
   const duration = snapshot.to - snapshot.from;
   let firstSample = Infinity;
