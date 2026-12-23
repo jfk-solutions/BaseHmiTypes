@@ -34,6 +34,7 @@ export class HmiHtmlConvertOptions {
         zoom: number;
         rows: { label: string; selected?: boolean; active?: boolean }[];
         openViewer?: boolean;
+        diagramSvg?: string;
     } | undefined;
     scriptTrace?: () => readonly string[];
     alarmSnapshot?: (control: HmiAlarmControl | HmiAlarmLineControl) => HmiAlarmDisplayData | undefined;

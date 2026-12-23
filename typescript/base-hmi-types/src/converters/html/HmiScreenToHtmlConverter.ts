@@ -5376,6 +5376,11 @@ function appendGraphSnapshot(html: string[], snapshot: NonNullable<ReturnType<No
   html.push('<div style="display:flex;align-items:center;padding:4px 8px;gap:8px;background:#304b5c;color:white"><strong style="flex:1">', escapeHtml(snapshot.title), '</strong>');
   if (snapshot.openViewer) html.push('<button type="button" data-graph-open style="cursor:pointer;padding:3px 8px">PLC code ↗</button>');
   html.push('</div><div style="padding:3px 8px">', escapeHtml(snapshot.status), '</div><div style="overflow:auto;font-size:', String(snapshot.zoom), '%">');
+  if (snapshot.diagramSvg) {
+    // Render in an image context. Project text and SVG identifiers must never enter the host DOM.
+    html.push('<img alt="', escapeHtml(snapshot.title), '" style="display:block;background:white;width:', String(snapshot.zoom),
+      '%" src="data:image/svg+xml;charset=utf-8,', encodeURIComponent(snapshot.diagramSvg), '">');
+  }
   for (const row of snapshot.rows) {
     html.push('<div style="padding:3px 8px;border-top:1px solid #d5dfe5;background:', row.selected ? '#cce9f7' : 'white', ';',
       row.active ? 'border-left:5px solid #168249;font-weight:bold;' : '', '">',
