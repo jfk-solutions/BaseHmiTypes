@@ -3531,6 +3531,7 @@ interface PerformanceViewSelection {
   performanceToolbarVisible?: boolean;
   indicators?: readonly {
     equipment: string; name: string; unit?: string; formula?: string;
+    outputs?: readonly {cycle: string; tag: string}[];
     inputs: readonly {equipment: string; name: string; kind: "kpi" | "operand"; source?: string;
       states?: readonly {name: string; minimum: number; maximum: number}[]}[];
   }[];
@@ -3673,6 +3674,38 @@ function appendIndicatorDetails(html: string[], control: PerformanceViewSelectio
   html.push('</details>');
 }
 
+function recordedIndicators(control: PerformanceViewSelection, german: boolean, history: HmiHtmlConvertOptions["performanceHistory"]) {
+  if (!history?.attached) return "";
+  const visible = (items: PerformanceViewSelection["equipment"], name: string) =>
+    items?.find(item => item.visible !== false && item.name === name);
+  const frames = control.timeframes?.filter(frame => frame.visible !== false) ?? [];
+  if (control.timeframes?.length && !frames.length) return "";
+  const rows: string[] = [];
+  const format = new Intl.NumberFormat(german ? "de-DE" : "en-US", {maximumSignificantDigits: 7});
+  for (const item of control.indicators ?? []) {
+    const equipment = visible(control.equipment, item.equipment), kpi = visible(control.kpis, item.name);
+    if (!equipment || !kpi) continue;
+    for (const output of item.outputs ?? []) {
+      for (const frame of frames.length ? frames : [undefined]) {
+        const range = frame && history.window(frame);
+        if (frame && !range) continue;
+        for (const row of history.sources(output.tag, range)) {
+          const label = [equipment.displayName || item.equipment, kpi.displayName || item.name].join(" · ");
+          const window = frame ? [frame.name, performanceRange(frame, german ? 1031 : 1033),
+            frame.mode === 2 ? (german ? "Bezug Archivende" : "Relative to archive end") : ""].filter(Boolean).join(" · ") : "";
+          const value = row.latest === undefined ? (german ? "Ungültig" : "Invalid")
+            : format.format(row.latest) + (item.unit ? " " + item.unit : "");
+          rows.push('<div data-performance-result style="padding:6px;border-bottom:1px solid #dce1e6;overflow-wrap:anywhere">',
+            '<strong>', escapeHtml(label), '</strong> · <b>', escapeHtml(value), '</b><br>',
+            escapeHtml([window, new Date(row.to).toISOString().replace("T"," ").replace("Z"," UTC")].filter(Boolean).join(" · ")),
+            '<br><small>', escapeHtml([output.cycle, row.source].filter(Boolean).join(" · ")), '</small></div>');
+        }
+      }
+    }
+  }
+  return rows.join("");
+}
+
 // Display the configured selection even when the PerformanceMonitor archive is unavailable.
 function appendPerformanceView(html: string[], control: HmiOcxControl & PerformanceViewSelection, context: HmiHtmlConvertContext): boolean {
   if (!control.kpis || !control.equipment || !control.timeframes) return false;
@@ -3682,10 +3715,12 @@ function appendPerformanceView(html: string[], control: HmiOcxControl & Performa
     items.filter(item => item.visible !== false).map(item => item.displayName?.trim() || item.name).filter(Boolean).join(" · ");
   html.push("<div");
   appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:auto;background:white;color:#192830;font:13px Arial,sans-serif;");
-  html.push(' data-performance-view><div style="background:#e8edf2;padding:6px"><strong>PerformanceMonitor</strong> · ',
-    german ? "Keine KPI-Ergebnisse geladen" : "No KPI results loaded", "</div>");
   const history = context.options.performanceHistory;
-  if (history && control.indicators?.some(item => item.inputs.some(input => input.source))) {
+  const results = recordedIndicators(control, german, history);
+  html.push(' data-performance-view><div style="background:#e8edf2;padding:6px"><strong>PerformanceMonitor</strong> · ',
+    results ? (german ? "Letzte archivierte KPI-Werte je Zeitraum" : "Latest recorded KPI samples per period")
+      : german ? "Keine KPI-Ergebnisse geladen" : "No KPI results loaded", "</div>");
+  if (history && control.indicators?.some(item => item.outputs?.length || item.inputs.some(input => input.source))) {
     html.push('<div style="padding:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">',
       german ? "Rohwerte · gesamtes Tag Logging" : "Raw values · all Tag Logging segments",
       '<button type="button" data-trend-backup="24">', german ? "Archiv laden…" : "Attach archive…", '</button>');
@@ -3693,6 +3728,7 @@ function appendPerformanceView(html: string[], control: HmiOcxControl & Performa
       german ? "Archiv entfernen…" : "Detach archive…", '</button>');
     html.push('</div>');
   }
+  if (results) html.push(results);
   if (control.performanceToolbarVisible && control.printButton?.visible) {
     html.push('<div role="toolbar"><button type="button"');
     appendPerformancePrint(html, control);

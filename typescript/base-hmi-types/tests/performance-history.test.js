@@ -19,6 +19,38 @@ async function render(formula, pairs = 20) {
   return new HmiScreenToHtmlConverter().convertAsync(screen,undefined,options);
 }
 
+test('recorded outputs use only explicit bindings, visible frames and the last quality', async()=>{
+  const screen = new HmiScreen(), layer = new HmiLayer();
+  const control = Object.assign(new HmiOcxControl(), {
+    equipment:[{name:'Unit'}], kpis:[{name:'Yield'}],
+    timeframes:[{name:'Now',mode:2},{name:'Past',mode:2},{name:'Hidden',visible:false}],
+    indicators:[{equipment:'Unit',name:'Yield',unit:'%',inputs:[],outputs:[{cycle:'<Cycle>',tag:'Recorded'}]}],
+  });
+  layer.items.push(control);
+  screen.layers.push(layer);
+  const options = Object.assign(new HmiHtmlConvertOptions(), {cultureLcid:1031,performanceHistory:{
+    attached:true,
+    window:frame=>({from:0,to:frame.name==='Now'?200:100}),
+    sources:(tag,range)=>{
+      assert.equal(tag,'Recorded');
+      return [{source:'Archive<1>',from:10,to:range.to,latest:range.to===200?0:undefined}];
+    },
+  }});
+  const render=()=>new HmiScreenToHtmlConverter().convertAsync(screen,undefined,options);
+  const html=await render();
+  assert.equal(html.match(/data-performance-result/g).length,2);
+  assert.match(html,/&lt;Cycle&gt; &#183; Archive&lt;1&gt;/);
+  assert.match(html,/<b>0 %<\/b>/);
+  assert.match(html,/<b>Ung&#252;ltig<\/b>/);
+  assert.match(html,/00:00:00.200 UTC/);
+  assert.doesNotMatch(html,/Keine KPI-Ergebnisse geladen/);
+  control.kpis[0].visible=false;
+  assert.doesNotMatch(await render(),/data-performance-result/);
+  control.kpis[0].visible=true;
+  options.performanceHistory.attached=false;
+  assert.doesNotMatch(await render(),/data-performance-result/);
+});
+
 test('state counter sums use only named terms with observed adjacent samples', async()=>{
   const html = await render('state.run.Counter + state.idle.Counter');
   assert.match(html,/Archive&lt;1&gt;/);

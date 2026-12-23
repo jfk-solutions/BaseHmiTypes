@@ -57,7 +57,7 @@ export class HmiHtmlConvertOptions {
         stateChanges(source: string, states: readonly {name: string; minimum: number; maximum: number}[], range?: {from:number; to:number}):
             {entries: readonly number[]; pairs: number; gaps: number; unmapped: number} | undefined;
         sources(tag: string, range?: {from:number; to:number}): readonly {source: string; from: number; to: number; good: number; bad: number;
-            minimum?: number; maximum?: number}[];
+            minimum?: number; maximum?: number; latest?: number}[];
     };
     /** A supplied empty series is authoritative and disables preview waveforms. */
     trendSnapshot?: (control: HmiTrendControlBase) => {
