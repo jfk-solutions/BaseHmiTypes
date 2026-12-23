@@ -1938,6 +1938,7 @@ export class HmiTrendControl extends HTMLElement {
         .time-axis.bottom, .numeric-x-axis.bottom { border-top: 1px solid currentColor; }
         .time-axis.top, .numeric-x-axis.top { border-bottom: 1px solid currentColor; }
         .time-axis .x-label, .numeric-x-axis .x-label { top: 0.35em; bottom: auto; color: inherit; }
+        .numeric-x-axis .x-label { min-width: 0; width: max-content; }
         .time-axis.top .x-label, .numeric-x-axis.top .x-label { top: auto; bottom: 0.35em; }
         .time-axis .x-axis-title, .numeric-x-axis .x-axis-title { top: 2.6em; bottom: auto; color: inherit; }
         .time-axis.top .x-axis-title, .numeric-x-axis.top .x-axis-title { top: auto; bottom: 2.6em; }
@@ -2779,20 +2780,28 @@ function fitAxisLabels(plot: HTMLElement): void {
       const horizontal = kind === "x-label";
       if (horizontal) ticks.sort((a, b) => a.offsetLeft - b.offsetLeft);
       const available = horizontal ? axis.clientWidth : axis.clientHeight;
-      const size = Math.max(...ticks.map(tick => horizontal ? tick.offsetWidth : tick.offsetHeight));
+      const sizes = ticks.map(tick => horizontal ? tick.offsetWidth : tick.offsetHeight);
       const gap = horizontal ? 8 : 3;
-      const count = Math.max(1, Math.min(ticks.length, Math.floor((available + gap) / (size + gap))));
+      // The plot rectangle ends at the data limits. Numeric ticks can use the
+      // surrounding gutter, so their centers stay on the corresponding values.
+      const numeric = horizontal && axis.classList.contains("numeric-x-axis");
+      const left = numeric ? plot.offsetLeft : 0;
+      const right = numeric ? Math.max(0, (plot.parentElement?.clientWidth ?? 0) - left - plot.offsetWidth) : 0;
+      const widest = Math.max(...sizes);
+      const extra = Math.min(left, widest / 2) + Math.min(right, widest / 2);
+      const count = Math.max(1, Math.min(ticks.length, Math.floor((available + extra + gap) / (widest + gap))));
       const selected = new Set<number>();
       if (count === 1) selected.add(Math.floor(ticks.length / 2));
       else for (let i = 0; i < count; i++) selected.add(Math.round(i * (ticks.length - 1) / (count - 1)));
       // Rounding to actual grid marks can still put two interior labels too close.
       const marks = ticks.map(tick => horizontal ? tick.offsetLeft : tick.offsetTop);
-      const positions = marks.map(mark => Math.max(0, Math.min(available - size, mark - size / 2)));
+      const positions = marks.map((mark, i) => Math.max(-left, Math.min(available + right - sizes[i]!, mark - sizes[i]! / 2)));
       const last = ticks.length - 1;
       let previous = -Infinity;
       for (let i = 0; i <= last; i++) {
         const tick = ticks[i]!;
         const start = positions[i]!;
+        const size = sizes[i]!;
         const visible = selected.has(i) && start >= previous + gap &&
           (count === 1 || i === last || start + size + gap <= positions[last]!);
         tick.style.visibility = visible ? "visible" : "hidden";
