@@ -3560,7 +3560,8 @@ function performanceRange(frame: Partial<HmiPerformanceGanttControl["timeframes"
   return [frame.begin, frame.end].filter(Boolean).join(" – ");
 }
 
-function appendIndicatorDetails(html: string[], control: PerformanceViewSelection, german: boolean): void {
+function appendIndicatorDetails(html: string[], control: PerformanceViewSelection, german: boolean,
+  history: HmiHtmlConvertOptions["performanceHistory"]): void {
   if (!control.indicators?.length) return;
   const labels = (items: PerformanceViewSelection["equipment"]) =>
     new Map(items?.filter(item => item.visible !== false).map(item => [item.name, item.displayName?.trim() || item.name]));
@@ -3577,6 +3578,17 @@ function appendIndicatorDetails(html: string[], control: PerformanceViewSelectio
       const prefix = input.equipment === item.equipment ? "" : input.equipment + " · ";
       html.push('<div>', escapeHtml(prefix + (input.kind === "kpi" ? "KPI · " : "") + input.name));
       if (input.source) html.push(' → <code>', escapeHtml(input.source), '</code>');
+      if (history?.attached && input.source) {
+        const series = history.sources(input.source);
+        if (!series.length) html.push('<div style="color:#576674">', german ? "Keine Messreihe" : "No recorded series", '</div>');
+        for (const row of series) {
+          const time = (ms: number) => new Date(ms).toISOString().replace("T", " ").replace("Z", "");
+          const stats = row.good ? " · Min " + row.minimum + " · Max " + row.maximum : "";
+          html.push('<div data-performance-history style="padding:4px 8px;border-left:3px solid #438475">',
+            escapeHtml(row.source), '<br>', time(row.from), ' – ', time(row.to), ' UTC<br>',
+            escapeHtml(row.good + (german ? " gültig · " : " valid · ") + row.bad + (german ? " ungültig" : " invalid") + stats), '</div>');
+        }
+      }
       if (input.states?.length) {
         html.push('<dl style="display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:4px 12px">');
         for (const state of input.states) {
@@ -3602,7 +3614,16 @@ function appendPerformanceView(html: string[], control: HmiOcxControl & Performa
   html.push("<div");
   appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:auto;background:white;color:#192830;font:13px Arial,sans-serif;");
   html.push(' data-performance-view><div style="background:#e8edf2;padding:6px"><strong>PerformanceMonitor</strong> · ',
-    german ? "Keine Archivdaten geladen" : "No archive data loaded", "</div>");
+    german ? "Keine KPI-Ergebnisse geladen" : "No KPI results loaded", "</div>");
+  const history = context.options.performanceHistory;
+  if (history && control.indicators?.some(item => item.inputs.some(input => input.source))) {
+    html.push('<div style="padding:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">',
+      german ? "Rohwerte · gesamtes Tag Logging" : "Raw values · all Tag Logging segments",
+      '<button type="button" data-trend-backup="24">', german ? "Archiv laden…" : "Attach archive…", '</button>');
+    if (history.attached) html.push('<button type="button" data-trend-backup="25">',
+      german ? "Archiv entfernen…" : "Detach archive…", '</button>');
+    html.push('</div>');
+  }
   if (control.performanceToolbarVisible && control.printButton?.visible) {
     html.push('<div role="toolbar"><button type="button"');
     appendPerformancePrint(html, control);
@@ -3616,7 +3637,7 @@ function appendPerformanceView(html: string[], control: HmiOcxControl & Performa
     html.push('<div style="padding:6px">', escapeHtml([frame.name, performanceRange(frame, locale)].filter(Boolean).join(" · ")), "</div>");
   }
   appendPerformanceSelection(html, control, locale);
-  appendIndicatorDetails(html, control, german);
+  appendIndicatorDetails(html, control, german, history);
   if (control.performanceStatusVisible) {
     const texts = control.performanceStatusElements?.filter(panel => panel.visible !== false)
       .map(panel => panel.text?.getText(locale)).filter(Boolean);

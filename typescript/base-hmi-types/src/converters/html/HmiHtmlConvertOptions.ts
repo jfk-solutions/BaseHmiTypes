@@ -47,6 +47,12 @@ export class HmiHtmlConvertOptions {
     onlineTableRows?: (control: HmiOnlineTableControl) => ReadonlyArray<ReadonlyMap<string, unknown>> | undefined;
     /** Selected user archive record IDs for this particular mounted table. */
     archiveSelection?: (control: HmiOnlineTableControl) => ReadonlySet<number> | undefined;
+    /** Raw input samples from attached Tag Logging segments, independent of KPI timeframes. */
+    performanceHistory?: {
+        attached: boolean;
+        sources(tag: string): readonly {source: string; from: number; to: number; good: number; bad: number;
+            minimum?: number; maximum?: number}[];
+    };
     /** A supplied empty series is authoritative and disables preview waveforms. */
     trendSnapshot?: (control: HmiTrendControlBase) => {
         from: number; to: number; running: boolean;
