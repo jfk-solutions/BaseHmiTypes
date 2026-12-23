@@ -14,5 +14,6 @@ export enum HmiAlarmStatusBarPanelType {
   Sort = "Sort",
   ActiveUnsuppressed = "ActiveUnsuppressed",
   ActiveSuppressed = "ActiveSuppressed",
-  InactiveSuppressed = "InactiveSuppressed"
+  InactiveSuppressed = "InactiveSuppressed",
+  UserDefined = "UserDefined"
 }

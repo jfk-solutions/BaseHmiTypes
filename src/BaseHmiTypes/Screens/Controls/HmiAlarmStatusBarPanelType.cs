@@ -17,5 +17,6 @@ public enum HmiAlarmStatusBarPanelType
     Sort,
     ActiveUnsuppressed,
     ActiveSuppressed,
-    InactiveSuppressed
+    InactiveSuppressed,
+    UserDefined
 }
