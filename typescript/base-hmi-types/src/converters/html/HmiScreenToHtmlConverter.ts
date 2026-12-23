@@ -3367,6 +3367,7 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
   html.push("<div");
   appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:hidden;");
   html.push(" data-performance-gantt>");
+  appendPerformanceSelection(html, control, culture);
   if (flag(control.showTitle))
     html.push('<div style="flex:none;padding:2px 6px;">', escapeHtml(control.caption?.getText(culture) ?? control.name ?? ""), "</div>");
   if (showToolbar) {
@@ -3466,11 +3467,30 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
 }
 
 interface PerformanceViewSelection {
+  contextGroupBy?: string;
+  specFilters?: readonly {name: string; specId?: string; operator?: number; operand?: string}[];
   equipment?: readonly Partial<HmiPerformanceGanttItem>[];
   kpis?: readonly Partial<HmiPerformanceGanttItem>[];
   timeframes?: readonly Partial<HmiPerformanceGanttControl["timeframes"][number]>[];
   performanceStatusVisible?: boolean;
   performanceStatusElements?: readonly { name?: string; visible?: boolean; text?: HmiMultilingualText }[];
+}
+
+function appendPerformanceSelection(html: string[], control: object, locale?: number) {
+  const {contextGroupBy, specFilters, kpis} = control as PerformanceViewSelection;
+  const lines: string[] = [];
+  if (!(control instanceof HmiOcxControl) && kpis?.length)
+    lines.push("KPI: " + kpis.map(kpi => kpi.displayName || kpi.name).join(" · "));
+  if (contextGroupBy) lines.push((locale === 1031 ? "Gruppierung: " : "Group by: ") + contextGroupBy);
+  for (const filter of specFilters ?? []) {
+    const parts = [filter.specId || filter.name];
+    if (filter.operator !== undefined) parts.push(["=", "≠", "<", "≤", ">", "≥", "LIKE"][filter.operator] ?? String(filter.operator));
+    if (filter.operand !== undefined) parts.push(String(filter.operand));
+    lines.push("Filter: " + parts.join(" "));
+  }
+  if (!lines.length) return;
+  html.push('<div data-performance-selection style="flex:none;padding:4px 6px;background:#edf1f4;color:#192830;overflow-wrap:anywhere">',
+    lines.map(line => escapeHtml(line)).join("<br>"), "</div>");
 }
 
 function performancePanels(control: object) {
@@ -3508,6 +3528,7 @@ function appendPerformanceView(html: string[], control: HmiOcxControl & Performa
     if (frame.visible === false) continue;
     html.push('<div style="padding:6px">', escapeHtml([frame.name, performanceRange(frame, locale)].filter(Boolean).join(" · ")), "</div>");
   }
+  appendPerformanceSelection(html, control, locale);
   if (control.performanceStatusVisible) {
     const texts = control.performanceStatusElements?.filter(panel => panel.visible !== false)
       .map(panel => panel.text?.getText(locale)).filter(Boolean);
@@ -3597,6 +3618,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     appendStaticBooleanValueAttribute(html, "data-export-file-name-changeable", control.exportFileNameChangeable);
   }
   html.push(">");
+  appendPerformanceSelection(html, control, culture);
   if (flag(control.showTitle) === true)
     html.push('<div data-online-table-title style="flex:none;padding:2px 4px;">',
       escapeHtml(control.caption?.getText(culture) ?? control.name ?? ""), "</div>");
