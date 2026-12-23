@@ -37,8 +37,17 @@ public sealed class HmiDataLogGroup : IHmiObject
     public HmiDataLogTrigger Trigger { get; } = new();
 }
 
+public sealed class HmiDataLogAggregate : IHmiObject
+{
+    public string? Log { get; set; }
+    public string? Variable { get; set; }
+    public string? Operation { get; set; }
+}
+
 public sealed class HmiDataLogTag : IHmiObject
 {
+    public HmiDataLogAggregate? Aggregate { get; set; }
+
     public string? Name { get; set; }
 
     public string? Tag { get; set; }

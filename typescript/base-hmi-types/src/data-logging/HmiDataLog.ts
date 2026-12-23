@@ -23,6 +23,8 @@ export class HmiDataLogGroup {
 
 export class HmiDataLogTag {
   name?: string;
+  /** Aggregate retained source samples instead of polling a live tag. */
+  aggregate?: { log:string; variable:string; operation:'average'|'maximum' };
   tag?: string;
   dataType?: string;
   groupId?: string;
