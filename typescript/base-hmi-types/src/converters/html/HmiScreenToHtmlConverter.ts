@@ -3498,8 +3498,15 @@ interface PerformanceViewSelection {
 }
 
 function appendPerformanceSelection(html: string[], control: object, locale?: number) {
-  const {contextGroupBy, specFilters, kpis} = control as PerformanceViewSelection;
+  const {contextGroupBy, specFilters, kpis, timeframes} = control as PerformanceViewSelection;
   const lines: string[] = [];
+  if (control instanceof HmiOnlineTableControl) {
+    for (const frame of timeframes ?? []) {
+      if (frame.visible === false) continue;
+      const range = performanceRange(frame, locale);
+      if (range) lines.push([frame.name, range].filter(Boolean).join(" · "));
+    }
+  }
   if (!(control instanceof HmiOcxControl) && kpis?.length)
     lines.push("KPI: " + kpis.map(kpi => kpi.displayName || kpi.name).join(" · "));
   if (contextGroupBy) lines.push((locale === 1031 ? "Gruppierung: " : "Group by: ") + contextGroupBy);
