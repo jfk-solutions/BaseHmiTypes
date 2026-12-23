@@ -124,6 +124,7 @@ export interface HmiOnlineTableToolbarButton {
   editing?: boolean | undefined;
   sourceId?: number | undefined;
   name?: string | undefined;
+  printsView?: boolean | undefined;
   exportsData?: boolean | undefined;
   enabled?: HmiProperty<boolean> | undefined;
   active?: HmiProperty<boolean> | undefined;

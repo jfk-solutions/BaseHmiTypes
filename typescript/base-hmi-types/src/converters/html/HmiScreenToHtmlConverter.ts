@@ -3699,7 +3699,9 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
       const exportButton = canExport && canExportButton(button);
       html.push('<button type="button"');
       if (exportButton) html.push(" data-online-table-export");
-      if (!exportButton || exportSelection) html.push(" disabled");
+      const print = button.printsView === true && flag(button.enabled) !== false && flag(button.active) !== false;
+      if (print) appendAttribute(html, "data-control-print", "true");
+      if (!print && (!exportButton || exportSelection)) html.push(" disabled");
       appendAttribute(html, "data-command", button.name);
       appendAttribute(html, "style", buttonStyle);
       if (flag(control.showToolbarTooltips) !== false)

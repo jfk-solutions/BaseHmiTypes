@@ -3521,7 +3521,10 @@ public partial class HmiScreenToHtmlConverter
                 html.Append("<button type=\"button\"");
                 if (exportButton)
                     html.Append(" data-online-table-export");
-                if (!exportButton || exportSelection)
+                var print = button.PrintsView && (button.Enabled is null || ResolveStaticValue(button.Enabled, context)) &&
+                    (button.Active is null || ResolveStaticValue(button.Active, context));
+                if (print) AppendAttribute(html, "data-control-print", "true");
+                if (!print && (!exportButton || exportSelection))
                     html.Append(" disabled");
                 AppendAttribute(html, "data-command", button.Name);
                 AppendAttribute(html, "style", buttonStyle);

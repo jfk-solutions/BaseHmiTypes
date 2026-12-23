@@ -78,6 +78,7 @@ public sealed record HmiOnlineTableToolbarButton(
     int? SourceId, string? Name, HmiProperty<bool>? Visible, HmiProperty<bool>? BeginGroup,
     HmiMultilingualText? Text, HmiMultilingualText? Tooltip)
 {
+    public bool PrintsView { get; init; }
     public bool ExportsData { get; init; }
     public bool Editing { get; init; }
     public HmiProperty<bool>? Enabled { get; init; }
