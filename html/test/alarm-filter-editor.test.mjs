@@ -46,5 +46,33 @@ test("alarm filter editor preserves drafts across updates and handles cancel, re
     assert.equal(await text.inputValue(), "");
     await frame.getByText("Abbrechen").click();
     assert.equal(await frame.evaluate(() => changes.length), 1);
+    await frame.evaluate(() => {
+      view.querySelector("template").innerHTML = '<tr><td data-column-type="Message"></td></tr>';
+      view.querySelector(".hmi-alarm-toolbar").insertAdjacentHTML("beforeend", '<button data-button-type="NextPage">Next</button>');
+      window.csv = [];
+      view.addEventListener("hmi-alarm-export", e => { e.preventDefault(); csv.push(e.detail.csv); });
+      window.snapshot = { rows:[{key:"a",cells:{Message:"Motor"}}], page:{index:0,count:2},
+        toolbarRequest:{activation:1,command:"EditFilter",language:1031} };
+      view.alarmData = snapshot;
+    });
+    await text.fill("Draft");
+    await frame.evaluate(() => { view.alarmData = snapshot; });
+    assert.equal(await text.inputValue(), "Draft");
+    await frame.getByText("Abbrechen").click();
+    await frame.evaluate(() => { view.alarmData = snapshot; });
+    assert.equal(await frame.locator("dialog[open]").count(), 0);
+    await frame.evaluate(() => {
+      snapshot.toolbarRequest = {activation:2,command:"ExportCsv",language:1031};
+      view.alarmData = snapshot;
+    });
+    assert.deepEqual(await frame.evaluate(() => csv), []);
+    await frame.getByRole("button", {name:"CSV exportieren"}).click();
+    assert.match(await frame.evaluate(() => csv[0]), /Motor/);
+    await frame.evaluate(() => { view.alarmData = snapshot; });
+    assert.equal(await frame.locator("dialog[open]").count(), 0);
+    await frame.getByText("Next").click();
+    assert.deepEqual(await frame.evaluate(() => changes.at(-1)), {action:"change-page", command:"NextPage"});
+    await frame.evaluate(() => { snapshot.page.index = 1; view.alarmData = snapshot; });
+    assert.equal(await frame.getByText("Next").isDisabled(), true);
   } finally { await browser.close(); }
 });

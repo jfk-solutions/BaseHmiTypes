@@ -43,5 +43,10 @@ public enum HmiAlarmToolbarButtonType
     ShowRecentAlarms,
     ShowAlarmStatistics,
     ConfigureColumns,
-    LoopInAlarm
+    LoopInAlarm,
+    FirstPage,
+    PreviousPage,
+    NextPage,
+    LastPage,
+    ShowArchivedAlarms
 }

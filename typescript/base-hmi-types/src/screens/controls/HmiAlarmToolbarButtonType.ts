@@ -41,5 +41,9 @@ export enum HmiAlarmToolbarButtonType {
   ShowArchivedAlarms = "ShowArchivedAlarms",
   ShowAlarmStatistics = "ShowAlarmStatistics",
   ConfigureColumns = "ConfigureColumns",
-  LoopInAlarm = "LoopInAlarm"
+  LoopInAlarm = "LoopInAlarm",
+  FirstPage = "FirstPage",
+  PreviousPage = "PreviousPage",
+  NextPage = "NextPage",
+  LastPage = "LastPage"
 }

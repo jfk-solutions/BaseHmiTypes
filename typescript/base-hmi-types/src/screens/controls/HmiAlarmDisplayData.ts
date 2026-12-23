@@ -16,8 +16,9 @@ export interface HmiAlarmOperatorFilter {
   unacknowledgedOnly: boolean;
 }
 export interface HmiAlarmDisplayData {
+  toolbarRequest?: { activation: number; command: string; language: number };
+  page?: { index: number; count: number };
   columnOptions?: {
-    activation?: number;
     language: number;
     source: number;
     headings: readonly string[];

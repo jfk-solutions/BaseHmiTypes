@@ -7,12 +7,16 @@ import type { HmiAlarmDisplayData } from "../../typescript/base-hmi-types/dist/s
 const alarmSources = new Map([
   ["ShowActiveAlarms", "ActiveAlarms"],
   ["ShowRecentAlarms", "LoggedAlarmsUpdated"],
+  ["ShowArchivedAlarms", "LoggedAlarms"],
   ["ShowAlarmStatistics", "AlarmStatistics"]
 ]);
+
+const pageCommands = new Set(["FirstPage", "PreviousPage", "NextPage", "LastPage"]);
 
 /** Presentation only: the host owns filtering, acquisition, alarm state and acknowledgement. */
 export class HmiAlarmControlElement extends HTMLElement {
   private filterDialog?: HTMLDialogElement;
+  private updateOutput?: () => void;
   private snapshot?: HmiAlarmDisplayData;
   private followedAlarmKey?: string;
   private unloadedRow?: HTMLTableRowElement;
@@ -92,9 +96,57 @@ export class HmiAlarmControlElement extends HTMLElement {
     }
     this.refresh();
     if (follow !== undefined) this.revealAlarm(follow);
-    const activation = this.snapshot?.columnOptions?.activation;
-    if (typeof activation === "number" && activation !== previous?.columnOptions?.activation && this.isConnected)
-      this.runListCommand("ConfigureColumns");
+    this.updateOutput?.();
+    const request = this.snapshot?.toolbarRequest;
+    if (!request || request.activation === previous?.toolbarRequest?.activation || !this.isConnected || this.filterDialog?.open) return;
+    const { command, language } = request;
+    if (command === "ConfigureColumns") this.runListCommand(command);
+    if (command === "EditFilter") this.filterDialog = editAlarmFilter(this, this.snapshot?.operatorFilter, language);
+    if (command === "ConfigureSort") {
+      const table = this.querySelector<HTMLTableElement>("table.hmi-alarm-table");
+      const template = this.querySelector<HTMLTemplateElement>("template[data-hmi-alarm-row]");
+      if (table && template) this.filterDialog = editAlarmSort(this, sortColumns(table, template), this.snapshot?.operatorSort, language);
+    }
+    if (command === "ExportCsv" || command === "Print") this.confirmOutput(command, language);
+  }
+
+  // Script requests can arrive after the originating gesture or during a cyclic update.
+  // Keep the actual download/print behind a fresh operator gesture.
+  private confirmOutput(command: "ExportCsv" | "Print", language: number): void {
+    const labels = (language & 1023) === 7 ? ["Meldungen", "CSV exportieren", "Drucken", "Abbrechen", "Keine Meldungen"]
+      : (language & 1023) === 4 ? ["报警", "导出 CSV", "打印", "取消", "没有报警"]
+      : ["Alarms", "Export CSV", "Print", "Cancel", "No alarms"];
+    const dialog = document.createElement("dialog");
+    this.filterDialog = dialog;
+    dialog.className = "hmi-filter-editor";
+    const title = document.createElement("strong");
+    title.textContent = labels[0];
+    const footer = document.createElement("footer");
+    const cancel = document.createElement("button");
+    cancel.textContent = labels[3];
+    cancel.onclick = () => dialog.close();
+    const confirm = document.createElement("button");
+    confirm.textContent = command === "Print" ? labels[2] : labels[1];
+    dialog.setAttribute("aria-label", confirm.textContent);
+    confirm.onclick = () => {
+      dialog.close();
+      if (this.isConnected && this.snapshot) this.runListCommand(command);
+    };
+    footer.append(cancel, confirm);
+    dialog.append(title, footer);
+    const update = () => {
+      const count = this.snapshot?.rows.length ?? 0;
+      title.textContent = count ? labels[0] + " (" + count + ")" : labels[4];
+      confirm.disabled = !count;
+    };
+    this.updateOutput = update;
+    update();
+    dialog.addEventListener("close", () => {
+      if (this.updateOutput === update) this.updateOutput = undefined;
+      dialog.remove();
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
   }
 
   private toggleAutoScroll(): void {
@@ -118,6 +170,12 @@ export class HmiAlarmControlElement extends HTMLElement {
     const data = this.snapshot!;
     if (command === "ConfigureColumns" && data.columnOptions) {
       if (!this.filterDialog?.open) this.filterDialog = editAlarmColumns(this, data.columnOptions);
+      return true;
+    }
+    if (pageCommands.has(command)) {
+      this.dispatchEvent(new CustomEvent("hmi-alarm-action", {
+        bubbles: true, composed: true, detail: { action: "change-page", command }
+      }));
       return true;
     }
     const source = alarmSources.get(command);
@@ -250,6 +308,10 @@ export class HmiAlarmControlElement extends HTMLElement {
       const source = alarmSources.get(button.dataset.buttonType ?? "");
       if (button.dataset.alarmCustomId !== undefined) {
         button.disabled = !available || !this.snapshot;
+      } else if (pageCommands.has(button.dataset.buttonType!)) {
+        const page = this.snapshot?.page;
+        const forward = button.dataset.buttonType === "NextPage" || button.dataset.buttonType === "LastPage";
+        button.disabled = !available || !page || (forward ? page.index + 1 >= page.count : page.index <= 0);
       } else if (source) {
         button.disabled = !available || !this.snapshot;
         button.setAttribute("aria-pressed", String(source === (this.dataset.alarmSourceType ?? "ActiveAlarms")));
