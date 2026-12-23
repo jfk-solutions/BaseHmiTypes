@@ -11,6 +11,7 @@ export class HmiDeviceInfo {
   frame?: HmiDeviceFrame;
   frameLedRouting?: HmiDeviceFrameLedRouting;
   startScreenId?: string;
+  screenHistory?: 'Flat' | 'Nested';
   monitorLayouts?: readonly HmiMonitorLayout[];
   pictureHierarchy?: readonly HmiPictureNode[];
   classicLayoutVersion?: string;
