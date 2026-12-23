@@ -10,6 +10,7 @@ public class HmiDeviceInfo
     public HmiDeviceFrameLedRouting? FrameLedRouting { get; set; }
     public string? StartScreenId { get; set; }
     public string? ScreenHistory { get; set; }
+    public int? PictureStackSize { get; set; }
     public string? ExclusiveControlTag { get; set; }
     public string? ExclusiveStatusTag { get; set; }
     public IReadOnlyList<HmiMonitorLayout>? MonitorLayouts { get; set; }

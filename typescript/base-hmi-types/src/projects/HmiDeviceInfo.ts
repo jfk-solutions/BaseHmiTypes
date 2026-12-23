@@ -11,6 +11,7 @@ export class HmiDeviceInfo {
   frame?: HmiDeviceFrame;
   frameLedRouting?: HmiDeviceFrameLedRouting;
   startScreenId?: string;
+  pictureStackSize?: number;
   screenHistory?: 'Flat' | 'Nested';
   exclusiveControlTag?: string;
   exclusiveStatusTag?: string;
