@@ -11,6 +11,11 @@ export class HmiDeviceInfo {
   frame?: HmiDeviceFrame;
   frameLedRouting?: HmiDeviceFrameLedRouting;
   startScreenId?: string;
+  /** Ordered inclusive ranges driving the primary screen window. */
+  rootScreenMapping?: {
+    tag: string;
+    ranges: readonly { from: number; to: number; screen: string }[];
+  };
   pictureStackSize?: number;
   screenHistory?: 'Flat' | 'Nested';
   exclusiveControlTag?: string;
