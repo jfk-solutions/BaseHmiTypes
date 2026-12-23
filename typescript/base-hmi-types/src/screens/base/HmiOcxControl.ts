@@ -36,6 +36,8 @@ export interface HmiOfficeChart {
 }
 
 export class HmiOcxControl extends HmiCustomWidgetContainer {
+  /** Single-column list. Index is zero-based, with -1 for no selection. */
+  comboBox?: HmiProperty<{ entries: string[]; index: number }>;
   pickerMode?: "date" | "time";
   pickerValue?: HmiProperty<string>;
   officeChart?: HmiOfficeChart;

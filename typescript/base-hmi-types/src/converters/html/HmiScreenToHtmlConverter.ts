@@ -828,6 +828,25 @@ export class HmiScreenToHtmlConverter {
     includeInspectionAttributes: boolean,
     signal?: AbortSignal,
   ): Promise<void> {
+    if (ocxControl.comboBox) {
+      const state = getStaticValue(ocxControl.comboBox);
+      html.push('<select data-hmi-forms-combo="true"');
+      appendCommonAttributes(html, ocxControl, context, true, "box-sizing:border-box;padding:0 2px;");
+      if (!context.references.runtimeModels || !isPreviewEnabled(ocxControl, context)) appendAttribute(html, "disabled", "disabled");
+      html.push(">");
+      if (state) {
+        if (state.entries.length && (state.index < 0 || state.index >= state.entries.length))
+          html.push('<option value="-1" disabled="disabled" hidden="hidden" selected="selected"></option>');
+        for (const [index, caption] of state.entries.entries()) {
+          html.push("<option");
+          appendAttribute(html, "value", String(index));
+          if (state.index === index) appendAttribute(html, "selected", "selected");
+          html.push(">", escapeHtml(caption), "</option>");
+        }
+      }
+      html.push("</select>");
+      return;
+    }
     if (ocxControl.pickerMode && ocxControl.pickerValue) {
       html.push("<input");
       appendCommonAttributes(html, ocxControl, context, true, "box-sizing:border-box;padding:0 2px;");
