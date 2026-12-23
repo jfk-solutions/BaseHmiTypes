@@ -3587,6 +3587,32 @@ function appendIndicatorDetails(html: string[], control: PerformanceViewSelectio
           html.push('<div data-performance-history style="padding:4px 8px;border-left:3px solid #438475">',
             escapeHtml(row.source), '<br>', time(row.from), ' – ', time(row.to), ' UTC<br>',
             escapeHtml(row.good + (german ? " gültig · " : " valid · ") + row.bad + (german ? " ungültig" : " invalid") + stats), '</div>');
+          if (!input.states?.length) continue;
+          const changes = history.stateChanges(row.source, input.states);
+          if (!changes) continue;
+          html.push('<div data-performance-changes style="padding:4px 8px">',
+            escapeHtml(changes.pairs + (german ? " Messpaare · " : " sample pairs · ") +
+              changes.gaps + (german ? " Zeitlücken · " : " time gaps · ") +
+              changes.unmapped + (german ? " ohne Zuordnung" : " unmapped")));
+          if (changes.pairs) {
+            const counts = new Map<string, number>();
+            const labels = input.states.map((state, index) => {
+              const count = changes.entries[index]!;
+              counts.set(input.name + "." + state.name + ".Counter", count);
+              return state.name + " " + count;
+            });
+            html.push("<br>", german ? "Eintritte · " : "Entries · ", escapeHtml(labels.join(" · ")));
+            // Evaluate only sums of explicitly bound state counters over this series.
+            const terms = item.formula?.split("+").map(term => term.trim());
+            if (item.inputs.length === 1 && counts.size === input.states.length && terms?.length &&
+                terms.every(term => counts.has(term))) {
+              const total = terms.reduce((sum, term) => sum + counts.get(term)!, 0);
+              html.push('<br><strong data-performance-counter-sum>',
+                german ? "Formel aus beobachteten Übergängen · " : "Formula from observed transitions · ",
+                String(total), "</strong>");
+            }
+          }
+          html.push("</div>");
         }
       }
       if (input.states?.length) {

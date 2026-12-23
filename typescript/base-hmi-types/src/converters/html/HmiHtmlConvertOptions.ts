@@ -50,6 +50,8 @@ export class HmiHtmlConvertOptions {
     /** Raw input samples from attached Tag Logging segments, independent of KPI timeframes. */
     performanceHistory?: {
         attached: boolean;
+        stateChanges(source: string, states: readonly {name: string; minimum: number; maximum: number}[]):
+            {entries: readonly number[]; pairs: number; gaps: number; unmapped: number} | undefined;
         sources(tag: string): readonly {source: string; from: number; to: number; good: number; bad: number;
             minimum?: number; maximum?: number}[];
     };
