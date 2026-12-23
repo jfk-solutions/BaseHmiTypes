@@ -3507,7 +3507,8 @@ interface PerformanceViewSelection {
   performanceToolbarVisible?: boolean;
   indicators?: readonly {
     equipment: string; name: string; unit?: string; formula?: string;
-    inputs: readonly {equipment: string; name: string; kind: "kpi" | "operand"; source?: string}[];
+    inputs: readonly {equipment: string; name: string; kind: "kpi" | "operand"; source?: string;
+      states?: readonly {name: string; minimum: number; maximum: number}[]}[];
   }[];
   contextGroupBy?: string;
   specFilters?: readonly {name: string; specId?: string; operator?: number; operand?: string}[];
@@ -3576,6 +3577,14 @@ function appendIndicatorDetails(html: string[], control: PerformanceViewSelectio
       const prefix = input.equipment === item.equipment ? "" : input.equipment + " · ";
       html.push('<div>', escapeHtml(prefix + (input.kind === "kpi" ? "KPI · " : "") + input.name));
       if (input.source) html.push(' → <code>', escapeHtml(input.source), '</code>');
+      if (input.states?.length) {
+        html.push('<dl style="display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:4px 12px">');
+        for (const state of input.states) {
+          const range = state.minimum === state.maximum ? String(state.minimum) : state.minimum + "–" + state.maximum;
+          html.push('<dt>', escapeHtml(range), '</dt><dd style="margin:0">', escapeHtml(state.name), '</dd>');
+        }
+        html.push('</dl>');
+      }
       html.push('</div>');
     }
     html.push('</div>');
