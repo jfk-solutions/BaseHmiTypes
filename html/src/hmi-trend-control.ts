@@ -265,6 +265,9 @@ export class HmiTrendControl extends HTMLElement {
   private functionExportInput?: { samples: FunctionTrendSamples; pens: readonly TrendPen[]; visible: ReadonlySet<number> };
   private resumeWhenStatisticsCloses = false;
   private relativeAxis = false;
+  private relativeAvailable = false;
+  private rulerEnabled = false;
+  private statisticsEnabled = false;
   private foregroundWindow?: string;
   private foregroundOptions = new Map<string, number[]>();
   private readonly foregroundPens = new Map<string, number>();
@@ -308,8 +311,7 @@ export class HmiTrendControl extends HTMLElement {
       const rulerButton = event.target instanceof Element
         ? event.target.closest<HTMLButtonElement>("[data-trend-toggle-ruler]") : null;
       if (rulerButton && !rulerButton.disabled) {
-        this.ruler = { ...this.ruler, enabled: rulerButton.getAttribute("aria-pressed") !== "true" };
-        this.updateRuler();
+        this.toggleValueRuler();
         this.root.querySelector<HTMLButtonElement>("[data-trend-toggle-ruler]:not(:disabled)")?.focus({ preventScroll: true });
         return;
       }
@@ -351,12 +353,8 @@ export class HmiTrendControl extends HTMLElement {
       const relativeButton = event.target instanceof Element
         ? event.target.closest<HTMLButtonElement>("[data-trend-toggle-relative-axis]") : null;
       if (relativeButton && !relativeButton.disabled) {
-        this.relativeAxis = relativeButton.getAttribute("aria-pressed") !== "true";
-        this.renderPreservingWindowScroll();
+        this.toggleRelativeAxis();
         this.root.querySelector<HTMLButtonElement>("[data-trend-toggle-relative-axis]")?.focus({ preventScroll: true });
-        this.dispatchEvent(new CustomEvent("hmi-trend-relative-axis-change", {
-          bubbles: true, composed: true, detail: { enabled: this.relativeAxis },
-        }));
         return;
       }
       const timeRangeButton = event.target instanceof Element
@@ -1232,6 +1230,20 @@ export class HmiTrendControl extends HTMLElement {
     if (closedStatistics) this.notifyStatistics();
   }
 
+  private toggleValueRuler(): void {
+    this.ruler = { ...this.ruler, enabled: !this.rulerEnabled };
+    this.updateRuler();
+  }
+
+  private toggleRelativeAxis(): void {
+    if (!this.relativeAvailable) return;
+    this.relativeAxis = !this.relativeAxis;
+    this.renderPreservingWindowScroll();
+    this.dispatchEvent(new CustomEvent("hmi-trend-relative-axis-change", {
+      bubbles: true, composed: true, detail: { enabled: this.relativeAxis },
+    }));
+  }
+
   private toggleStatistics(enabled: boolean): void {
     this.cancelStatisticsDrag();
     const area = this.statisticsBounds ?? this.statistics?.area;
@@ -1336,6 +1348,8 @@ export class HmiTrendControl extends HTMLElement {
   }
 
   private scheduleToolbarAction(): void {
+    // Child plots inherit toolbar metadata for rendering, but only the owner executes the command.
+    if (this.hasAttribute("data-trend-window")) return;
     // Let the host finish synchronizing the data and axes before acting on them.
     queueMicrotask(() => {
       if (!this.isConnected) return;
@@ -1350,6 +1364,12 @@ export class HmiTrendControl extends HTMLElement {
       else if (button.selectsTimeRange === true) this.openTimeRangeEditor();
       else if (button.exportsData === true) this.exportTrendData();
       else if (button.togglesDisplayUpdate === true) this.toggleDisplayUpdate();
+      else if (button.togglesValueRuler === true) this.toggleValueRuler();
+      else if (button.togglesStatisticsRulers === true) this.toggleStatistics(!this.statisticsEnabled);
+      else if (button.calculatesStatistics === true) this.openStatisticsDialog();
+      else if (button.togglesRelativeAxis === true) this.toggleRelativeAxis();
+      else if (button.foregroundNavigation === "Previous") this.navigateForeground(-1);
+      else if (button.foregroundNavigation === "Next") this.navigateForeground(1);
     });
   }
 
@@ -1549,6 +1569,8 @@ export class HmiTrendControl extends HTMLElement {
     const toolbarButtons = parseToolbarButtons(this);
     const nativeStatistics = toolbarButtons.some(button => button.togglesStatisticsRulers === true);
     const statisticsEnabled = this.statistics?.enabled ?? runtime?.statisticsEnabled ?? (suppliedArea !== undefined || displayStatisticRulers);
+    this.rulerEnabled = rulerEnabled;
+    this.statisticsEnabled = statisticsEnabled;
     this.companionEvaluationActive = !xyPlot && (rulerEnabled || statisticsEnabled);
     this.statisticsBounds = runtime && statisticsEnabled
       ? this.statistics?.area ?? suppliedArea ?? (nativeStatistics ? [runtime.from, runtime.to] : undefined)
@@ -1568,9 +1590,11 @@ export class HmiTrendControl extends HTMLElement {
       : scrollBarVisibility === 1 || (scrollBarVisibility !== 2 && readBooleanAttribute(this, "display-scroll-mechanism", false)));
     const chartLiveMode = readBooleanAttribute(this, "chart-live-mode", false);
     const autoScale = readBooleanAttribute(this, "auto-scale", false);
-    const displayedPens = windowPens.filter(pen => pen.visible !== false);
-    const relativeAvailable = !xyPlot && !autoScale && displayedPens.length > 0 && displayedPens.every(pen =>
+    // An automatic linear axis is usable once samples supply its actual range.
+    const displayedPens = windowPens.filter(pen => pen.visible !== false).map(applyRange);
+    const relativeAvailable = !xyPlot && displayedPens.length > 0 && displayedPens.every(pen =>
       pen.valueAxisAutoScale !== true && (pen.axisScaleType ?? 0) === 0);
+    this.relativeAvailable = relativeAvailable;
     const relativeAxis = this.relativeAxis && relativeAvailable || readBooleanAttribute(this, "relative-axis-view", false);
     const xAxisVisible = readBooleanAttribute(timeSource, "x-axis-scale-visible", true);
     const xAxisAlignment = timeSource.getAttribute("x-axis-alignment")?.toLowerCase() === "top" ? "top" : "bottom";
