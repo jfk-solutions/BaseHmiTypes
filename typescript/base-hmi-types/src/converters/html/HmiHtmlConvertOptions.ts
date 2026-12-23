@@ -11,6 +11,8 @@ import type { HmiPerformanceGanttControl } from "../../screens/controls/HmiPerfo
 import type { HmiColor } from "../../screens/base/HmiColor.js";
 
 export class HmiHtmlConvertOptions {
+    dateTimeInput?: (field: import("../../screens/widgets/HmiIOField.js").HmiIOField, locale: string) =>
+      {text:string;part:string;initial:string} | undefined;
     /** Optional instance-aware resolution. An undefined result suppresses project fallback. */
     templateResolver?: (screen: HmiScreenBase, signal?: AbortSignal) => Promise<HmiScreenBase | undefined>;
     screenWindowResolver?: (window: HmiScreenWindow, signal?: AbortSignal) => Promise<HmiScreenBase | undefined>;

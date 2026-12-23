@@ -2146,13 +2146,19 @@ function appendInput(html: string[], ioField: HmiIOField, context: HmiHtmlConver
   const digits = integerFormat ? Number(integerFormat[1]) : 0;
   if (digits > 0 && digits <= 32 && /^-?\d+$/.test(text ?? ""))
     text = text!.startsWith("-") ? "-" + text!.slice(1).padStart(digits, "0") : text!.padStart(digits, "0");
-  appendAttribute(html, "value", text);
-  if (isFieldReadOnly(ioField, mode, context))
-    appendAttribute(html, "readonly", "readonly");
   const maskInput = ioField.inputBehavior?.hiddenInput ?? ioField.maskInput;
   const maskSnapshot = tryResolveTagSnapshotValue(maskInput, context, value => typeof value === "boolean" ? value : undefined);
-  if (mode !== HmiInputOutputMode.Output &&
-      (maskSnapshot ?? resolveStaticValue(maskInput, context, tryConvertFaceplateBooleanValue)) === true)
+  const masked = maskSnapshot ?? resolveStaticValue(maskInput, context, tryConvertFaceplateBooleanValue);
+  const picker = (!maskInput || masked === false) ? context.options.dateTimeInput?.(ioField, tryWindowsCultureName(context.options.cultureLcid) ?? "en") : undefined;
+  appendAttribute(html, "value", picker?.text ?? text);
+  if (picker && !isFieldReadOnly(ioField,mode,context)) {
+    appendAttribute(html, "data-date-part", picker.part);
+    appendAttribute(html, "data-date-initial", picker.initial);
+    appendAttribute(html, "aria-haspopup", "dialog");
+  }
+  if (picker || isFieldReadOnly(ioField, mode, context))
+    appendAttribute(html, "readonly", "readonly");
+  if (mode !== HmiInputOutputMode.Output && masked === true)
     appendAttribute(html, "type", "password");
   const fieldLength = resolveStaticValue(ioField.fieldLength, context, tryConvertFaceplateInt32Value);
   if (fieldLength !== undefined)
