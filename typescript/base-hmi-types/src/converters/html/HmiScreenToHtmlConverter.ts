@@ -3556,6 +3556,7 @@ function performanceRange(frame: Partial<HmiPerformanceGanttControl["timeframes"
     return [duration(frame.length, frame.lengthUnit), frame.inPast && offset ? (locale === 1031 ? "Versatz " : "Offset ") + offset : ""]
       .filter(Boolean).join(" · ");
   }
+  if (frame.mode === 3) return [duration(frame.length, frame.lengthUnit), frame.begin].filter(Boolean).join(locale === 1031 ? " vor " : " before ");
   if (frame.mode === 1) return [frame.begin, duration(frame.length, frame.lengthUnit)].filter(Boolean).join(" · ");
   return [frame.begin, frame.end].filter(Boolean).join(" – ");
 }
@@ -3579,40 +3580,58 @@ function appendIndicatorDetails(html: string[], control: PerformanceViewSelectio
       html.push('<div>', escapeHtml(prefix + (input.kind === "kpi" ? "KPI · " : "") + input.name));
       if (input.source) html.push(' → <code>', escapeHtml(input.source), '</code>');
       if (history?.attached && input.source) {
+        const time = (ms: number) => new Date(ms).toISOString().replace("T", " ").replace("Z", "");
         const series = history.sources(input.source);
         if (!series.length) html.push('<div style="color:#576674">', german ? "Keine Messreihe" : "No recorded series", '</div>');
-        for (const row of series) {
-          const time = (ms: number) => new Date(ms).toISOString().replace("T", " ").replace("Z", "");
-          const stats = row.good ? " · Min " + row.minimum + " · Max " + row.maximum : "";
-          html.push('<div data-performance-history style="padding:4px 8px;border-left:3px solid #438475">',
-            escapeHtml(row.source), '<br>', time(row.from), ' – ', time(row.to), ' UTC<br>',
-            escapeHtml(row.good + (german ? " gültig · " : " valid · ") + row.bad + (german ? " ungültig" : " invalid") + stats), '</div>');
-          if (!input.states?.length) continue;
-          const changes = history.stateChanges(row.source, input.states);
-          if (!changes) continue;
-          html.push('<div data-performance-changes style="padding:4px 8px">',
-            escapeHtml(changes.pairs + (german ? " Messpaare · " : " sample pairs · ") +
-              changes.gaps + (german ? " Zeitlücken · " : " time gaps · ") +
-              changes.unmapped + (german ? " ohne Zuordnung" : " unmapped")));
-          if (changes.pairs) {
-            const counts = new Map<string, number>();
-            const labels = input.states.map((state, index) => {
-              const count = changes.entries[index]!;
-              counts.set(input.name + "." + state.name + ".Counter", count);
-              return state.name + " " + count;
-            });
-            html.push("<br>", german ? "Eintritte · " : "Entries · ", escapeHtml(labels.join(" · ")));
-            // Evaluate only sums of explicitly bound state counters over this series.
-            const terms = item.formula?.split("+").map(term => term.trim());
-            if (item.inputs.length === 1 && counts.size === input.states.length && terms?.length &&
-                terms.every(term => counts.has(term))) {
-              const total = terms.reduce((sum, term) => sum + counts.get(term)!, 0);
-              html.push('<br><strong data-performance-counter-sum>',
-                german ? "Formel aus beobachteten Übergängen · " : "Formula from observed transitions · ",
-                String(total), "</strong>");
+        const samples = (rows: typeof series, range?: {from:number; to:number}) => {
+          for (const row of rows) {
+            const stats = row.good ? " · Min " + row.minimum + " · Max " + row.maximum : "";
+            html.push('<div data-performance-history style="padding:4px 8px;border-left:3px solid #438475">',
+              escapeHtml(row.source), '<br>', time(row.from), ' – ', time(row.to), ' UTC<br>',
+              escapeHtml(row.good + (german ? " gültig · " : " valid · ") + row.bad + (german ? " ungültig" : " invalid") + stats), '</div>');
+            if (!input.states?.length) continue;
+            const changes = history.stateChanges(row.source, input.states, range);
+            if (!changes) continue;
+            html.push('<div data-performance-changes style="padding:4px 8px">',
+              escapeHtml(changes.pairs + (german ? " Messpaare · " : " sample pairs · ") +
+                changes.gaps + (german ? " Zeitlücken · " : " time gaps · ") +
+                changes.unmapped + (german ? " ohne Zuordnung" : " unmapped")));
+            if (changes.pairs) {
+              const counts = new Map<string, number>();
+              const labels = input.states.map((state, index) => {
+                const count = changes.entries[index]!;
+                counts.set(input.name + "." + state.name + ".Counter", count);
+                return state.name + " " + count;
+              });
+              html.push("<br>", german ? "Eintritte · " : "Entries · ", escapeHtml(labels.join(" · ")));
+              // Evaluate only sums of explicitly bound state counters over this series.
+              const terms = item.formula?.split("+").map(term => term.trim());
+              if (item.inputs.length === 1 && counts.size === input.states.length && terms?.length &&
+                  terms.every(term => counts.has(term))) {
+                const total = terms.reduce((sum, term) => sum + counts.get(term)!, 0);
+                html.push('<br><strong data-performance-counter-sum>',
+                  german ? "Formel aus beobachteten Übergängen · " : "Formula from observed transitions · ",
+                  String(total), "</strong>");
+              }
             }
+            html.push("</div>");
           }
-          html.push("</div>");
+        };
+        samples(series);
+        if (series.length) for (const frame of control.timeframes ?? []) {
+          if (frame.visible === false) continue;
+          const range = history.window(frame);
+          const label = frame.mode === 2 ? (german ? "Bezug: Archivende" : "Relative to archive end")
+            : (german ? "Projektzeit als UTC" : "Project time as UTC");
+          html.push('<details data-performance-window style="margin:4px 8px"><summary style="cursor:pointer">',
+            escapeHtml([frame.name, performanceRange(frame, german ? 1031 : 1033), label].filter(Boolean).join(" · ")), '</summary>');
+          if (range) {
+            html.push('<div>(', time(range.from), ' – ', time(range.to), '] UTC</div>');
+            const rows = history.sources(input.source, range);
+            if (rows.length) samples(rows, range);
+            else html.push(german ? "Keine Messwerte im Zeitfenster" : "No samples in this window");
+          } else html.push(german ? "Ungültiges Zeitfenster" : "Invalid time window");
+          html.push('</details>');
         }
       }
       if (input.states?.length) {

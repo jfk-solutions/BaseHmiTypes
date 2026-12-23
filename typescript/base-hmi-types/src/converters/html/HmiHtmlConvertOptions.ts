@@ -47,12 +47,14 @@ export class HmiHtmlConvertOptions {
     onlineTableRows?: (control: HmiOnlineTableControl) => ReadonlyArray<ReadonlyMap<string, unknown>> | undefined;
     /** Selected user archive record IDs for this particular mounted table. */
     archiveSelection?: (control: HmiOnlineTableControl) => ReadonlySet<number> | undefined;
-    /** Raw input samples from attached Tag Logging segments, independent of KPI timeframes. */
+    /** Raw input samples from attached Tag Logging segments, optionally restricted to a projected time window. */
     performanceHistory?: {
         attached: boolean;
-        stateChanges(source: string, states: readonly {name: string; minimum: number; maximum: number}[]):
+        window(frame: {mode?:number; begin?:string; end?:string; length?:number; lengthUnit?:number;
+            inPast?:number; inPastUnit?:number}): {from:number; to:number} | undefined;
+        stateChanges(source: string, states: readonly {name: string; minimum: number; maximum: number}[], range?: {from:number; to:number}):
             {entries: readonly number[]; pairs: number; gaps: number; unmapped: number} | undefined;
-        sources(tag: string): readonly {source: string; from: number; to: number; good: number; bad: number;
+        sources(tag: string, range?: {from:number; to:number}): readonly {source: string; from: number; to: number; good: number; bad: number;
             minimum?: number; maximum?: number}[];
     };
     /** A supplied empty series is authoritative and disables preview waveforms. */
