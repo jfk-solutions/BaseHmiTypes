@@ -3488,6 +3488,10 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
 }
 
 interface PerformanceViewSelection {
+  indicators?: readonly {
+    equipment: string; name: string; unit?: string; formula?: string;
+    inputs: readonly {equipment: string; name: string; kind: "kpi" | "operand"; source?: string}[];
+  }[];
   contextGroupBy?: string;
   specFilters?: readonly {name: string; specId?: string; operator?: number; operand?: string}[];
   equipment?: readonly Partial<HmiPerformanceGanttItem>[];
@@ -3538,6 +3542,30 @@ function performanceRange(frame: Partial<HmiPerformanceGanttControl["timeframes"
   return [frame.begin, frame.end].filter(Boolean).join(" – ");
 }
 
+function appendIndicatorDetails(html: string[], control: PerformanceViewSelection, german: boolean): void {
+  if (!control.indicators?.length) return;
+  const labels = (items: PerformanceViewSelection["equipment"]) =>
+    new Map(items?.filter(item => item.visible !== false).map(item => [item.name, item.displayName?.trim() || item.name]));
+  const equipment = labels(control.equipment), kpis = labels(control.kpis);
+  const selected = control.indicators.filter(item => equipment.has(item.equipment) && kpis.has(item.name));
+  if (!selected.length) return;
+  html.push('<details style="padding:6px;overflow-wrap:anywhere"><summary style="cursor:pointer;font-weight:bold">',
+    german ? "KPI-Formeln und Datenquellen" : "KPI formulas and data sources", '</summary>');
+  for (const item of selected) {
+    const title = [equipment.get(item.equipment), kpis.get(item.name)].join(" · ") + (item.unit ? " [" + item.unit + "]" : "");
+    html.push('<div style="padding:6px 0;border-top:1px solid #dce1e6"><strong>', escapeHtml(title), '</strong>');
+    if (item.formula) html.push('<div><code>', escapeHtml(item.formula), '</code></div>');
+    for (const input of item.inputs) {
+      const prefix = input.equipment === item.equipment ? "" : input.equipment + " · ";
+      html.push('<div>', escapeHtml(prefix + (input.kind === "kpi" ? "KPI · " : "") + input.name));
+      if (input.source) html.push(' → <code>', escapeHtml(input.source), '</code>');
+      html.push('</div>');
+    }
+    html.push('</div>');
+  }
+  html.push('</details>');
+}
+
 // Display the configured selection even when the PerformanceMonitor archive is unavailable.
 function appendPerformanceView(html: string[], control: HmiOcxControl & PerformanceViewSelection, context: HmiHtmlConvertContext): boolean {
   if (!control.kpis || !control.equipment || !control.timeframes) return false;
@@ -3557,6 +3585,7 @@ function appendPerformanceView(html: string[], control: HmiOcxControl & Performa
     html.push('<div style="padding:6px">', escapeHtml([frame.name, performanceRange(frame, locale)].filter(Boolean).join(" · ")), "</div>");
   }
   appendPerformanceSelection(html, control, locale);
+  appendIndicatorDetails(html, control, german);
   if (control.performanceStatusVisible) {
     const texts = control.performanceStatusElements?.filter(panel => panel.visible !== false)
       .map(panel => panel.text?.getText(locale)).filter(Boolean);
