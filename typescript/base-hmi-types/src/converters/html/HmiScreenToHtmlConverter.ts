@@ -5834,7 +5834,7 @@ function appendSystemDiagnosisControl(
     dimension("padding-left", systemDiagnosisControl.cellPaddingLeft); dimension("padding-top", systemDiagnosisControl.cellPaddingTop);
     dimension("padding-right", systemDiagnosisControl.cellPaddingRight); dimension("padding-bottom", systemDiagnosisControl.cellPaddingBottom);
     const rows = systemDiagnosisControl.configuredRows;
-    if (rows?.length) {
+    if (rows !== undefined) {
       html.push("<tbody>");
       for (const row of rows) {
         html.push("<tr>");
