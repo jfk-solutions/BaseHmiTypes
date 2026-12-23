@@ -1,7 +1,7 @@
 import { iconFont } from "./IconFont.g.js";
 import { officeChartSvg, officeSheetHtml } from "./OfficeChart.js";
 import { applyColorKey } from "../../images/converters/color-key.js";
-import { alarmToolbarIcon } from "./AlarmToolbarIcon.js";
+import { alarmToolbarIcon, performanceToolbarIcon } from "./AlarmToolbarIcon.js";
 import { HmiAlarmColumn, HmiAlarmColumnType, HmiAlarmToolbarButton, HmiAlarmToolbarButtonType, HmiToolbarPosition, HmiAlarmSourceType, HmiSystemDiagnosisViewType } from "../../screens/controls.js";
 import { HmiRecipeToHtmlConverter } from "./HmiRecipeToHtmlConverter.js";
 import { HmiCharacterScreen } from "../../screens/screen/HmiCharacterScreen.js";
@@ -3398,9 +3398,11 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
       if (hasData && isZoomButton(button)) {
         appendAttribute(html, "data-gantt-zoom-command", button.zoomCommand);
         if (button.zoomCommand === "area") appendAttribute(html, "aria-pressed", "false");
-      } else html.push(" disabled");
-      appendAttribute(html, "title", button.tooltip?.getText(culture));
-      html.push(">", escapeHtml(button.zoomCommand ? zoomLabels[button.zoomCommand] : button.name ?? ""), "</button>");
+      } else if (button.sourceId !== 4 || !appendPerformancePrint(html, control)) html.push(" disabled");
+      const icon = performanceToolbarIcon(button.sourceId, button.name, culture);
+      if (icon) appendAttribute(html, "aria-label", icon.label);
+      appendAttribute(html, "title", button.tooltip?.getText(culture)?.trim() || icon?.label);
+      html.push(">", icon?.svg ?? escapeHtml(button.zoomCommand ? zoomLabels[button.zoomCommand] : button.name ?? ""), "</button>");
     }
     html.push("</div>");
   }
@@ -3487,7 +3489,16 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
   html.push("</div>");
 }
 
+function appendPerformancePrint(html: string[], control: HmiOcxControl | HmiPerformanceGanttControl | HmiOnlineTableControl): boolean {
+  const button = control.printButton;
+  if (!button?.visible || button.controlId !== 4) return false;
+  appendAttribute(html, "data-performance-print", "4");
+  if (!button.enabled || !button.active) html.push(" disabled");
+  return true;
+}
+
 interface PerformanceViewSelection {
+  performanceToolbarVisible?: boolean;
   indicators?: readonly {
     equipment: string; name: string; unit?: string; formula?: string;
     inputs: readonly {equipment: string; name: string; kind: "kpi" | "operand"; source?: string}[];
@@ -3577,6 +3588,11 @@ function appendPerformanceView(html: string[], control: HmiOcxControl & Performa
   appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:auto;background:white;color:#192830;font:13px Arial,sans-serif;");
   html.push(' data-performance-view><div style="background:#e8edf2;padding:6px"><strong>PerformanceMonitor</strong> · ',
     german ? "Keine Archivdaten geladen" : "No archive data loaded", "</div>");
+  if (control.performanceToolbarVisible && control.printButton?.visible) {
+    html.push('<div role="toolbar"><button type="button"');
+    appendPerformancePrint(html, control);
+    html.push(">", german ? "Drucken" : "Print", "</button></div>");
+  }
   for (const [label, value] of [[german ? "Anlagen" : "Equipment", names(control.equipment)], ["KPI", names(control.kpis)]]) {
     html.push('<div style="padding:6px;border-bottom:1px solid #dce1e6"><strong>', label!, "</strong><br>", escapeHtml(value || "—"), "</div>");
   }
@@ -3701,13 +3717,17 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
       if (exportButton) html.push(" data-online-table-export");
       const print = button.printsView === true && flag(button.enabled) !== false && flag(button.active) !== false;
       if (print) appendAttribute(html, "data-control-print", "true");
-      if (!print && (!exportButton || exportSelection)) html.push(" disabled");
+      const performancePrint = button.sourceId === 4 && appendPerformancePrint(html, control);
+      if (!performancePrint && !print && (!exportButton || exportSelection)) html.push(" disabled");
       appendAttribute(html, "data-command", button.name);
       appendAttribute(html, "style", buttonStyle);
-      if (flag(control.showToolbarTooltips) !== false)
-        appendAttribute(html, "title", button.tooltip?.getText(culture));
       const label = button.text?.getText(culture);
-      html.push(">", escapeHtml(label?.trim() ? label : (button.name ?? "")), "</button>");
+      const icon = !label?.trim() && control.sourceProperties["WinCC.OleControl.XmlRoot"] === "CCAxPerformanceTableControl"
+        ? performanceToolbarIcon(button.sourceId, button.name, culture) : undefined;
+      if (icon) appendAttribute(html, "aria-label", icon.label);
+      if (flag(control.showToolbarTooltips) !== false)
+        appendAttribute(html, "title", button.tooltip?.getText(culture)?.trim() || icon?.label);
+      html.push(">", icon?.svg ?? escapeHtml(label?.trim() ? label : (button.name ?? "")), "</button>");
     }
     html.push("</div>");
   };

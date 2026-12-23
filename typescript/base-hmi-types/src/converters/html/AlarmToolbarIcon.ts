@@ -29,6 +29,29 @@ export function alarmToolbarIcon(button: HmiAlarmToolbarButton, lcid?: number) {
   if (button.controlId === undefined || button.customActionId !== undefined) return;
   const command = commands[button.type];
   if (!command) return;
+  return toolbarSymbol(command, lcid);
+}
+
+const performanceCommands: Record<number, [string, string, string, string]> = {
+  1: ["ShowHelp", "Help", "Hilfe", "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M9 9A3 3 0 1 1 13 12L12 13V14M12 17V17.1"],
+  2: ["ShowPropertyDialog", "Properties", "Eigenschaften", "M3 6H8M12 6H21M3 12H13M17 12H21M3 18H6M10 18H21M8 4H12V8H8ZM13 10H17V14H13ZM6 16H10V20H6Z"],
+  3: ["ShowSort", "Sort", "Sortieren", "M3 4H13M3 10H10M3 16H7M17 4V20M13 16L17 20L21 16"],
+  4: ["Print", ...commands[Command.Print]!],
+  5: ["Export", "Export", "Exportieren", commands[Command.ExportCsv]![2]],
+  6: ["Reload", "Reload", "Neu laden", "M4 5V11H10M4 11A8 8 0 1 1 5 16"],
+  7: ["Stop", "Stop", "Stopp", "M5 5H19V19H5Z"],
+  8: ["Comment", "Comment", "Kommentar", "M3 4H21V17H11L6 21V17H3Z"],
+  9: ["NewComment", "New comment", "Neuer Kommentar", "M3 4H21V17H11L6 21V17H3ZM9 10H15M12 7V13"],
+};
+
+export function performanceToolbarIcon(id?: number, name?: string, lcid?: number) {
+  const entry = id === undefined ? undefined : performanceCommands[id];
+  if (!entry || entry[0] !== name) return;
+  const [, english, german, path] = entry;
+  return toolbarSymbol([english, german, path], lcid);
+}
+
+function toolbarSymbol(command: [string, string, string], lcid?: number) {
   const [english, german, path] = command;
   const label = ((lcid ?? 0) & 0x3ff) === 7 ? german : english;
   const svg = `<svg aria-hidden="true" style="pointer-events:none;vertical-align:middle" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
