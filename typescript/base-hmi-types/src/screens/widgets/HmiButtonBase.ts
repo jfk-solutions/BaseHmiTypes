@@ -43,6 +43,7 @@ export abstract class HmiButtonBase extends HmiWidgetBase {
   graphicStretchMode?: HmiProperty<number>;
   hotKey?: HmiProperty<string>;
   pressedStateTags?: HmiProperty<string>;
+  pressedStateTagNames: string[] = [];
   styleSettings?: HmiProperty<number>;
   windowsStyle?: HmiProperty<boolean>;
   threeDBorderWidth?: HmiProperty<number>;

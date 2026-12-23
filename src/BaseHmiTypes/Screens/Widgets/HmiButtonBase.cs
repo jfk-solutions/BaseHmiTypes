@@ -56,6 +56,7 @@ public abstract class HmiButtonBase : HmiWidgetBase
     public HmiProperty<string>? HotKey { get; set; }
 
     public HmiProperty<string>? PressedStateTags { get; set; }
+    public List<string> PressedStateTagNames { get; } = new();
 
     public HmiProperty<int>? StyleSettings { get; set; }
 
