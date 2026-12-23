@@ -796,7 +796,11 @@ export class HmiTrendControl extends HTMLElement {
     this.resumeDisplayUpdate();
     this.pausedSnapshot = snapshot;
     this.selectedTimeRange = selection;
-    if ("to" in selection && snapshot.backup) this.requestBackup(selection.from, selection.to);
+    if (snapshot.backup && selection.from <= snapshot.backup.to) {
+      if ("to" in selection) {
+        if (selection.to >= snapshot.backup.from) this.requestBackup(selection.from, selection.to);
+      } else this.requestBackup(selection.from, undefined, selection.measurementPoints);
+    }
     if (this.statistics?.enabled) this.statistics = { enabled: true };
     this.closeTimeRangeEditor();
     if (!wasPaused) this.notifyDisplayUpdate();
@@ -1275,9 +1279,9 @@ export class HmiTrendControl extends HTMLElement {
     return true;
   }
 
-  private requestBackup(from?:number, to?:number): void {
+  private requestBackup(from?:number, to?:number, measurementPoints?:number): void {
     this.dispatchEvent(new CustomEvent("hmi-trend-backup-range", {
-      bubbles:true, composed:true, detail:from === undefined ? {} : {from,to},
+      bubbles:true, composed:true, detail:from === undefined ? {} : {from,to,measurementPoints},
     }));
   }
 
