@@ -190,6 +190,8 @@ export class HmiAlarmList implements IHmiObject {
   sourceProductIdentifier?: string;
   hmiAlarmListType: HmiAlarmListType = HmiAlarmListType.Discrete;
   readonly alarms: HmiAlarm[] = [];
+  /** Localized entries referenced by numeric IDs supplied with runtime events. */
+  textLibrary?: ReadonlyMap<number, HmiMultilingualText>;
   historySize?: number;
   holdTimeMilliseconds?: number;
   maximumUpdateRateSeconds?: number;

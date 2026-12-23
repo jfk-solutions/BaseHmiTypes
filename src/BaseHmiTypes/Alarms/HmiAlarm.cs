@@ -319,6 +319,9 @@ public sealed class HmiAlarmList : IHmiObject
 
     public IList<HmiAlarm> Alarms { get; } = new List<HmiAlarm>();
 
+    /// <summary>Localized entries referenced by numeric IDs supplied with runtime events.</summary>
+    public IReadOnlyDictionary<int, HmiMultilingualText>? TextLibrary { get; set; }
+
     public int? HistorySize { get; set; }
 
     public int? HoldTimeMilliseconds { get; set; }
