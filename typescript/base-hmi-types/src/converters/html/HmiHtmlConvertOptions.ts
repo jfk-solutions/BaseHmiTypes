@@ -28,6 +28,13 @@ export class HmiHtmlConvertOptions {
     tagValues?: ReadonlyMap<string, unknown>;
     /** Evaluated tag-limit states keyed by the same scoped names as tagValues. */
     tagLimitStates?: ReadonlyMap<string, HmiTagLimitState>;
+    graphSnapshot?: (control: object) => {
+        title: string;
+        status: string;
+        zoom: number;
+        rows: { label: string; selected?: boolean; active?: boolean }[];
+        openViewer?: boolean;
+    } | undefined;
     scriptTrace?: () => readonly string[];
     alarmSnapshot?: (control: HmiAlarmControl | HmiAlarmLineControl) => HmiAlarmDisplayData | undefined;
     /**

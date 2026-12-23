@@ -5371,11 +5371,25 @@ function appendProcessDiagnosisControl(html: string[], item: HmiScreenItemBase, 
   html.push(">", escapeHtml(label), " data not loaded</div>");
 }
 
+function appendGraphSnapshot(html: string[], snapshot: NonNullable<ReturnType<NonNullable<HmiHtmlConvertOptions["graphSnapshot"]>>>): void {
+  html.push(' role="region" aria-label="', escapeHtml(snapshot.title), '"><div style="background:#eef2f5;color:#182831;font:13px/1.4 Arial,sans-serif;display:flex;flex-direction:column;height:100%;min-height:0">');
+  html.push('<div style="display:flex;align-items:center;padding:4px 8px;gap:8px;background:#304b5c;color:white"><strong style="flex:1">', escapeHtml(snapshot.title), '</strong>');
+  if (snapshot.openViewer) html.push('<button type="button" data-graph-open style="cursor:pointer;padding:3px 8px">PLC code ↗</button>');
+  html.push('</div><div style="padding:3px 8px">', escapeHtml(snapshot.status), '</div><div style="overflow:auto;font-size:', String(snapshot.zoom), '%">');
+  for (const row of snapshot.rows) {
+    html.push('<div style="padding:3px 8px;border-top:1px solid #d5dfe5;background:', row.selected ? '#cce9f7' : 'white', ';',
+      row.active ? 'border-left:5px solid #168249;font-weight:bold;' : '', '">',
+      row.active ? '▶ ' : '', escapeHtml(row.label), '</div>');
+  }
+  html.push('</div></div></div>');
+}
+
 function appendPlcCodeViewerControl(html: string[], control: HmiProcessDiagnosisPlcCodeViewerControl, context: HmiHtmlConvertContext): void {
   html.push("<div");
   appendCommonAttributes(html, control, context, true, "display: flex; flex-direction: column; overflow: hidden;");
   appendAttribute(html, "data-process-diagnosis-kind", "PlcCodeViewer");
-  appendAttribute(html, "data-preview", "appearance");
+  const graph = context.options.graphSnapshot?.(control);
+  if (!graph) appendAttribute(html, "data-preview", "appearance");
   appendAttribute(html, "data-header-background-color", resolvePropertyPreview(control.headerBackgroundColor));
   appendAttribute(html, "data-header-foreground-color", resolvePropertyPreview(control.headerForegroundColor));
   appendAttribute(html, "data-header-border-color", resolvePropertyPreview(control.headerBorderColor));
@@ -5418,6 +5432,7 @@ function appendPlcCodeViewerControl(html: string[], control: HmiProcessDiagnosis
   appendAttribute(html, "data-header-second-gradient-offset", resolvePropertyPreview(control.headerSecondGradientOffset));
   appendAttribute(html, "data-use-header-first-gradient", resolvePropertyPreview(control.useHeaderFirstGradient));
   appendAttribute(html, "data-use-header-second-gradient", resolvePropertyPreview(control.useHeaderSecondGradient));
+  if (graph) return appendGraphSnapshot(html, graph);
   html.push(' role="region" aria-label="PLC code viewer"><div>PLC code viewer appearance preview; PLC code viewer data not loaded</div>');
   const sample = (kind: string, label: string, background: HmiProperty<HmiColor> | undefined, foreground: HmiProperty<HmiColor> | undefined, additionalStyle = "", font?: HmiFont) => {
     const style = ["padding: 2px 4px;"];
@@ -5584,7 +5599,8 @@ function appendGraphOverviewControl(html: string[], control: HmiProcessDiagnosis
   html.push("<div");
   appendCommonAttributes(html, control, context, true, "display: flex; flex-direction: column; overflow: hidden;");
   appendAttribute(html, "data-process-diagnosis-kind", "GraphOverview");
-  appendAttribute(html, "data-preview", "appearance");
+  const graph = context.options.graphSnapshot?.(control);
+  if (!graph) appendAttribute(html, "data-preview", "appearance");
   appendAttribute(html, "data-header-background-color", resolvePropertyPreview(control.headerBackgroundColor));
   appendAttribute(html, "data-header-foreground-color", resolvePropertyPreview(control.headerForegroundColor));
   appendAttribute(html, "data-content-background-color", resolvePropertyPreview(control.contentBackgroundColor));
@@ -5614,6 +5630,7 @@ function appendGraphOverviewControl(html: string[], control: HmiProcessDiagnosis
   appendAttribute(html, "data-use-button-second-gradient", resolvePropertyPreview(control.useButtonSecondGradient));
   appendAttribute(html, "data-associated-graph-db-tag-source-id", control.associatedGraphDbTagSourceId);
   appendAttribute(html, "data-associated-graph-db-tag-name", control.associatedGraphDbTagName);
+  if (graph) return appendGraphSnapshot(html, graph);
   html.push(' role="region" aria-label="Graph overview"><div>GRAPH overview appearance preview; Graph diagnostics not loaded</div>');
   const sample = (kind: string, label: string, background: HmiProperty<HmiColor> | undefined, foreground: HmiProperty<HmiColor> | undefined, additionalStyle = "", font?: HmiFont) => {
     const style = ["padding: 2px 4px;"];
