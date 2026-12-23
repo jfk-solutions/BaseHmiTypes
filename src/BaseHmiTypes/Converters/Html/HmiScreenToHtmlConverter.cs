@@ -3161,6 +3161,7 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<div");
         AppendCommonAttributes(html, mediaControl, context,
             additionalStyle: "display: flex; flex-direction: column; overflow: hidden;");
+        AppendAttribute(html, "data-media-playback", ResolvePropertyPreview(mediaControl.PlaybackCommand, context));
         AppendAttribute(html, "data-media-toggle", ResolvePropertyPreview(mediaControl.FullScreenToggle, context));
         AppendAttribute(html, "data-media-source", ResolvePropertyPreview(mediaControl.Source, context));
         AppendAttribute(html, "data-auto-play", autoPlay);

@@ -11,6 +11,7 @@ public class HmiMediaControl : HmiControlWindowBase
 
     public HmiProperty<string>? Source { get; set; }
 
+    public HmiProperty<string>? PlaybackCommand { get; set; } = HmiProperty.Static("");
     public HmiProperty<uint>? FullScreenToggle { get; set; } = HmiProperty.Static(0u);
 
     public HmiProperty<bool>? AutoPlay { get; set; }

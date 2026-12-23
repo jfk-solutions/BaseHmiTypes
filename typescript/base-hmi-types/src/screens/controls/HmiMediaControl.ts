@@ -11,6 +11,7 @@ export class HmiMediaControl extends HmiControlWindowBase {
 
   source?: HmiProperty<string>;
   fullScreenToggle: HmiProperty<number> = staticProperty(0);
+  playbackCommand: HmiProperty<string> = staticProperty("");
   autoPlay?: HmiProperty<boolean>;
   videoOutput?: HmiProperty<number>;
   toolbarFont?: HmiFont;

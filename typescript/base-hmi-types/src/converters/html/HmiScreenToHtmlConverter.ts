@@ -3117,6 +3117,7 @@ function appendMediaControl(html: string[], mediaControl: HmiMediaControl, conte
   html.push("<div");
   appendCommonAttributes(html, mediaControl, context, true,
     "display: flex; flex-direction: column; overflow: hidden;");
+  appendAttribute(html, "data-media-playback", resolvePropertyPreview(mediaControl.playbackCommand));
   appendAttribute(html, "data-media-toggle", resolvePropertyPreview(mediaControl.fullScreenToggle));
   appendAttribute(html, "data-media-source", resolvePropertyPreview(mediaControl.source));
   appendAttribute(html, "data-auto-play", autoPlay);
