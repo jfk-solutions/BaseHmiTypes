@@ -2909,6 +2909,17 @@ test("Custom widget simulation renders only supplied events as escaped text", as
   assert.doesNotMatch(html, /<script>bad| onclick="alert/);
 });
 
+test("Custom widget virtual graphics render as image data only", async () => {
+  const screen = new HmiScreen(), layer = new HmiLayer(), widget = new HmiCustomWidgetContainer();
+  layer.items.push(widget);
+  screen.layers.push(layer);
+  const html = await new HmiScreenToHtmlConverter().convertAsync(screen, undefined, {
+    simulatedWidgetSvg: () => new TextEncoder().encode('<svg onload="bad()"></svg>'),
+  });
+  assert.match(html, /<img [^>]*src="data:image\/svg\+xml;base64,/);
+  assert.doesNotMatch(html, /onload="bad/);
+});
+
 test("HTML converter renders hosted application window chrome", async () => {
   const screen = new HmiScreen();
   screen.name = "Main";

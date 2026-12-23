@@ -796,7 +796,18 @@ export class HmiScreenToHtmlConverter {
           html.push('>', escapeHtml(name), description ? ' · ' + escapeHtml(description) : '', '</button>');
         }
         html.push('</div>');
-      } else html.push(`<span aria-hidden="true">${escapeHtml(container.name ?? "")}</span>`);
+      } else {
+        const image = context.options.simulatedWidgetSvg?.(customWidget!);
+        if (image?.length) {
+          // Keep the file in image context. Never embed markup or load a project URL.
+          let binary = "";
+          for (let offset=0;offset<image.length;offset+=8192)
+            binary += String.fromCharCode(...image.subarray(offset,offset+8192));
+          html.push('<img style="display:block;width:100%;height:100%;object-fit:contain;pointer-events:none"');
+          appendAttribute(html, "alt", container.name);
+          html.push(' src="data:image/svg+xml;base64,', btoa(binary), '">');
+        } else html.push(`<span aria-hidden="true">${escapeHtml(container.name ?? "")}</span>`);
+      }
     }
     else if (isEmptyCustomWidget)
       html.push(`<div class="hmi-hosted-window-content" style="flex: 1 1 auto; display: grid; place-items: center; min-height: 0; overflow: hidden;">${escapeHtml(getHostedWindowTitle(customWidget!))}</div>`);
