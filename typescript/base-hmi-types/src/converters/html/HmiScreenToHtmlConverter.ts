@@ -3537,11 +3537,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   }
   const visible = [...new Set(control.groupValueColumnsByTime ? columns : control.columns)]
     .filter(column => flag(column.visible) !== false);
-  const sortColumns = control.columns.flatMap(column => {
-    const direction = getStaticValue(column.sortDirection), index = getStaticValue(column.sortIndex);
-    return column.name && (direction === 1 || direction === 2) && index !== undefined && index > 0
-      ? [{ column, name: column.name, descending: direction === 2, index }] : [];
-  }).sort((left, right) => left.index - right.index);
+  const sortColumns = onlineTableSortColumns(control);
   const showSortIcon = flag(control.showSortIcon);
   const showSortIndex = flag(control.showSortIndex);
   const sortTrigger = resolveStaticValue(control.columnHeaderSortTrigger, context, tryConvertFaceplateInt32Value);
@@ -3697,11 +3693,12 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     }
 
     html.push("<tbody>");
+    const selectedIds = control.selectedId && context.options.archiveSelection?.(control);
     for (const [index, { row, originalIndex }] of sortOnlineTableRows(rows, sortColumns).entries()) {
       html.push("<tr");
       const rowId = row.get("ID");
       if (control.selectedId && typeof rowId === "number" && Number.isSafeInteger(rowId)) {
-        const selected = rowId === getStaticValue(control.selectedId);
+        const selected = selectedIds?.has(rowId) ?? rowId === getStaticValue(control.selectedId);
         appendAttribute(html, "data-archive-id", String(rowId));
         appendAttribute(html, "aria-selected", String(selected));
         const style = ["cursor:pointer;"];
@@ -3806,7 +3803,15 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
   html.push("</div>");
 }
 
-function sortOnlineTableRows(rows: ReadonlyArray<ReadonlyMap<string, unknown>>,
+export function onlineTableSortColumns(control: HmiOnlineTableControl) {
+  return control.columns.flatMap(column => {
+    const direction = getStaticValue(column.sortDirection), index = getStaticValue(column.sortIndex);
+    return column.name && (direction === 1 || direction === 2) && index !== undefined && index > 0
+      ? [{ column, name: column.name, descending: direction === 2, index }] : [];
+  }).sort((left, right) => left.index - right.index);
+}
+
+export function sortOnlineTableRows(rows: ReadonlyArray<ReadonlyMap<string, unknown>>,
   columns: readonly { name: string; descending: boolean }[]) {
   const indexed = rows.map((row, originalIndex) => ({ row, originalIndex }));
   if (!columns.length) return indexed;

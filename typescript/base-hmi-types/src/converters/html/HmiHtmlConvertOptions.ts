@@ -35,6 +35,8 @@ export class HmiHtmlConvertOptions {
      * Wrap a cell in HmiOnlineTableCellValue to supply its quality.
      */
     onlineTableRows?: (control: HmiOnlineTableControl) => ReadonlyArray<ReadonlyMap<string, unknown>> | undefined;
+    /** Selected user archive record IDs for this particular mounted table. */
+    archiveSelection?: (control: HmiOnlineTableControl) => ReadonlySet<number> | undefined;
     /** A supplied empty series is authoritative and disables preview waveforms. */
     trendSnapshot?: (control: HmiTrendControlBase) => {
         from: number; to: number; running: boolean;
