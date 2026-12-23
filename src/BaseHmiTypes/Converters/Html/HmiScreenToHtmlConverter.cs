@@ -4801,6 +4801,8 @@ public partial class HmiScreenToHtmlConverter
                     if (!isToggle || !canToggleAutoScroll || !IsAlarmToolbarButtonAvailable(button, context)) html.Append(" disabled");
                     AppendAttribute(html, "style", buttonSizeStyle);
                     AppendAttribute(html, "data-button-type", button.Type.ToString());
+                    var help = button.ControlId == 1 && button.SourceType == "ShowHelp" && button.CustomActionId is null;
+                    if (help) AppendAttribute(html, "data-control-help", "true");
                     if (button.Type == HmiAlarmToolbarButtonType.Unknown && button.CustomActionId is int actionId &&
                         alarmControl.Events.Any(e => e.EventName == "ToolbarButtonClicked") &&
                         alarmControl.ToolbarButtons.Count(b => b.CustomActionId == actionId) == 1)
@@ -4822,7 +4824,7 @@ public partial class HmiScreenToHtmlConverter
                     AppendAttribute(html, "data-enabled", ResolvePropertyPreview(button.Enabled, context));
                     if (alarmControl.ShowToolbarTooltips is null || ResolveStaticValue(alarmControl.ShowToolbarTooltips, context))
                         AppendAttribute(html, "title", button.Tooltip?.GetDisplayText(context.CultureInfo));
-                    html.Append('>').Append(WebUtility.HtmlEncode(button.Caption?.GetDisplayText(context.CultureInfo) ?? button.SourceType ?? button.Type.ToString())).Append("</button>");
+                    html.Append('>').Append(WebUtility.HtmlEncode(button.Caption?.GetDisplayText(context.CultureInfo) ?? (help ? button.Tooltip?.GetDisplayText(context.CultureInfo) ?? "?" : button.SourceType ?? button.Type.ToString()))).Append("</button>");
                 }
             }
             else

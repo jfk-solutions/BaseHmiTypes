@@ -306,7 +306,7 @@ export class HmiAlarmControlElement extends HTMLElement {
     for (const button of this.querySelectorAll<HTMLButtonElement>(".hmi-alarm-toolbar button[data-button-type]")) {
       const available = button.dataset.enabled !== "false" && button.dataset.active !== "false";
       const source = alarmSources.get(button.dataset.buttonType ?? "");
-      if (button.dataset.alarmCustomId !== undefined) {
+      if (button.dataset.controlHelp === "true" || button.dataset.alarmCustomId !== undefined) {
         button.disabled = !available || !this.snapshot;
       } else if (pageCommands.has(button.dataset.buttonType!)) {
         const page = this.snapshot?.page;

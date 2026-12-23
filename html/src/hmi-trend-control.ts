@@ -2325,6 +2325,11 @@ function renderToolbarButtons(source: HTMLElement, buttons: Record<string, unkno
     const nativeEnabled = typeof button.enabled === "boolean" ? ` data-configured-enabled="${button.enabled}"` : "";
     const name = identity !== undefined ? ` data-button-source-type="${escapeHtml(identity)}"` : "";
     const id = typeof button.controlId === 'number' && Number.isInteger(button.controlId) ? button.controlId : undefined;
+    if (id === 1 && identity === "ShowHelp") {
+      const label = typeof button.tooltip === "string" && button.tooltip.trim() || "?";
+      const disabled = (!source.hasAttribute("runtime-data") && !source.hasAttribute("xy-runtime-data")) || !isEnabledTrendButton(button);
+      return `${separator}<button class="configured-toolbar-button" type="button" data-control-help="true"${disabled ? " disabled" : ""}${name}${nativeEnabled}${title}>${escapeHtml(label)}</button>`;
+    }
     const zoom = button.zoomCommand;
     if (isTrendZoomCommand(zoom)) {
       const disabled = zoomMode === undefined || !isEnabledTrendButton(button);

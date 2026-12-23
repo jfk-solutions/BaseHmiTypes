@@ -5204,6 +5204,8 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
         appendAttribute(html, "style", icon ? `${buttonSizeStyle ?? ""}padding: 2px;` : buttonSizeStyle);
         if (icon) appendAttribute(html, "aria-label", label);
         appendAttribute(html, "data-button-type", button.type);
+        const help = button.controlId === 1 && button.sourceType === "ShowHelp" && button.customActionId === undefined;
+        if (help) appendAttribute(html, "data-control-help", "true");
         if (button.type === HmiAlarmToolbarButtonType.Unknown && Number.isInteger(button.customActionId) &&
             alarmControl.events.some(e => e.eventName === "ToolbarButtonClicked") &&
             alarmControl.toolbarButtons.filter(b => b.customActionId === button.customActionId).length === 1)
@@ -5223,7 +5225,7 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
         appendAttribute(html, "data-enabled", resolvePropertyPreview(button.enabled));
         if (resolveStaticValue(alarmControl.showToolbarTooltips, context, tryConvertFaceplateBooleanValue) !== false)
           appendAttribute(html, "title", label);
-        html.push(">", icon?.svg ?? escapeHtml(caption ?? button.sourceType ?? button.type), "</button>");
+        html.push(">", icon?.svg ?? escapeHtml(caption ?? (help ? tooltip?.trim() || "?" : button.sourceType ?? button.type)), "</button>");
       }
     } else {
       if (showAcknowledgeButton) {
