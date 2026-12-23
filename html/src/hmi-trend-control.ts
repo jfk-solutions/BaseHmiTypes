@@ -597,7 +597,8 @@ export class HmiTrendControl extends HTMLElement {
       <th scope="col">Count</th><th scope="col">Minimum</th><th scope="col">Maximum</th>
       <th scope="col">Average</th><th scope="col">Standard deviation</th>
       <th scope="col">Weighted average</th><th scope="col">Integral (value × s)</th></tr></thead>
-      <tbody>${rows}</tbody></table><form method="dialog"><footer><button autofocus>Close</button></footer></form>`;
+      <tbody>${rows}</tbody></table><footer><button type="button" autofocus>Close</button></footer>`;
+    dialog.querySelector("button")!.addEventListener("click", () => dialog.close());
     dialog.addEventListener("close", () => {
       if (this.statisticsDialog !== dialog) return;
       this.statisticsDialog = undefined;

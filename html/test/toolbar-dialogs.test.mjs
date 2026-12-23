@@ -47,3 +47,35 @@ test("runtime toolbar activations open only the requested editor and do not repl
     await columns.waitFor();
   } finally { await browser.close(); }
 });
+
+test("trend statistics close and reopen in the viewer's script-only sandbox", {
+  skip: chromium ? false : "Playwright with Chromium required",
+}, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(3000);
+    await page.setContent('<iframe width="1080" height="500" sandbox="allow-scripts" srcdoc="<body></body>"></iframe>');
+    const frame = page.frames()[1];
+    await frame.waitForLoadState();
+    await frame.addScriptTag({ path: fileURLToPath(new URL("../dist/base-hmi-runtime.js", import.meta.url)) });
+    await frame.evaluate(() => {
+      const trend = document.createElement("hmi-trend-control");
+      trend.style.cssText = "display:block;width:960px;height:340px";
+      trend.setAttribute("pens", JSON.stringify([{number: 1, name: "Pressure"}]));
+      trend.setAttribute("runtime-data", JSON.stringify({from: 1000, to: 2000, statisticsEnabled: true,
+        statisticsArea: [1000, 2000], series: [{number: 1, points: [{time: 1500, value: 2}]}]}));
+      trend.setAttribute("toolbar-buttons", JSON.stringify([{calculatesStatistics: true, enabled: true, visible: true}]));
+      document.body.append(trend);
+    });
+    const calculate = frame.locator("[data-trend-calculate-statistics]");
+    const dialog = frame.locator(".trend-statistics-dialog");
+    await calculate.click();
+    await dialog.getByRole("button", {name: "Close"}).click();
+    await dialog.waitFor({state: "detached"});
+    await calculate.click();
+    await dialog.waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state: "detached"});
+  } finally { await browser.close(); }
+});
