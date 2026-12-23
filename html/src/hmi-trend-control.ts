@@ -1346,6 +1346,7 @@ export class HmiTrendControl extends HTMLElement {
       if (button.opensProperties === true) this.openProperties();
       else if (button.selectsTrends === true) this.openTrendSelectionEditor();
       else if (isTrendZoomCommand(button.zoomCommand)) this.toggleZoom(button.zoomCommand);
+      else if (typeof button.archiveNavigation === "string") this.navigateArchive(button.archiveNavigation);
       else if (button.selectsTimeRange === true) this.openTimeRangeEditor();
       else if (button.exportsData === true) this.exportTrendData();
       else if (button.togglesDisplayUpdate === true) this.toggleDisplayUpdate();
