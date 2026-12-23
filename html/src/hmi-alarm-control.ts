@@ -263,6 +263,9 @@ export class HmiAlarmControlElement extends HTMLElement {
       } else if (button.dataset.buttonType === "EditFilter") {
         button.disabled = !available || !this.snapshot;
         button.setAttribute("aria-pressed", String(!!this.snapshot?.operatorFilter));
+      } else if (button.dataset.buttonType === "LoopInAlarm") {
+        const key = this.snapshot?.selectedKeys?.at(-1);
+        button.disabled = !available || !this.snapshot?.rows.some(row => row.key === key && row.canLoopIn);
       } else if (button.dataset.buttonType === "AcknowledgeVisible")
         button.disabled = !available || this.dataset.readOnlyMode === "true" || !this.snapshot?.rows.some(row => row.canAcknowledge);
       else if (["Print", "ExportCsv", "FirstAlarm", "PreviousAlarm", "NextAlarm", "LastAlarm"].includes(button.dataset.buttonType!))

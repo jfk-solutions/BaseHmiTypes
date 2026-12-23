@@ -5,6 +5,7 @@ export interface HmiAlarmDisplayRow {
   active: boolean;
   acknowledged: boolean;
   canAcknowledge?: boolean;
+  canLoopIn?: boolean;
   cells: Readonly<Record<string, string>>;
 }
 /** Additional per-view restrictions entered by the operator. Text is literal, never SQL. */

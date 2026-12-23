@@ -29,6 +29,7 @@ public sealed class HmiAlarmDisplayRow
     public string Text { get; set; } = "";
     public bool Active { get; set; }
     public bool CanAcknowledge { get; set; }
+    public bool CanLoopIn { get; set; }
     public bool Acknowledged { get; set; }
     public IReadOnlyDictionary<string, string> Cells { get; set; } = new Dictionary<string, string>();
 }

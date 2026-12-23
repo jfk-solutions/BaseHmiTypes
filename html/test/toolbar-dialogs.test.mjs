@@ -79,3 +79,31 @@ test("trend statistics close and reopen in the viewer's script-only sandbox", {
     await dialog.waitFor({state: "detached"});
   } finally { await browser.close(); }
 });
+
+test("Loop in Alarm follows selection and loses its target after a refresh", {
+  skip: chromium ? false : "Playwright with Chromium required",
+}, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(3500);
+    await page.setContent('<iframe sandbox="allow-scripts" srcdoc="<body></body>"></iframe>');
+    const frame = page.frames()[1];
+    await frame.waitForLoadState();
+    await frame.addScriptTag({ path: fileURLToPath(new URL("../dist/base-hmi-runtime.js", import.meta.url)) });
+    await frame.evaluate(() => {
+      document.body.innerHTML = '<hmi-alarm-control><div class="hmi-alarm-toolbar"><button disabled data-button-type="LoopInAlarm" data-alarm-action="loop-in">Jump</button></div><table class="hmi-alarm-table"><tbody></tbody></table><template data-hmi-alarm-row><tr><td></td></tr></template></hmi-alarm-control>';
+      const view = document.querySelector("hmi-alarm-control");
+      window.selectAlarm = key => view.setAlarmData({rows: [{key:"a",cells:{}}, {key:"b",cells:{},canLoopIn:true}], selectedKeys:[key]});
+      view.addEventListener("hmi-alarm-action", e => window.lastAction = e.detail);
+      selectAlarm("a");
+    });
+    const button = frame.locator("button");
+    assert.ok(await button.isDisabled());
+    await frame.evaluate(() => selectAlarm("b"));
+    await button.click();
+    assert.deepEqual(await frame.evaluate(() => window.lastAction), {action:"loop-in",keys:["b"]});
+    await frame.evaluate(() => document.querySelector("hmi-alarm-control").setAlarmData({rows:[],selectedKeys:["b"]}));
+    assert.ok(await button.isDisabled());
+  } finally { await browser.close(); }
+});

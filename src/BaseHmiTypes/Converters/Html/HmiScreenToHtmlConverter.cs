@@ -4801,6 +4801,7 @@ public partial class HmiScreenToHtmlConverter
                         alarmControl.Events.Any(e => e.EventName == "ToolbarButtonClicked") &&
                         alarmControl.ToolbarButtons.Count(b => b.CustomActionId == actionId) == 1)
                         AppendAttribute(html, "data-alarm-custom-id", actionId.ToString(CultureInfo.InvariantCulture));
+                    if (button.Type == HmiAlarmToolbarButtonType.LoopInAlarm) AppendAttribute(html, "data-alarm-action", "loop-in");
                     if (button.Type == HmiAlarmToolbarButtonType.AcknowledgeSelected) AppendAttribute(html, "data-alarm-action", "acknowledge");
                     if (isToggle)
                     {

@@ -2,6 +2,7 @@ import { HmiAlarmToolbarButtonType as Command, type HmiAlarmToolbarButton } from
 
 // Native alarm controls persist command identifiers, not their built-in artwork.
 const commands: Partial<Record<Command, [english: string, german: string, path: string]>> = {
+  [Command.LoopInAlarm]: ["Go to alarm source", "Zur Meldequelle springen", "M11 5H4V20H19V13M10 14L21 3M13 3H21V11"],
   [Command.ConfigureColumns]: ["Configure columns", "Spalten einrichten", "M3 4H21V20H3ZM3 9H21M9 9V20M15 9V20"],
   [Command.ShowActiveAlarms]: ["Active alarms", "Aktive Meldungen", "M3 4V12M3 16V16.5M8 5H21M8 11H21M8 17H21"],
   [Command.ShowRecentAlarms]: ["Recent alarms", "Kurzzeitarchiv", "M4 5V10H9M4 10A9 9 0 1 1 4 16M12 7V12L16 14"],

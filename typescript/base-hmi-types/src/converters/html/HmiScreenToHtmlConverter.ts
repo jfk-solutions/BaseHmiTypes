@@ -5157,6 +5157,7 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
             alarmControl.events.some(e => e.eventName === "ToolbarButtonClicked") &&
             alarmControl.toolbarButtons.filter(b => b.customActionId === button.customActionId).length === 1)
           appendAttribute(html, "data-alarm-custom-id", String(button.customActionId));
+        if (button.type === HmiAlarmToolbarButtonType.LoopInAlarm) appendAttribute(html, "data-alarm-action", "loop-in");
         if (button.type === HmiAlarmToolbarButtonType.AcknowledgeSelected) appendAttribute(html, "data-alarm-action", "acknowledge");
         if (isToggle) {
           appendAttribute(html, "data-alarm-action", "auto-scroll");
