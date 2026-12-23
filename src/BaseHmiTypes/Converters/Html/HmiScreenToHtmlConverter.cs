@@ -1343,6 +1343,9 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "xmlns", "http://www.w3.org/2000/svg");
         AppendAttribute(html, "overflow", "visible");
         html.Append(">");
+        var tooltip = item.ToolTipText.GetStaticValue()?.GetDisplayText(context.CultureInfo);
+        if (!string.IsNullOrEmpty(tooltip))
+            html.Append("<title>").Append(WebUtility.HtmlEncode(tooltip)).Append("</title>");
     }
 
     private static bool AppendInsideStrokeClip(StringBuilder html, HmiShapeBase item, string svgKey, string geometry, HmiHtmlConvertContext context)

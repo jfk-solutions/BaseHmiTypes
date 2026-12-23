@@ -714,6 +714,7 @@ public class HmiScreenToHtmlConverterTests
             _ => new HmiEllipseSegment { CenterX = 50, CenterY = 50, RadiusX = 50, RadiusY = 40, SweepAngle = 90 }
         };
         shape.Name = "Curved";
+        shape.ToolTipText = HmiMultilingualText.FromText("Value <5> & state");
         shape.Width = 100; shape.Height = 100;
         shape.LineWidth = HmiProperty.Tag("Stroke.Width", (double)width);
         shape.DrawStrokeInsideFrame = HmiProperty.Tag("Stroke.Inside", inside);
@@ -721,6 +722,7 @@ public class HmiScreenToHtmlConverterTests
         var screen = new HmiScreen(); screen.Layers.Add(layer);
         var html = await new HmiScreenToHtmlConverter().ConvertAsync(screen);
         var svg = System.Text.RegularExpressions.Regex.Match(html, "<svg id=\"Curved\"[^>]*>(.*?)</svg>", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value;
+        StringAssert.Contains(svg, "<title>Value &lt;5&gt; &amp; state</title>");
         var clipped = inside && width > 1;
         StringAssert.Contains(svg, $"stroke-width=\"{(clipped ? width * 2 : width)}\"");
         Assert.AreEqual(clipped, svg.Contains("clip-path=", StringComparison.Ordinal));

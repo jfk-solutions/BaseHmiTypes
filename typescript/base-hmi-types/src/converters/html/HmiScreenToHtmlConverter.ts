@@ -1411,6 +1411,8 @@ function appendSvgOpen(html: string[], item: HmiScreenItemBase, width: number, h
   appendAttribute(html, "xmlns", "http://www.w3.org/2000/svg");
   appendAttribute(html, "overflow", "visible");
   html.push(">");
+  const tooltip = getStaticValue(item.toolTipText)?.getDisplayText(context.options.cultureLcid);
+  if (tooltip) html.push("<title>", escapeHtml(tooltip), "</title>");
 }
 
 function appendInsideStrokeClip(html: string[], item: HmiShapeBase, svgKey: string, geometry: string, context: HmiHtmlConvertContext): boolean {
