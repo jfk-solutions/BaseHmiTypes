@@ -44,6 +44,14 @@ public class IncludeInvisibleItemsHtmlTests
         }
         screen.SourceProperties["WinCC.Picture.ExtendedZoomingEnable"] = "false";
         StringAssert.Contains(await renderer.ConvertAsync(parent, null, options), "Dummy Footer");
+        screen.SourceProperties.Remove("WinCC.Picture.ExtendedZoomingEnable");
+        screen.SourceFormat = "TIA WinCC Unified";
+        foreach (var zoom in new[] { 100, 180, 800, 801 })
+        {
+            window.ZoomPercent = zoom;
+            var html = HtmlTestMarkup.WithoutScripts(await renderer.ConvertAsync(parent, null, options));
+            Assert.AreEqual(zoom is 180 or 800, html.Contains("Dummy Footer"));
+        }
     }
 
     [TestMethod]

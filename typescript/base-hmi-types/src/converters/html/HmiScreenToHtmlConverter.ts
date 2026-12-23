@@ -305,7 +305,7 @@ export class HmiScreenToHtmlConverter {
         ));
       }
 
-      const extendedZoom = context.options.useRuntimeLayerVisibility && screen.sourceProperties?.["WinCC.Picture.ExtendedZoomingEnable"] === "true";
+      const extendedZoom = context.options.useRuntimeLayerVisibility && (screen.sourceFormat === "TIA WinCC Unified" || screen.sourceProperties?.["WinCC.Picture.ExtendedZoomingEnable"] === "true");
       for (let layerIndex = 0; layerIndex < screen.layers.length; layerIndex++) {
         const layer = screen.layers[layerIndex];
         const inRange = !extendedZoom || layerInZoomRange(layer, zoomPercent);

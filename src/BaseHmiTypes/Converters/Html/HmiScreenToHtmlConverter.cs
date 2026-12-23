@@ -121,7 +121,8 @@ public partial class HmiScreenToHtmlConverter
             {
                 var visibility = context.Options.UseRuntimeLayerVisibility ? layer.RuntimeVisible ?? layer.Visible : layer.Visible;
                 var visible = visibility == null || ResolveStaticValue(visibility, context);
-                if (context.Options.UseRuntimeLayerVisibility && screen.SourceProperties.TryGetValue("WinCC.Picture.ExtendedZoomingEnable", out var extended) && extended == "true")
+                if (context.Options.UseRuntimeLayerVisibility && (screen.SourceFormat == "TIA WinCC Unified" ||
+                    screen.SourceProperties.TryGetValue("WinCC.Picture.ExtendedZoomingEnable", out var extended) && extended == "true"))
                     visible &= zoomPercent >= layer.VisibilityMinZoom.GetStaticValueOrDefault()
                         && zoomPercent <= layer.VisibilityMaxZoom.GetStaticValueOrDefault(double.PositiveInfinity);
                 if (!context.Options.IncludeInvisibleItems && !visible)

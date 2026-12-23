@@ -24,6 +24,17 @@ test('runtime extended layer ranges use the picture window zoom, including bound
  }
  screen.sourceProperties['WinCC.Picture.ExtendedZoomingEnable']='false';
  assert.match(await renderer.convertAsync(parent,undefined,options),/Dummy Footer/);
+ delete screen.sourceProperties['WinCC.Picture.ExtendedZoomingEnable'];
+ screen.sourceFormat='TIA WinCC Unified';
+ for(const zoom of [100,180,800,801]){
+  window.zoomPercent=staticProperty(zoom);
+  const result=await renderer.convertInspectableAsync(parent,undefined,options);
+  const visible=zoom===180||zoom===800;
+  assert.equal(result.inspection.root.children[0].children[0].children[0].children[1].rendered,visible);
+  assert.equal(withoutScripts(result.html).includes('Dummy Footer'),visible);
+ }
+ options.useRuntimeLayerVisibility=false;
+ assert.match(await renderer.convertAsync(parent,undefined,options),/Dummy Footer/);
 });
 function fixture(visible){
  const screen=new HmiScreen(),layer=new HmiLayer(),hiddenLayer=new HmiLayer(),group=new HmiGroup();
