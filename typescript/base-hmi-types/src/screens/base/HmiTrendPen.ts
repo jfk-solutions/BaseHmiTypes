@@ -82,6 +82,8 @@ export class HmiTrendPen {
   dataLogModelName?: string;
   dataSourceName?: string;
   xDataSourceName?: string;
+  /** Number of XY pairs in a point-count based function trend. */
+  measurementPoints?: HmiProperty<number>;
   dataSourcePath?: string;
   dataSourceApplication?: string;
   description?: string;

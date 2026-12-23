@@ -132,6 +132,7 @@ public sealed class HmiTrendPen
 
     public string? DataSourceName { get; set; }
     public string? XDataSourceName { get; set; }
+    public HmiProperty<int>? MeasurementPoints { get; set; }
 
     public string? DataSourcePath { get; set; }
 
