@@ -57,6 +57,11 @@ export class HmiTag implements IHmiObject {
   indexTag?: string;
   /** Selector values mapped to concrete tag names for native multiplexing. */
   multiplexTargets?: Record<string, string>;
+  minimumValueTag?: string;
+  maximumValueTag?: string;
+  upper1Tag?: string;
+  lower1Tag?: string;
+
   upper2?: string;
   upper1?: string;
   lower1?: string;

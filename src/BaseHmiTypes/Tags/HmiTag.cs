@@ -94,6 +94,11 @@ public sealed class HmiTag : IHmiObject
     /// <summary>Selector values mapped to concrete tag names for native multiplexing.</summary>
     public Dictionary<string, string>? MultiplexTargets { get; set; }
 
+    public string? MinimumValueTag { get; set; }
+    public string? MaximumValueTag { get; set; }
+    public string? Upper1Tag { get; set; }
+    public string? Lower1Tag { get; set; }
+
     public string? Upper2 { get; set; }
 
     public string? Upper1 { get; set; }
