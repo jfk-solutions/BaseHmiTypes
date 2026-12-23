@@ -16,6 +16,7 @@ export class HmiAlarmIndicator extends HmiSimpleScreenItemBase {
   isForegroundFlashingRequired?: HmiProperty<boolean>;
   flashingForegroundColor?: HmiProperty<HmiColor>;
   flashingRate?: HmiProperty<number>;
+  filterDefinition?: HmiProperty<string>;
   alarmState?: HmiProperty<number>;
   visualState?: HmiProperty<HmiAlarmIndicatorState>;
   isGroupRelevant?: HmiProperty<boolean>;

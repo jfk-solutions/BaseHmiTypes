@@ -9,6 +9,8 @@ public class HmiAlarmIndicator : HmiSimpleScreenItemBase
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiAlarmIndicator;
     }
 
+    public HmiProperty<string>? FilterDefinition { get; set; }
+
     public HmiProperty<bool>? IsFlashingRequired { get; set; }
 
     public HmiProperty<HmiColor>? FlashingColor { get; set; }
