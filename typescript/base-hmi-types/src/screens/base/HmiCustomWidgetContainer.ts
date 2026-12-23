@@ -2,6 +2,16 @@ import { HmiLayoutContainerBase } from "./HmiLayoutContainerBase.js";
 import { HmiObjectType } from "./HmiObjectType.js";
 import { HmiProperty } from "./HmiProperty.js";
 
+export interface HmiWidgetEvent {
+  description: string;
+  parameters: readonly { name: string; type: "string" | "number" | "boolean" | "object" }[];
+}
+
+export interface HmiWidgetContract {
+  events: ReadonlyMap<string, HmiWidgetEvent>;
+  defaults: ReadonlyMap<string, string | number | boolean>;
+}
+
 export interface HmiSceneState {
   objects: Record<string, {
     blink?: { interval: number; color: string; offColor?: string };
@@ -23,6 +33,7 @@ export class HmiCustomWidgetContainer extends HmiLayoutContainerBase {
     this.hmiObjectType = HmiObjectType.HmiCustomWidgetContainer;
   }
 
+  widgetValues?: Record<string,string | number | boolean>;
   scene3D?: {
     fileName: string;
     dataUri: string;

@@ -789,9 +789,10 @@ export class HmiScreenToHtmlConverter {
         const label = context.options.cultureLcid === 1031 ? "Ereignis simulieren" : "Simulate event";
         html.push('<div style="max-width:100%;max-height:100%;overflow:auto;box-sizing:border-box;padding:16px;background:#fff;color:#203530;border:1px solid #ccd8d4;border-radius:8px;font:16px/1.5 system-ui">',
           '<strong>', escapeHtml(container.name ?? ""), '</strong><div style="margin:4px 0 12px">', label, '</div>');
-        for (const [name, description] of events) {
+        for (const [name, {description, parameters}] of events) {
           html.push('<button type="button" style="display:block;width:100%;padding:8px 12px;margin:6px 0;text-align:left;background:#edf5f1;color:#154b38;border:1px solid #9abaa9;border-radius:5px;font:inherit;cursor:pointer"');
           appendAttribute(html, "data-widget-event", name);
+          if (parameters.length) appendAttribute(html, "data-widget-parameters", JSON.stringify(parameters));
           html.push('>', escapeHtml(name), description ? ' · ' + escapeHtml(description) : '', '</button>');
         }
         html.push('</div>');

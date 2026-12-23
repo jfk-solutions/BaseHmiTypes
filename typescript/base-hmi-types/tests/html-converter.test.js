@@ -2899,10 +2899,11 @@ test("Custom widget simulation renders only supplied events as escaped text", as
     cultureLcid: 1031,
     simulatedWidgetEvents: async item => {
       assert.equal(item, widget);
-      return new Map([['A" onclick="alert(1)', '<script>bad()</script>']]);
+      return new Map([['A" onclick="alert(1)', {description:'<script>bad()</script>',parameters:[{name:'Index',type:'number'}]}]]);
     },
   });
   assert.match(html, /Ereignis simulieren/);
+  assert.match(html, /data-widget-parameters=".*Index.*number/);
   assert.match(html, /data-widget-event="A&quot; onclick=&quot;alert\(1\)"/);
   assert.match(html, /&lt;Demo&gt;/);
   assert.doesNotMatch(html, /<script>bad| onclick="alert/);
