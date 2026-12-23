@@ -182,7 +182,23 @@ export class HmiSystemAlarm extends HmiAlarm {
   alarmText?: HmiMultilingualText;
 }
 
+export interface HmiAlarmAppearance {
+  backColor: number;
+  textColor: number;
+  flashing: boolean;
+}
+
+export interface HmiAlarmClassAppearance {
+  name: string;
+  controllerId?: number | undefined;
+  raised?: HmiAlarmAppearance | undefined;
+  raisedAcknowledged?: HmiAlarmAppearance | undefined;
+  cleared?: HmiAlarmAppearance | undefined;
+  clearedAcknowledged?: HmiAlarmAppearance | undefined;
+}
+
 export class HmiAlarmList implements IHmiObject {
+  readonly classAppearances: HmiAlarmClassAppearance[] = [];
   lastModified?: Date;
   name?: string;
   sourceIdentifier?: string;

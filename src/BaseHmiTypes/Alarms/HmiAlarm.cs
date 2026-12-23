@@ -303,8 +303,26 @@ public sealed class HmiSystemAlarm : HmiAlarm
     public HmiMultilingualText? AlarmText { get; set; }
 }
 
+public sealed class HmiAlarmAppearance
+{
+    public uint BackColor { get; set; }
+    public uint TextColor { get; set; }
+    public bool Flashing { get; set; }
+}
+
+public sealed class HmiAlarmClassAppearance
+{
+    public string Name { get; set; } = "";
+    public int? ControllerId { get; set; }
+    public HmiAlarmAppearance? Raised { get; set; }
+    public HmiAlarmAppearance? RaisedAcknowledged { get; set; }
+    public HmiAlarmAppearance? Cleared { get; set; }
+    public HmiAlarmAppearance? ClearedAcknowledged { get; set; }
+}
+
 public sealed class HmiAlarmList : IHmiObject
 {
+    public IList<HmiAlarmClassAppearance> ClassAppearances { get; } = new List<HmiAlarmClassAppearance>();
     public DateTime? LastModified { get; set; }
 
     public string? Name { get; set; }
