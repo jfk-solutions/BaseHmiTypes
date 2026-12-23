@@ -843,6 +843,7 @@ export class HmiScreenToHtmlConverter {
       html.push(">");
       return;
     }
+    if (appendPerformanceView(html, ocxControl, context)) return;
     if (ocxControl.officeChart || ocxControl.officeSheet) {
       html.push("<div");
       appendCommonAttributes(html, ocxControl, context, true, ocxControl.officeChart ? "overflow:hidden;" : "overflow:auto;background:white;");
@@ -3403,7 +3404,7 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
     if (showIndicator) header("Indicator");
     if (showPeriod) header("Period (s)");
     if (showFrequency) header("Frequency");
-    header(snapshot ? `${utc(snapshot.start)} – ${utc(snapshot.end)}` : `${frame.begin ?? ""} – ${frame.end ?? ""}`, zoomable);
+    header(snapshot ? `${utc(snapshot.start)} – ${utc(snapshot.end)}` : performanceRange(frame, context.options.cultureLcid), zoomable);
     html.push("</tr></thead><tbody>");
     for (const [index, { equip, operand }] of lanes.entries()) {
       const lane = data.get(pairKey(equip.name, operand.name));
@@ -3457,8 +3458,63 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
   }
   html.push("</div>");
   if (flag(control.showStatusBar))
-    html.push('<div role="status" style="flex:none;padding:2px 6px;">', status, "</div>");
+    html.push('<div role="status" style="flex:none;padding:2px 6px;">', status,
+      escapeHtml(performancePanels(control).filter(panel => panel.visible !== false)
+        .map(panel => panel.text?.getText(context.options.cultureLcid)).filter(Boolean).map(text => " · " + text).join("")), "</div>");
   html.push("</div>");
+}
+
+interface PerformanceViewSelection {
+  equipment?: readonly Partial<HmiPerformanceGanttItem>[];
+  kpis?: readonly Partial<HmiPerformanceGanttItem>[];
+  timeframes?: readonly Partial<HmiPerformanceGanttControl["timeframes"][number]>[];
+  performanceStatusVisible?: boolean;
+  performanceStatusElements?: readonly { name?: string; visible?: boolean; text?: HmiMultilingualText }[];
+}
+
+function performancePanels(control: object) {
+  return (control as PerformanceViewSelection).performanceStatusElements ?? [];
+}
+
+function performanceRange(frame: Partial<HmiPerformanceGanttControl["timeframes"][number]>, locale?: number): string {
+  const units = ["s", "min", "h", "d"];
+  const duration = (length?: number, unit?: number) => length !== undefined && unit !== undefined && units[unit]
+    ? length + " " + units[unit] : "";
+  if (frame.mode === 2) {
+    const offset = duration(frame.inPast, frame.inPastUnit);
+    return [duration(frame.length, frame.lengthUnit), frame.inPast && offset ? (locale === 1031 ? "Versatz " : "Offset ") + offset : ""]
+      .filter(Boolean).join(" · ");
+  }
+  if (frame.mode === 1) return [frame.begin, duration(frame.length, frame.lengthUnit)].filter(Boolean).join(" · ");
+  return [frame.begin, frame.end].filter(Boolean).join(" – ");
+}
+
+// Display the configured selection even when the PerformanceMonitor archive is unavailable.
+function appendPerformanceView(html: string[], control: HmiOcxControl & PerformanceViewSelection, context: HmiHtmlConvertContext): boolean {
+  if (!control.kpis || !control.equipment || !control.timeframes) return false;
+  const locale = context.options.cultureLcid;
+  const german = locale === 1031;
+  const names = (items: readonly Partial<HmiPerformanceGanttItem>[]) =>
+    items.filter(item => item.visible !== false).map(item => item.displayName?.trim() || item.name).filter(Boolean).join(" · ");
+  html.push("<div");
+  appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:auto;background:white;color:#192830;font:13px Arial,sans-serif;");
+  html.push(' data-performance-view><div style="background:#e8edf2;padding:6px"><strong>PerformanceMonitor</strong> · ',
+    german ? "Keine Archivdaten geladen" : "No archive data loaded", "</div>");
+  for (const [label, value] of [[german ? "Anlagen" : "Equipment", names(control.equipment)], ["KPI", names(control.kpis)]]) {
+    html.push('<div style="padding:6px;border-bottom:1px solid #dce1e6"><strong>', label!, "</strong><br>", escapeHtml(value || "—"), "</div>");
+  }
+  for (const frame of control.timeframes) {
+    if (frame.visible === false) continue;
+    html.push('<div style="padding:6px">', escapeHtml([frame.name, performanceRange(frame, locale)].filter(Boolean).join(" · ")), "</div>");
+  }
+  if (control.performanceStatusVisible) {
+    const texts = control.performanceStatusElements?.filter(panel => panel.visible !== false)
+      .map(panel => panel.text?.getText(locale)).filter(Boolean);
+    if (texts?.length) html.push('<div role="status" style="margin-top:auto;background:#edf1f4;padding:5px">',
+      escapeHtml(texts.join(" · ")), "</div>");
+  }
+  html.push("</div>");
+  return true;
 }
 
 function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl, context: HmiHtmlConvertContext): void {
@@ -3737,7 +3793,11 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
         case "ConnectionState": html.push(status); break;
         case "QueryError": if (!rows?.length) html.push(status); break;
         case "TimeBase": html.push("UTC"); break;
-        case "Text": html.push(escapeHtml(panel.text?.getText(culture) ?? "")); break;
+        case "Text": {
+          const live = performancePanels(control).find(element => element.name === panel.name);
+          html.push(escapeHtml((live?.text ?? panel.text)?.getText(culture) ?? ""));
+          break;
+        }
       }
       html.push("</span>");
     }

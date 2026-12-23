@@ -51,6 +51,8 @@ export interface HmiPerformanceGanttTimeframe {
   end?: string | undefined;
   length?: number | undefined;
   lengthUnit?: number | undefined;
+  inPast?: number | undefined;
+  inPastUnit?: number | undefined;
 }
 
 export interface HmiPerformanceGanttVisibility {

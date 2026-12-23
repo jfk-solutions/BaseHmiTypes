@@ -33,7 +33,8 @@ public sealed record HmiPerformanceGanttItem(
     string Name, string? DisplayName, bool? Visible, string? Tooltip = null, HmiColor? BackgroundColor = null, HmiColor? ForegroundColor = null);
 
 public sealed record HmiPerformanceGanttTimeframe(
-    string Name, bool? Visible, int? Mode, string? Begin, string? End, int? Length, int? LengthUnit);
+    string Name, bool? Visible, int? Mode, string? Begin, string? End, int? Length, int? LengthUnit,
+    int? InPast = null, int? InPastUnit = null);
 
 public sealed record HmiPerformanceGanttVisibility(string Equipment, string Operand, int? IndicatorType, bool Visible);
 
