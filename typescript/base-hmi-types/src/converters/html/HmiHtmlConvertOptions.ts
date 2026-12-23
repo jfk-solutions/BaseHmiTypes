@@ -36,6 +36,7 @@ export class HmiHtmlConvertOptions {
         openViewer?: boolean;
         diagramSvg?: string;
     } | undefined;
+    simulatedWidgetEvents?: (widget: import("../../screens/base/HmiCustomWidgetContainer.js").HmiCustomWidgetContainer) => Promise<ReadonlyMap<string, string>>;
     scriptTrace?: () => readonly string[];
     alarmSnapshot?: (control: HmiAlarmControl | HmiAlarmLineControl) => HmiAlarmDisplayData | undefined;
     /**

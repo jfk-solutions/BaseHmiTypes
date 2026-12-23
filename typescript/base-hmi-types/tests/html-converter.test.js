@@ -2888,6 +2888,26 @@ test("HTML converter renders an empty custom widget preview", async () => {
   assert.match(html, /<span aria-hidden="true">External application<\/span>/);
 });
 
+test("Custom widget simulation renders only supplied events as escaped text", async () => {
+  const screen = new HmiScreen();
+  const layer = new HmiLayer();
+  const widget = new HmiCustomWidgetContainer();
+  widget.name = "<Demo>";
+  layer.items.push(widget);
+  screen.layers.push(layer);
+  const html = await new HmiScreenToHtmlConverter().convertAsync(screen, undefined, {
+    cultureLcid: 1031,
+    simulatedWidgetEvents: async item => {
+      assert.equal(item, widget);
+      return new Map([['A" onclick="alert(1)', '<script>bad()</script>']]);
+    },
+  });
+  assert.match(html, /Ereignis simulieren/);
+  assert.match(html, /data-widget-event="A&quot; onclick=&quot;alert\(1\)"/);
+  assert.match(html, /&lt;Demo&gt;/);
+  assert.doesNotMatch(html, /<script>bad| onclick="alert/);
+});
+
 test("HTML converter renders hosted application window chrome", async () => {
   const screen = new HmiScreen();
   screen.name = "Main";

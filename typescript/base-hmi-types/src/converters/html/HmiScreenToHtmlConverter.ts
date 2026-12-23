@@ -783,8 +783,20 @@ export class HmiScreenToHtmlConverter {
       const output = context.options.scriptTrace().map(message => escapeHtml(message)).join("");
       html.push('<pre class="hmi-script-trace" role="log" style="flex: 1 1 auto; min-height: 0; height: 100%; overflow: auto; margin: 0; padding: 4px; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; color: #141414; background: white; font: 13px/1.35 monospace;">',
         output, "</pre>");
-    } else if (isEmptyCustomWidget && !hasWindowChrome)
-      html.push(`<span aria-hidden="true">${escapeHtml(container.name ?? "")}</span>`);
+    } else if (isEmptyCustomWidget && !hasWindowChrome) {
+      const events = await context.options.simulatedWidgetEvents?.(customWidget!);
+      if (events?.size) {
+        const label = context.options.cultureLcid === 1031 ? "Ereignis simulieren" : "Simulate event";
+        html.push('<div style="max-width:100%;max-height:100%;overflow:auto;box-sizing:border-box;padding:16px;background:#fff;color:#203530;border:1px solid #ccd8d4;border-radius:8px;font:16px/1.5 system-ui">',
+          '<strong>', escapeHtml(container.name ?? ""), '</strong><div style="margin:4px 0 12px">', label, '</div>');
+        for (const [name, description] of events) {
+          html.push('<button type="button" style="display:block;width:100%;padding:8px 12px;margin:6px 0;text-align:left;background:#edf5f1;color:#154b38;border:1px solid #9abaa9;border-radius:5px;font:inherit;cursor:pointer"');
+          appendAttribute(html, "data-widget-event", name);
+          html.push('>', escapeHtml(name), description ? ' · ' + escapeHtml(description) : '', '</button>');
+        }
+        html.push('</div>');
+      } else html.push(`<span aria-hidden="true">${escapeHtml(container.name ?? "")}</span>`);
+    }
     else if (isEmptyCustomWidget)
       html.push(`<div class="hmi-hosted-window-content" style="flex: 1 1 auto; display: grid; place-items: center; min-height: 0; overflow: hidden;">${escapeHtml(getHostedWindowTitle(customWidget!))}</div>`);
     if (container instanceof HmiLayoutContainerBase && container.childCoordinateSpace === HmiChildCoordinateSpace.ScreenAbsolute) {
