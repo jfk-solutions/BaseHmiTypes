@@ -5235,6 +5235,9 @@ function appendAlarmToolbar(html: string[], alarmControl: HmiAlarmControl, conte
         appendAttribute(html, "data-button-type", button.type);
         const help = button.controlId === 1 && button.sourceType === "ShowHelp" && button.customActionId === undefined;
         if (help) appendAttribute(html, "data-control-help", "true");
+        if (button.customActionId === undefined && ((button.controlId === 33 && button.sourceType === "ShowAttachDBDialog") ||
+            (button.controlId === 34 && button.sourceType === "DetachDBDialog")))
+          appendAttribute(html, "data-alarm-backup", String(button.controlId));
         if (button.type === HmiAlarmToolbarButtonType.Unknown && Number.isInteger(button.customActionId) &&
             alarmControl.events.some(e => e.eventName === "ToolbarButtonClicked") &&
             alarmControl.toolbarButtons.filter(b => b.customActionId === button.customActionId).length === 1)
