@@ -1021,9 +1021,10 @@ export class HmiScreenToHtmlConverter {
     const screenId = getStaticValue(screenWindow.screenId);
     const screenName = getStaticValue(screenWindow.screenName);
     const fallbackName = screenWindow.allowScreenNameFallback === false ? undefined : screenName;
-    const resolved = context.options.screenWindowResolver
+    const runtime = await context.options.screenWindowRuntime?.(screenWindow, signal);
+    const resolved = runtime?.screen ?? (context.options.screenWindowResolver
       ? await context.options.screenWindowResolver(screenWindow, signal)
-      : await resolveScreenWindowTarget(project, screenStack, screenId, fallbackName, signal);
+      : await resolveScreenWindowTarget(project, screenStack, screenId, fallbackName, signal));
     if (resolved === undefined && screenWindow.hideWhenScreenUnconfigured && !screenId?.trim() && !screenName?.trim()) {
       return;
     }
@@ -1047,12 +1048,15 @@ export class HmiScreenToHtmlConverter {
         html.push(escapeHtml(screenName ?? screenId ?? ""));
         html.push("</div>");
       }
-    } else if (isScreenInStack(resolved, screenStack, project)) {
+    } else if (!runtime && isScreenInStack(resolved, screenStack, project)) {
       html.push("<div");
       appendAttribute(html, "class", context.options.missingScreenPlaceholderCssClass);
       html.push(">Recursive screen reference</div>");
     } else {
-      const childContext = context.withTagPrefix(resolveTagSnapshotValue(screenWindow.screenTagPrefix, context,
+      const childContext = runtime ? new HmiHtmlConvertContext(runtime.options,
+        new HmiEffectivePropertyResolver(resolveDefaultProfile(runtime.project)), 0, 0, undefined, undefined,
+        new HmiHtmlReferenceResolver(runtime.project, runtime.options, runtime.modelsByKey))
+        : context.withTagPrefix(resolveTagSnapshotValue(screenWindow.screenTagPrefix, context,
         value => typeof value === "string" ? value : undefined));
       const contentStyle = createScreenWindowContentStyle(screenWindow, resolved, context);
       if (contentStyle !== undefined) {
@@ -1064,10 +1068,10 @@ export class HmiScreenToHtmlConverter {
       }
       html.push(await this.convertCoreAsync(
           resolved,
-          project,
+          runtime?.project ?? project,
           childContext,
           false,
-          screenStack,
+          runtime ? new Set<HmiScreenBase>() : screenStack,
           `${key}/subscreen`,
           includeInspectionAttributes,
           signal,

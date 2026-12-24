@@ -15,6 +15,13 @@ export class HmiHtmlConvertOptions {
       {text:string;part:string;initial:string} | undefined;
     /** Optional instance-aware resolution. An undefined result suppresses project fallback. */
     templateResolver?: (screen: HmiScreenBase, signal?: AbortSignal) => Promise<HmiScreenBase | undefined>;
+    /** Separate rendering context for a window hosted by another runtime. */
+    screenWindowRuntime?: (window: HmiScreenWindow, signal?: AbortSignal) => Promise<{
+      screen: HmiScreenBase;
+      project: import("../../projects/IHmiProject.js").IHmiProject;
+      options: HmiHtmlConvertOptions;
+      modelsByKey: Map<string, object>;
+    } | undefined>;
     screenWindowResolver?: (window: HmiScreenWindow, signal?: AbortSignal) => Promise<HmiScreenBase | undefined>;
     faceplateResolver?: (container: HmiFaceplateContainer, signal?: AbortSignal) => Promise<HmiFaceplateType | undefined>;
     /** Observes actual renderer dispatch, not per-property support. */

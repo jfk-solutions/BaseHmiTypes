@@ -895,6 +895,29 @@ test("tag binding retains selected metadata property", () => {
   assert.equal(property.propertyName, "EngineeringUnits");
 });
 
+test("embedded runtime owns its models and resolves its own nested windows even with identical root ids", async () => {
+  const local = createScreen("start", "Home"), remote = createScreen("start", "Home");
+  const content = createScreen("page", "Details");
+  const slot = Object.assign(new HmiScreenWindow(), {name:"Target", screenDeviceId:"remote"});
+  const inner = Object.assign(new HmiScreenWindow(), {name:"Inner", screenId:staticProperty("page")});
+  const button = Object.assign(new HmiButton(), {name:"RemoteButton"});
+  local.layers[0].items.push(slot);
+  remote.layers[0].items.push(inner);
+  content.layers[0].items.push(button);
+  const remoteModels = new Map();
+  const result = await new HmiScreenToHtmlConverter().convertRuntimeAsync(local, undefined, {
+    screenWindowResolver: () => assert.fail("local lookup for foreign picture"),
+    screenWindowRuntime: async window => {
+      assert.equal(window, slot);
+      return {screen:remote, project:{info:{},getScreen:async id => id === "page" ? content : undefined},
+        options:{}, modelsByKey:remoteModels};
+    },
+  });
+  assert.match(result.html,/RemoteButton/);
+  assert.ok(![...result.modelsByKey.values()].includes(button));
+  assert.ok([...remoteModels].some(([key,item]) => item === button && key.includes("/subscreen/")));
+});
+
 function createScreen(id, name) {
   const screen = new HmiScreen();
   screen.id = id;
