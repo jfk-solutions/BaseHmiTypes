@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HmiPerformanceGanttControl,HmiOcxControl,HmiLayer,HmiScreen,HmiScreenToHtmlConverter,HmiHtmlConvertOptions} from '../dist/index.js';
+import {HmiOnlineTableControl,HmiPerformanceGanttControl,HmiOcxControl,HmiLayer,HmiScreen,HmiScreenToHtmlConverter,HmiHtmlConvertOptions} from '../dist/index.js';
 
 async function render(formula, pairs = 20) {
   const screen = new HmiScreen(), layer = new HmiLayer();
@@ -19,8 +19,9 @@ async function render(formula, pairs = 20) {
   return new HmiScreenToHtmlConverter().convertAsync(screen,undefined,options);
 }
 
-test('timeline archive actions require configured range sources and an active provider',async()=>{
-  const screen=new HmiScreen(), layer=new HmiLayer(), chart=new HmiPerformanceGanttControl();
+for (const Control of [HmiPerformanceGanttControl,HmiOnlineTableControl])
+test(Control.name+' archive actions require configured range sources and an active provider',async()=>{
+  const screen=new HmiScreen(), layer=new HmiLayer(), chart=new Control();
   layer.items.push(chart);
   screen.layers.push(layer);
   const options=new HmiHtmlConvertOptions();

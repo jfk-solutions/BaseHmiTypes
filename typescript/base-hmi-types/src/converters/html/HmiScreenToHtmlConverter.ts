@@ -3418,17 +3418,7 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
   html.push("<div");
   appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:hidden;");
   html.push(" data-performance-gantt>");
-  const history = context.options.performanceHistory;
-  if (history && control.timeRanges?.length) {
-    html.push('<div style="display:flex;align-items:center;gap:6px;flex:none;padding:4px 6px;flex-wrap:wrap">',
-      '<button type="button" data-trend-backup="24">', culture === 1031 ? "Archiv laden…" : "Attach archive…", '</button>');
-    if (history.attached) html.push('<button type="button" data-trend-backup="25">',
-      culture === 1031 ? "Archiv entfernen…" : "Detach archive…", '</button>',
-      '<span data-performance-range-preview>', culture === 1031
-        ? "Archivvorschau · offene Grenzbereiche · relative Zeiträume ab Archivende"
-        : "Archive preview · exclusive limits · relative periods anchored at archive end", '</span>');
-    html.push('</div>');
-  }
+  appendTimerArchiveActions(html, control, context);
   appendPerformanceSelection(html, control, culture);
   if (flag(control.showTitle))
     html.push('<div style="flex:none;padding:2px 6px;">', escapeHtml(control.caption?.getText(culture) ?? control.name ?? ""), "</div>");
@@ -3764,6 +3754,21 @@ function appendPerformanceView(html: string[], control: HmiOcxControl & Performa
   return true;
 }
 
+function appendTimerArchiveActions(html: string[], control: HmiOnlineTableControl | HmiPerformanceGanttControl, context: HmiHtmlConvertContext): void {
+  const culture = context.options.cultureLcid;
+  const history = context.options.performanceHistory;
+  if (history && "timeRanges" in control && Array.isArray(control.timeRanges) && control.timeRanges.length) {
+    html.push('<div style="display:flex;align-items:center;gap:6px;flex:none;padding:4px 6px;flex-wrap:wrap">',
+      '<button type="button" data-trend-backup="24">', culture === 1031 ? "Archiv laden…" : "Attach archive…", '</button>');
+    if (history.attached) html.push('<button type="button" data-trend-backup="25">',
+      culture === 1031 ? "Archiv entfernen…" : "Detach archive…", '</button>',
+      '<span data-performance-range-preview>', culture === 1031
+        ? "Archivvorschau · nur Zeitgeber mit offenen Grenzen · relative Zeiträume ab Archivende"
+        : "Archive preview · timers with exclusive limits only · relative periods anchored at archive end", '</span>');
+    html.push('</div>');
+  }
+}
+
 function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl, context: HmiHtmlConvertContext): void {
   const culture = context.options.cultureLcid;
   const flag = (property: HmiProperty<boolean> | undefined) => resolveStaticValue(property, context, tryConvertFaceplateBooleanValue);
@@ -3843,6 +3848,7 @@ function appendOnlineTableControl(html: string[], control: HmiOnlineTableControl
     appendStaticBooleanValueAttribute(html, "data-export-file-name-changeable", control.exportFileNameChangeable);
   }
   html.push(">");
+  appendTimerArchiveActions(html, control, context);
   appendPerformanceSelection(html, control, culture);
   if (flag(control.showTitle) === true)
     html.push('<div data-online-table-title style="flex:none;padding:2px 4px;">',
