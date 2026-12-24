@@ -10,6 +10,8 @@ export interface HmiPropertyBindingSettings {
     useIndirectAddressing?: boolean;
     /** The referenced resource list, when the property is bound to one. */
     resourceList?: string;
+    /** Exact library content ID for a versioned graphic list. */
+    graphicListId?: string;
     valueConverter?: HmiValueConverter;
 }
 export interface HmiValueMappingTable {

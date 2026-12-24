@@ -15,6 +15,8 @@ public sealed class HmiPropertyBindingSettings
     public bool? UseIndirectAddressing { get; set; }
     /// <summary>The referenced resource list, when the property is bound to one.</summary>
     public string? ResourceList { get; set; }
+    /// <summary>Exact library content ID for a versioned graphic list.</summary>
+    public string? GraphicListId { get; set; }
     public HmiValueConverter? ValueConverter { get; set; }
 }
 
