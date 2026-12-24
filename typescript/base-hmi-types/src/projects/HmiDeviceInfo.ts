@@ -12,6 +12,8 @@ export class HmiDeviceInfo {
   deviceType?: string;
   frame?: HmiDeviceFrame;
   frameLedRouting?: HmiDeviceFrameLedRouting;
+  /** Device palette entries retain their native one-based index and unsigned ARGB value. */
+  defaultColorPalette?: readonly { index: number; name: string; argb: number }[];
   startScreenId?: string;
   /** Ordered inclusive ranges driving the primary screen window. */
   rootScreenMapping?: {
