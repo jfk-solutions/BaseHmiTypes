@@ -824,6 +824,34 @@ test("inspectable HMI conversion keeps model and rendered hierarchy aligned", as
   assert.doesNotMatch(result.html, /data-hmi-node-key="screen\/layer:0\/item:1"/);
 });
 
+test("runtime marks only the specific objects with right-button events, including release alone", async () => {
+  const screen = createScreen("main", "Main");
+  const group = new HmiGroup();
+  group.name = "Group";
+  screen.layers[0].items.push(group);
+  const cases = [
+    ["DownOnly", ["RButtonDown"], true],
+    ["UpOnly", ["RButtonUp"], true],
+    ["Both", ["OnRButtonDown", "OnRButtonUp"], true],
+    ["Dynamic", ["Dyn.ReleaseRight.Scripting#"], true],
+    ["LeftOnly", ["LButtonDown", "LButtonUp", "Click"], false],
+    ["Unconfigured", [], false],
+  ];
+  for (const [name, events] of cases) {
+    const item = name === "UpOnly" ? createRectangle(name) : new HmiButton();
+    item.name = name;
+    for (const eventName of events) item.events.push({ eventName });
+    group.items.push(item);
+  }
+  const { html } = await new HmiScreenToHtmlConverter().convertRuntimeAsync(screen);
+  for (const [name, , expected] of cases) {
+    const tag = html.match(new RegExp(`<[^>]* id="${name}"[^>]*>`))?.[0];
+    assert.ok(tag?.includes("data-hmi-node-key="), name);
+    assert.equal(tag.includes('data-hmi-right-button="true"'), expected, name);
+  }
+  assert.equal(html.match(/data-hmi-right-button="true"/g)?.length, 4);
+});
+
 test("property inspection separates fallback values and dynamic bindings", () => {
   const tag = tagProperty("Motor.Speed", 42);
   tag.triggers.push({

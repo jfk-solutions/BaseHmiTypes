@@ -7080,7 +7080,7 @@ function appendRectangle(html: string[], rectangle: HmiRectangle, context: HmiHt
   appendStaticAttribute(html, "tabindex", rectangle.tabIndex);
   appendAttribute(html, "data-hmi-security-code", rectangle.securityCode);
   appendDisabledAttribute(html, rectangle, context);
-  appendAttribute(html, "data-hmi-node-key", context.nodeKey);
+  appendRuntimeKey(html, rectangle, context);
   html.push(" style=\"position: absolute;");
   appendPosition(html, rectangle, context);
   appendDisabledStyle(html, rectangle, context);
@@ -7620,7 +7620,7 @@ function appendSymbolLibraryAttributes(
   appendStaticAttribute(html, "tabindex", symbolLibraryControl.tabIndex);
   appendAttribute(html, "data-hmi-security-code", symbolLibraryControl.securityCode);
   appendDisabledAttribute(html, symbolLibraryControl, context);
-  appendAttribute(html, "data-hmi-node-key", context.nodeKey);
+  appendRuntimeKey(html, symbolLibraryControl, context);
   appendAttribute(html, "data-hmi-symbol-id", symbolLibraryControl.symbolId);
   appendAttribute(html, "data-hmi-symbol-appearance", formatAttributeValue(getStaticValue(symbolLibraryControl.symbolAppearance)));
   appendAttribute(html, "data-hmi-fill-color-mode", formatAttributeValue(getStaticValue(symbolLibraryControl.fillColorMode)));
@@ -8975,6 +8975,14 @@ function appendDiv(
   html.push("</div>");
 }
 
+function appendRuntimeKey(html: string[], item: HmiScreenItemBase, context: HmiHtmlConvertContext): void {
+  appendAttribute(html, "data-hmi-node-key", context.nodeKey);
+  if (context.nodeKey && item.events?.some(event =>
+    /^(?:pressright|releaseright|(?:on)?rbutton(?:down|up))$/i.test(event.eventName.replace(/^Dyn\.(.*)\.Scripting#$/, "$1")))) {
+    appendAttribute(html, "data-hmi-right-button", "true");
+  }
+}
+
 function appendCommonAttributes(
   html: string[],
   item: HmiScreenItemBase,
@@ -9008,7 +9016,7 @@ function appendCommonAttributes(
   }
   appendDisabledAttribute(html, item, context);
   if (includeInteractionAttributes) appendHotKeyAttributes(html, item);
-  appendAttribute(html, "data-hmi-node-key", context.nodeKey);
+  appendRuntimeKey(html, item, context);
   html.push(" style=\"position: absolute;");
   appendPosition(html, item, context);
   appendAdaptBorderToContentStyle(html, item);
@@ -9064,7 +9072,7 @@ function appendSymbolAttributes(html: string[], symbolContainer: HmiSymbolContai
   appendStaticAttribute(html, "tabindex", symbolContainer.tabIndex);
   appendAttribute(html, "data-hmi-security-code", symbolContainer.securityCode);
   appendDisabledAttribute(html, symbolContainer, context);
-  appendAttribute(html, "data-hmi-node-key", context.nodeKey);
+  appendRuntimeKey(html, symbolContainer, context);
   appendAttribute(html, "data-hmi-fill-color-mode", getStaticValue(symbolContainer.fillColorMode));
   appendAttribute(html, "data-hmi-flip", getStaticValue(symbolContainer.flip));
   html.push(" style=\"position: absolute; overflow: hidden;");
