@@ -1040,6 +1040,30 @@ public class HmiScreenToHtmlConverterTests
     }
 
     [TestMethod]
+    public async Task ConvertAsync_RendersLocalizedPlainTitlesAndKeepsFormattedCaptions()
+    {
+        var tooltip = HmiMultilingualText.FromText("Return", 1033);
+        tooltip.Texts[1031] = "Zurück <5> & \"Stop\"";
+        tooltip.FormattedTexts[1031] = "<body><p>Zurück &lt;5&gt; &amp; \"Stop\"</p></body>";
+        var caption = HmiMultilingualText.FromText("Show", 1033);
+        caption.FormattedTexts[1031] = "<body><p><b>Öffnen</b> &amp; lesen</p></body>";
+        var shapeTitle = new HmiMultilingualText();
+        shapeTitle.FormattedTexts[1031] = "<body><p>Linie<br/>A &amp; B</p><p>Ende</p></body>";
+        var screen = new HmiScreen { Width = 320, Height = 240 };
+        var layer = new HmiLayer();
+        layer.Items.Add(new HmiButton { Name = "Open", Text = caption, ToolTipText = tooltip, Width = 100, Height = 30 });
+        layer.Items.Add(new HmiCircle { Name = "Circle", Radius = 10, ToolTipText = shapeTitle });
+        screen.Layers.Add(layer);
+
+        var html = await new HmiScreenToHtmlConverter().ConvertAsync(screen, options: new() { CultureLcid = 1031 });
+        StringAssert.Contains(html, "title=\"" + System.Net.WebUtility.HtmlEncode(tooltip.Texts[1031]) + "\"");
+        StringAssert.Contains(html, "aria-label=\"" + System.Net.WebUtility.HtmlEncode("Öffnen & lesen") + "\"");
+        StringAssert.Contains(html, "<p><b>Öffnen</b> &amp; lesen</p>");
+        StringAssert.Contains(html, "<title>Linie\nA &amp; B\nEnde</title>");
+        Assert.IsFalse(html.Contains("title=\"&lt;p&gt;"));
+    }
+
+    [TestMethod]
     public async Task ConvertAsync_RendersItemTabIndex()
     {
         var rectangle = new HmiRectangle

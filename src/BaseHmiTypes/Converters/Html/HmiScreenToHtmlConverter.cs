@@ -1344,7 +1344,7 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "xmlns", "http://www.w3.org/2000/svg");
         AppendAttribute(html, "overflow", "visible");
         html.Append(">");
-        var tooltip = item.ToolTipText.GetStaticValue()?.GetDisplayText(context.CultureInfo);
+        var tooltip = item.ToolTipText.GetStaticValue()?.GetPlainText(context.CultureInfo);
         if (!string.IsNullOrEmpty(tooltip))
             html.Append("<title>").Append(WebUtility.HtmlEncode(tooltip)).Append("</title>");
     }
@@ -1986,7 +1986,7 @@ public partial class HmiScreenToHtmlConverter
             ?? ResolveStaticValue(button.Text, context);
         html.Append("<button");
         AppendCommonAttributes(html, button, context, additionalStyle: CreateButtonStyle(button, state, context) + (mode == HmiButtonType.Invisible ? "background: transparent !important; border: 0 !important; box-shadow: none !important;" : ""));
-        AppendAttribute(html, "aria-label", caption?.GetDisplayText(context.CultureInfo));
+        AppendAttribute(html, "aria-label", caption?.GetPlainText(context.CultureInfo));
         if (button.Toggle is not null && ResolveStaticValue(button.Toggle, context))
             AppendAttribute(html, "aria-pressed", ResolveStaticValue(button.Pressed, context) ? "true" : "false");
         var enabled = button.Enabled is null || ResolveStaticValue(button.Enabled, context);
@@ -4827,7 +4827,7 @@ public partial class HmiScreenToHtmlConverter
                     AppendAttribute(html, "data-active", ResolvePropertyPreview(button.Active, context));
                     AppendAttribute(html, "data-enabled", ResolvePropertyPreview(button.Enabled, context));
                     if (alarmControl.ShowToolbarTooltips is null || ResolveStaticValue(alarmControl.ShowToolbarTooltips, context))
-                        AppendAttribute(html, "title", button.Tooltip?.GetDisplayText(context.CultureInfo));
+                        AppendAttribute(html, "title", button.Tooltip?.GetPlainText(context.CultureInfo));
                     html.Append('>').Append(WebUtility.HtmlEncode(button.Caption?.GetDisplayText(context.CultureInfo) ?? (help ? button.Tooltip?.GetDisplayText(context.CultureInfo) ?? "?" : button.SourceType ?? button.Type.ToString()))).Append("</button>");
                 }
             }
@@ -8058,7 +8058,7 @@ public partial class HmiScreenToHtmlConverter
         if (value == null)
             return;
 
-        AppendAttribute(html, name, value.GetDisplayText(context.CultureInfo));
+        AppendAttribute(html, name, name == "title" ? value.GetPlainText(context.CultureInfo) : value.GetDisplayText(context.CultureInfo));
     }
 
     private static void AppendStaticAttribute<T>(StringBuilder html, string name, HmiProperty<T>? property)

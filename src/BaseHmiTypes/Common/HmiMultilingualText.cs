@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -48,6 +50,18 @@ public sealed class HmiMultilingualText
     public string GetFormattedTextBody(CultureInfo? cultureInfo)
     {
         return ExtractFormattedTextBody(GetFormattedText(cultureInfo));
+    }
+
+    // Attribute and SVG titles are text-only. Preserve literal angle brackets
+    // in the native plain translation and flatten only formatted content.
+    internal string GetPlainText(CultureInfo? cultureInfo)
+    {
+        var plain = GetText(cultureInfo);
+        if (FormattedTexts.Count == 0) return plain;
+        var formattedOnly = cultureInfo != null && FormattedTexts.ContainsKey(cultureInfo.LCID) && !Texts.ContainsKey(cultureInfo.LCID);
+        if (plain.Length != 0 && !formattedOnly) return plain;
+        var body = Regex.Replace(GetFormattedTextBody(cultureInfo), @"<br\s*/?>|</p\s*>", "\n", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return WebUtility.HtmlDecode(Regex.Replace(body, "<[^<>]*>", "")).Trim();
     }
 
     public IReadOnlyList<HmiTextPart> GetParts(CultureInfo? cultureInfo)
