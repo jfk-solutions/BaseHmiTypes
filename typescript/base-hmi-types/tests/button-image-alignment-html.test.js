@@ -10,3 +10,25 @@ for(const [xi,x] of xs.entries())for(const [yi,y] of ys.entries())for(const tagg
     assert.ok(content.includes('data-image-horizontal="'+names[xi]+'"'));assert.ok(content.includes('data-image-vertical="'+names[yi]+'"'));assert.ok(content.includes("justify-items: "+names[xi]+";align-items: "+names[yi]+";"));assert.ok(content.includes("picture.svg"));assert.ok(content.includes("Start"));
   });
 }
+
+test("aligned inline vectors fit the button unless an explicit stretch mode overrides sizing", async () => {
+  const button = Object.assign(new HmiButton(), {
+    name: "Icon", mode: staticProperty(HmiButtonType.GraphicAndText),
+    imageHorizontalAlignment: staticProperty(HmiHorizontalAlignment.Center),
+    imageVerticalAlignment: staticProperty(HmiVerticalAlignment.Center),
+    text: staticProperty(HmiMultilingualText.fromText("Start")),
+  });
+  const screen = new HmiScreen(), layer = new HmiLayer();
+  layer.items.push(button);
+  screen.layers.push(layer);
+  async function render(uri) {
+    button.image = staticProperty({uri, kind: HmiImageSourceKind.Uri});
+    const html = await new HmiScreenToHtmlConverter().convertAsync(screen);
+    return html.match(/<button id="Icon"[^>]*>.*?(<img [^>]+>)/u)?.[1] ?? "";
+  }
+  const svg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="770" height="464"/>');
+  assert.match(await render(svg), /max-width: 100%; max-height: 100%; object-fit: contain/);
+  assert.match(await render("picture.png"), /width: auto; height: auto; display: block; object-fit: fill/);
+  button.graphicStretchMode = staticProperty(0);
+  assert.match(await render(svg), /object-fit: none/);
+});

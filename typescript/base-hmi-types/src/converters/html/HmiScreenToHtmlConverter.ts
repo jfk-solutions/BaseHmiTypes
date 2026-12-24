@@ -7684,7 +7684,10 @@ function appendInnerImage(html: string[], uri: string, grayscale = false, presse
   html.push("<img");
   appendImageSource(html, uri, imageKey);
   html.push(naturalSize ? ' style="width: auto; height: auto; display: block;' : ' style="width: 100%; height: 100%; display: block;');
-  const fit = stretchMode === 0 ? "none" : stretchMode === 2 ? "contain" : stretchMode === 3 ? "cover" : "fill";
+  // A converted metafile's SVG canvas can be much larger than its button.
+  const limitVector = naturalSize && stretchMode == null && /^data:image\/svg\+xml[;,]/i.test(uri);
+  if (limitVector) html.push(" max-width: 100%; max-height: 100%;");
+  const fit = limitVector ? "contain" : stretchMode === 0 ? "none" : stretchMode === 2 ? "contain" : stretchMode === 3 ? "cover" : "fill";
   html.push(` object-fit: ${fit}; object-position: center;`);
   if (grayscale) {
     html.push(" filter: grayscale(1);");

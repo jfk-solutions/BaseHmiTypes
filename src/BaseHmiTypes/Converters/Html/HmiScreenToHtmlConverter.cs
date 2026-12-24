@@ -6821,7 +6821,12 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<img");
         AppendImageSource(html, uri, FormatImageColorKey(imageKey));
         html.Append(naturalSize ? " style=\"width: auto; height: auto; display: block;" : " style=\"width: 100%; height: 100%; display: block;");
-        var fit = stretchMode switch { 0 => "none", 2 => "contain", 3 => "cover", _ => "fill" };
+        // A converted metafile's SVG canvas can be much larger than its button.
+        const string svg = "data:image/svg+xml";
+        var limitVector = naturalSize && stretchMode is null && uri.Length > svg.Length
+            && uri.StartsWith(svg, StringComparison.OrdinalIgnoreCase) && uri[svg.Length] is ';' or ',';
+        if (limitVector) html.Append(" max-width: 100%; max-height: 100%;");
+        var fit = limitVector ? "contain" : stretchMode switch { 0 => "none", 2 => "contain", 3 => "cover", _ => "fill" };
         html.Append(" object-fit: ").Append(fit).Append("; object-position: center;");
         if (grayscale)
             html.Append(" filter: grayscale(1);");
