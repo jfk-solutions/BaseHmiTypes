@@ -47,3 +47,30 @@ test('point-only pens show every sample once while line markers remain spaced', 
   draw(1);
   assert.equal(group(1).match(/<circle /gu).length, 1);
 });
+
+test('archive breaks split fills and lines and prevent ruler interpolation across missing time', () => {
+  const control = new HmiTrendControl();
+  const pens = [{number:1,minimum:0,maximum:10,fill:true,lineType:1}];
+  const data = {from:0,to:1000,series:[{number:1,points:[
+    {time:0,value:0},{time:100,value:1},{time:900,value:9,breakBefore:true},{time:1000,value:10}
+  ]}]};
+  control.setAttribute('pens',JSON.stringify(pens));
+  control.setAttribute('runtime-data',JSON.stringify(data));
+  control.connectedCallback();
+  const html = control.shadowRoot.innerHTML;
+  assert.match(html,/points="0,100 10,90"/);
+  assert.match(html,/points="90,10 100,0"/);
+  assert.doesNotMatch(html,/10,90 90,10/);
+  control.root.querySelectorAll = () => [];
+  const at = time => {
+    control.rulerInput = {data,pens,time};
+    return control.readCompanionRows(0)[0].values[7];
+  };
+  assert.equal(at(500),undefined);
+  assert.equal(at(900),9);
+  assert.equal(at(950),9.5);
+  pens[0].lineType=2;
+  assert.equal(at(500),undefined);
+  assert.equal(at(900),9);
+  assert.equal(at(950),9);
+});

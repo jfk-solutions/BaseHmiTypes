@@ -33,3 +33,15 @@ test("bad and missing records break the line and repeated timestamps use the las
   assert.equal(result.maximumTime, 3000);
   assert.deepEqual(summarizeTrendSamples(points, 5100, 6000), { count: 0 });
 });
+
+test('archive gaps exclude duration but preserve both boundary measurements', () => {
+  const points = [{time:0,value:1},{time:1000,value:3},
+    {time:994000,value:5,quality:'uncertain',breakBefore:true},{time:995000,value:7}];
+  const result = summarizeTrendSamples(points,0,995000);
+  assert.equal(result.count,4);
+  assert.equal(result.mean,4);
+  assert.equal(result.weightedMean,3);
+  assert.equal(result.integral,8);
+  assert.equal(summarizeTrendSamples(points,0,995000,2).integral,6);
+  assert.deepEqual(summarizeTrendSamples(points,2000,993000),{count:0});
+});

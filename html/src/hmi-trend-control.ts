@@ -155,14 +155,14 @@ interface NumericXAxis {
 
 interface RuntimeTrendData {
   backup?: {from:number;to:number;window?:RuntimeTrendData};
-  series: {number: number; points: {time: number; value: number | null; quality?: string}[]}[];
+  series: {number: number; points: {time: number; value: number | null; quality?: string; breakBefore?: boolean}[]}[];
   from: number; to: number; ruler?: number; rulerEnabled?: boolean;
   selectionMode?: string; statisticsArea?: number[]; statisticsEnabled?: boolean; running?: boolean;
   zoomY?: [number, number]; zoomReference?: { from: number; to: number }; zoomSelecting?: TrendZoomMode;
   measurementPoints?: number;
   measurementProgress?: { available: number; requested: number };
 }
-interface FunctionTrendPoint { x: number | null; y: number | null; quality?: string }
+interface FunctionTrendPoint { x: number | null; y: number | null; quality?: string; breakBefore?: boolean }
 type FunctionTrendSamples = ReadonlyMap<number, readonly FunctionTrendPoint[]>;
 type TrendTimeSelection = { from: number; to: number } | { from: number; measurementPoints: number };
 export interface TrendCompanionFormat {
@@ -2598,6 +2598,7 @@ function parseFunctionTrendSamples(raw: string | null): FunctionTrendSamples | u
       samples.set(series.number, series.points.map((point: Partial<FunctionTrendPoint> | null) => ({
         x: typeof point?.x === "number" && Number.isFinite(point.x) ? point.x : null,
         y: typeof point?.y === "number" && Number.isFinite(point.y) ? point.y : null,
+        breakBefore: point?.breakBefore === true,
         quality: typeof point?.quality === "string" ? point.quality : undefined,
       })));
     }
@@ -2674,10 +2675,12 @@ function renderFunctionTrendPens(pens: readonly TrendPen[], axes: readonly Numer
     for (const point of samples.get(pen.number) ?? []) {
       const x = point.x === null ? NaN : project(point.x, axis.minimum, axis.maximum, axis.scaleType ?? 0);
       const y = point.y === null ? NaN : project(point.y, minY, maxY, yScale);
-      if (point.quality === "bad" || point.y === null || !Number.isFinite(x) || !Number.isFinite(y)) {
+      const invalid = point.quality === "bad" || point.y === null || !Number.isFinite(x) || !Number.isFinite(y);
+      if (invalid || point.breakBefore) {
         if (segment.length) segments.push(segment);
         segment = [];
-      } else {
+      }
+      if (!invalid && point.y !== null) {
         const projected = { x: flipped ? 100 - x : x, y: 100 - y, value: point.y, uncertain: point.quality === "uncertain" };
         segment.push(projected);
         zoomPoints?.push(projected);
@@ -3057,6 +3060,7 @@ function renderPens(
     const breaks: number[] = [0];
     const samples = runtime?.series.find(series => series.number === pen.number)?.points ?? [];
     if (runtime) for (const [index, point] of samples.entries()) {
+      if (point.breakBefore === true && breaks.at(-1) !== points.length) breaks.push(points.length);
       if (point.time < runtime.from || point.time > runtime.to) {
         // Keep the segment at either crop edge so the plot clips it at the boundary.
         if (!runtime.zoomY) continue;
@@ -3191,7 +3195,7 @@ function valueAtRuler(points: RuntimeTrendData["series"][number]["points"], time
   }
   if (!lower || lower.value === null || lower.quality === "bad") return undefined;
   if (lower.time === time) return lower.value;
-  if (!upper || upper.value === null || upper.quality === "bad") return undefined;
+  if (!upper || upper.breakBefore === true || upper.value === null || upper.quality === "bad") return undefined;
   if (lineType === 2) return lower.value;
   if (lineType !== 1) return undefined;
   const fraction = (time - lower.time) / (upper.time - lower.time);

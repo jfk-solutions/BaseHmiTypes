@@ -62,7 +62,7 @@ export class HmiHtmlConvertOptions {
     /** A supplied empty series is authoritative and disables preview waveforms. */
     trendSnapshot?: (control: HmiTrendControlBase) => {
         from: number; to: number; running: boolean;
-        series: readonly { number: number; points: readonly {time: number; value: number | null; quality?: string}[] }[];
+        series: readonly { number: number; points: readonly {time: number; value: number | null; quality?: string; breakBefore?: boolean}[] }[];
     } | undefined;
     /** Supplies paired samples keyed by trend number, in their original order. */
     functionTrendSeries?: (control: HmiFunctionTrendControl) => readonly HmiFunctionTrendSeries[] | undefined;
@@ -90,6 +90,8 @@ export interface HmiFunctionTrendPoint {
   x: number | null;
   y: number | null;
   quality?: string;
+  /** Start a new segment without dropping this measurement. */
+  breakBefore?: boolean;
 }
 
 export interface HmiPerformanceGanttSnapshot {

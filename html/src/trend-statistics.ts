@@ -2,6 +2,7 @@ interface TrendSample {
   time: number;
   value: number | null;
   quality?: string;
+  breakBefore?: boolean;
 }
 
 interface TrendStatistics {
@@ -65,6 +66,7 @@ export function summarizeTrendSamples(
   for (let index = 1; index < ordered.length; index++) {
     const left = ordered[index - 1]!;
     const right = ordered[index]!;
+    if (right.breakBefore === true) continue;
     const start = Math.max(from, left.time);
     const end = Math.min(to, right.time);
     if (end <= start || left.value === null || left.quality === "bad") continue;

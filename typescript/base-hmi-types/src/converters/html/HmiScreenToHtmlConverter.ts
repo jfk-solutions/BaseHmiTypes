@@ -8185,7 +8185,7 @@ function appendTrendControl(html: string[], trendControl: HmiTrendControlBase, c
   if (trendControl instanceof HmiFunctionTrendControl) {
     const series = context.options.functionTrendSeries?.(trendControl);
     if (series) appendAttribute(html, "xy-runtime-data", JSON.stringify(series.map(trend => ({
-      number: trend.number, points: trend.points.map(point => ({ x: point.x, y: point.y, quality: point.quality ?? null })),
+      number: trend.number, points: trend.points.map(point => ({ x: point.x, y: point.y, quality: point.quality ?? null, breakBefore: point.breakBefore })),
     }))));
   }
   appendAttribute(html, "trend-windows", formatTrendWindows(trendControl.trendWindows));

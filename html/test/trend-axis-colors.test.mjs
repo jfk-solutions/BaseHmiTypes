@@ -776,3 +776,16 @@ test("vertical plots rotate the time axis once and keep the toolbar upright", ()
   control.setAttribute("x-axis-vertical", "true");
   assert.doesNotMatch(control.shadowRoot.innerHTML, /class="plot-region" style="[^"]*rotate/);
 });
+
+test('Function Trend keeps the first valid pair after an explicit archive break', () => {
+  const control = mountedTrend();
+  control.setAttribute("chart-style", "XYPlot");
+  control.setAttribute("pens", JSON.stringify([{ number: 1, xValueAxisName: "X", valueAxisName: "Y" }]));
+  control.setAttribute("x-value-axes", JSON.stringify([{ name: "X", autoRange: true }]));
+  control.setAttribute("value-axes", JSON.stringify([{ number: 1, valueAxisName: "Y", valueAxisAutoScale: true }]));
+  control.setAttribute("xy-runtime-data", JSON.stringify([{ number: 1, points: [
+    { x: 0, y: 1 }, { x: 2, y: 2 }, { x: 8, y: 1, breakBefore:true }, { x: 10, y: 2 }
+  ] }]));
+  assert.match(control.shadowRoot.innerHTML,/points="0,100 20,0"/);
+  assert.match(control.shadowRoot.innerHTML,/points="80,100 100,0"/);
+});
