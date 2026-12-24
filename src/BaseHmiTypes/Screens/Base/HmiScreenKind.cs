@@ -7,5 +7,6 @@ public enum HmiScreenKind
     Template,
     Popup,
     Slidein,
-    Global
+    Global,
+    PermanentArea
 }

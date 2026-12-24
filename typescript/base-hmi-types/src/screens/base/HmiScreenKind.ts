@@ -5,4 +5,5 @@ export enum HmiScreenKind {
   Popup = "Popup",
   Slidein = "Slidein",
   Global = "Global",
+  PermanentArea = "PermanentArea",
 }
