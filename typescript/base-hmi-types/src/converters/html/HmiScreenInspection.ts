@@ -386,7 +386,9 @@ function isStructuralProperty(name: string, value: unknown): boolean {
 }
 
 function isInspectableEntry(name: string, value: unknown): boolean {
-  return typeof value !== "function" && !isStructuralProperty(name, value);
+  // The native storage handle links back to the entire project database.
+  // It is not a screen property, even when attached to a nested model.
+  return name !== "storageBusinessObject" && typeof value !== "function" && !isStructuralProperty(name, value);
 }
 
 function summarizeValue(value: unknown): string {

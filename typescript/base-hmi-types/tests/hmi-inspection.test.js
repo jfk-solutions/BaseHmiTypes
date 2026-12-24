@@ -46,6 +46,15 @@ import {
   tagProperty,
 } from "../dist/index.js";
 
+test("inspection never traverses native project storage on screens or nested objects", () => {
+  const storageBusinessObject = { get database() { throw new Error("storage traversal"); } };
+  const screen = { storageBusinessObject, faceplate: { storageBusinessObject, visible: tagProperty("Ready") } };
+  const rows = inspectHmiProperties(screen, {maxEntries: Number.POSITIVE_INFINITY});
+  assert.deepEqual(rows.map(row => row.name), ["faceplate"]);
+  assert.deepEqual(rows[0].children.map(row => row.name), ["visible"]);
+  assert.equal(rows[0].children[0].binding.summary, "Tag: Ready");
+});
+
 test("HTML and SVG titles use plain localized tooltips without interpreting literal markup", async () => {
   const button = new HmiButton();
   const hint = HmiMultilingualText.fromText("A < B & <p>");
