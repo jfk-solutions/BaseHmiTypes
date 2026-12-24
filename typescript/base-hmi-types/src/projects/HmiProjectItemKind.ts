@@ -14,4 +14,5 @@ export enum HmiProjectItemKind {
   Recipe = "Recipe",
   ScheduledTask = "ScheduledTask",
   DataLog = "DataLog",
+  AreaPointers = "AreaPointers",
 }

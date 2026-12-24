@@ -6,5 +6,7 @@ public sealed class HmiConnectionList : IHmiObject
 
     public string? Name { get; set; }
 
+    public IList<HmiAreaPointer> AreaPointers { get; } = new List<HmiAreaPointer>();
+
     public IList<HmiConnection> Connections { get; } = new List<HmiConnection>();
 }

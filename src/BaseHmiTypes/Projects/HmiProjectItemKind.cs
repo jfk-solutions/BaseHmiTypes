@@ -16,5 +16,6 @@ public enum HmiProjectItemKind
     Faceplate,
     Recipe,
     DataLog,
-    ScheduledTask
+    ScheduledTask,
+    AreaPointers
 }
