@@ -12,7 +12,7 @@ public class ButtonDisplayModeHtmlTests
 {
     public static IEnumerable<object[]> Cases()
     {
-        foreach (var mode in new[] { HmiButtonType.GraphicOrText, HmiButtonType.GraphicAndText, HmiButtonType.Text, HmiButtonType.Graphic })
+        foreach (var mode in new[] { HmiButtonType.GraphicOrText, HmiButtonType.GraphicAndText, HmiButtonType.Text, HmiButtonType.Graphic, HmiButtonType.GraphicList, HmiButtonType.GraphicCheckBack, HmiButtonType.TextList, HmiButtonType.TextCheckBack })
         foreach (var image in new[] { false, true })
         foreach (var tagged in new[] { false, true })
         foreach (var state in new[] { false, true }) yield return [mode, image, tagged, state];
@@ -28,9 +28,9 @@ public class ButtonDisplayModeHtmlTests
         var html = await Convert(button);
         var opening = Regex.Match(html, "<button id=\"Mode\"[^>]*>").Value;
         var content = Regex.Match(html, "<button id=\"Mode\"[^>]*>(.*?)</button>").Groups[1].Value;
-        var hasImage = image && mode != HmiButtonType.Text;
+        var hasImage = image && mode is not (HmiButtonType.Text or HmiButtonType.TextList or HmiButtonType.TextCheckBack);
         Assert.AreEqual(hasImage, content.Contains("<img", StringComparison.Ordinal));
-        Assert.AreEqual(mode != HmiButtonType.Graphic, content.Contains(state ? "State" : "Base", StringComparison.Ordinal));
+        Assert.AreEqual(mode is not (HmiButtonType.Graphic or HmiButtonType.GraphicList or HmiButtonType.GraphicCheckBack), content.Contains(state ? "State" : "Base", StringComparison.Ordinal));
         if (hasImage) { StringAssert.Contains(content, state ? "state.svg" : "base.svg"); StringAssert.Contains(content, "data-hmi-button-content"); StringAssert.Contains(content, "min-height: 0;"); }
         Assert.AreEqual(hasImage && mode == HmiButtonType.GraphicOrText, opening.Contains("data-hmi-button-image-fallback", StringComparison.Ordinal));
         Assert.AreEqual(hasImage && mode == HmiButtonType.GraphicOrText, content.Contains("data-hmi-button-caption hidden", StringComparison.Ordinal));

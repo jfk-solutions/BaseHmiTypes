@@ -1968,7 +1968,7 @@ async function appendButton(
     if (disabledImage !== undefined)
       imageKey = getImageColorKey(button.disabledImageBackgroundTransparent, button.disabledImageBackgroundColor, context);
   }
-  const imageUri = mode === HmiButtonType.Text ? undefined : await resolveImageUri(image, project, signal, context.options.cultureLcid);
+  const imageUri = mode === HmiButtonType.Text || mode === HmiButtonType.TextList || mode === HmiButtonType.TextCheckBack ? undefined : await resolveImageUri(image, project, signal, context.options.cultureLcid);
   const hasImage = imageUri !== undefined && imageUri.trim() !== "";
   const imageFallback = mode === HmiButtonType.GraphicOrText && hasImage;
   const overlay = hasImage && resolveStaticValue(button.overlayContent, context, tryConvertFaceplateBooleanValue) === true;
@@ -1991,7 +1991,7 @@ async function appendButton(
     );
     html.push("</span>");
   }
-  if (mode !== HmiButtonType.Graphic)
+  if (mode !== HmiButtonType.Graphic && mode !== HmiButtonType.GraphicList && mode !== HmiButtonType.GraphicCheckBack)
     appendButtonCaption(html, button, state, caption, hasImage, imageFallback, overlay, context);
   if (hasImage) html.push("</span>");
   html.push("</button>");

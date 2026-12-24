@@ -2015,7 +2015,7 @@ public partial class HmiScreenToHtmlConverter
             if (disabledImage is not null)
                 imageKey = GetImageColorKey(button.DisabledImageBackgroundTransparent, button.DisabledImageBackgroundColor, context);
         }
-        var imageUri = mode == HmiButtonType.Text ? null
+        var imageUri = mode is HmiButtonType.Text or HmiButtonType.TextList or HmiButtonType.TextCheckBack ? null
             : await ResolveImageUriAsync(image, project, cancellationToken, context.Options.CultureLcid).ConfigureAwait(false);
         var hasImage = !string.IsNullOrWhiteSpace(imageUri);
         var imageFallback = mode == HmiButtonType.GraphicOrText && hasImage;
@@ -2034,7 +2034,7 @@ public partial class HmiScreenToHtmlConverter
             AppendButtonImage(html, button, imageUri, showDisabledAppearance && disabledImageMode == HmiDisabledImageMode.Grayscale, context, imageKey);
             html.Append("</span>");
         }
-        if (mode != HmiButtonType.Graphic)
+        if (mode is not (HmiButtonType.Graphic or HmiButtonType.GraphicList or HmiButtonType.GraphicCheckBack))
             AppendButtonCaption(html, button, state, caption, hasImage, imageFallback, overlay, context);
         if (hasImage)
             html.Append("</span>");
