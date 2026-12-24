@@ -7,6 +7,8 @@ import { HmiObjectType } from "../base/HmiObjectType.js";
 import type { HmiProperty } from "../base/HmiProperty.js";
 
 export class HmiPerformanceGanttControl extends HmiControlWindowBase {
+  /** Static timer operands with an open range in the logged process value. */
+  timeRanges?: readonly {equipment:string; name:string; source:string; lower:number; upper:number; color?:HmiColor}[];
   printButton?: HmiDataPrintButton | undefined;
   reloadButton?: HmiDataReloadButton | undefined;
 

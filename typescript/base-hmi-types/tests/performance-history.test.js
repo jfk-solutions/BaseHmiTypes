@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HmiOcxControl,HmiLayer,HmiScreen,HmiScreenToHtmlConverter,HmiHtmlConvertOptions} from '../dist/index.js';
+import {HmiPerformanceGanttControl,HmiOcxControl,HmiLayer,HmiScreen,HmiScreenToHtmlConverter,HmiHtmlConvertOptions} from '../dist/index.js';
 
 async function render(formula, pairs = 20) {
   const screen = new HmiScreen(), layer = new HmiLayer();
@@ -18,6 +18,24 @@ async function render(formula, pairs = 20) {
   }});
   return new HmiScreenToHtmlConverter().convertAsync(screen,undefined,options);
 }
+
+test('timeline archive actions require configured range sources and an active provider',async()=>{
+  const screen=new HmiScreen(), layer=new HmiLayer(), chart=new HmiPerformanceGanttControl();
+  layer.items.push(chart);
+  screen.layers.push(layer);
+  const options=new HmiHtmlConvertOptions();
+  const render=()=>new HmiScreenToHtmlConverter().convertAsync(screen,undefined,options);
+  options.performanceHistory={attached:false};
+  assert.doesNotMatch(await render(),/data-trend-backup="24"/);
+  chart.timeRanges=[{equipment:'Line',name:'Run',source:'Raw',lower:0,upper:10}];
+  assert.match(await render(),/data-trend-backup="24"/);
+  assert.doesNotMatch(await render(),/data-trend-backup="25"/);
+  options.performanceHistory.attached=true;
+  assert.match(await render(),/data-performance-range-preview/);
+  assert.match(await render(),/data-trend-backup="25"/);
+  options.performanceHistory=undefined;
+  assert.doesNotMatch(await render(),/data-performance-range-preview/);
+});
 
 test('recorded outputs use only explicit bindings, visible frames and the last quality', async()=>{
   const screen = new HmiScreen(), layer = new HmiLayer();

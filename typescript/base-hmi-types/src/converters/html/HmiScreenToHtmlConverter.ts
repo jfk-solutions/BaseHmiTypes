@@ -3418,6 +3418,17 @@ function appendPerformanceGanttControl(html: string[], control: HmiPerformanceGa
   html.push("<div");
   appendCommonAttributes(html, control, context, true, "display:flex;flex-direction:column;overflow:hidden;");
   html.push(" data-performance-gantt>");
+  const history = context.options.performanceHistory;
+  if (history && control.timeRanges?.length) {
+    html.push('<div style="display:flex;align-items:center;gap:6px;flex:none;padding:4px 6px;flex-wrap:wrap">',
+      '<button type="button" data-trend-backup="24">', culture === 1031 ? "Archiv laden…" : "Attach archive…", '</button>');
+    if (history.attached) html.push('<button type="button" data-trend-backup="25">',
+      culture === 1031 ? "Archiv entfernen…" : "Detach archive…", '</button>',
+      '<span data-performance-range-preview>', culture === 1031
+        ? "Archivvorschau · offene Grenzbereiche · relative Zeiträume ab Archivende"
+        : "Archive preview · exclusive limits · relative periods anchored at archive end", '</span>');
+    html.push('</div>');
+  }
   appendPerformanceSelection(html, control, culture);
   if (flag(control.showTitle))
     html.push('<div style="flex:none;padding:2px 6px;">', escapeHtml(control.caption?.getText(culture) ?? control.name ?? ""), "</div>");
