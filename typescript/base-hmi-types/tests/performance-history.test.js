@@ -38,6 +38,29 @@ test(Control.name+' archive actions require configured range sources and an acti
   assert.doesNotMatch(await render(),/data-performance-range-preview/);
 });
 
+test('table raw samples require an unambiguous visible operand and preserve bad final values',async()=>{
+  const screen=new HmiScreen(), layer=new HmiLayer(), table=new HmiOnlineTableControl();
+  const binding={equipment:'Unit',name:'Parts',source:'Raw'};
+  Object.assign(table,{numericSources:[binding],equipment:[{name:'Unit'}],operands:[{name:'Parts'}],timeframes:[{name:'Now'}]});
+  layer.items.push(table);
+  screen.layers.push(layer);
+  const options=new HmiHtmlConvertOptions();
+  const render=()=>new HmiScreenToHtmlConverter().convertAsync(screen,undefined,options);
+  const row={source:'<raw>',minimum:0,maximum:12,good:8,bad:1,to:200};
+  options.performanceHistory={attached:true,window:()=>({from:0,to:200}),sources:()=>[row]};
+  const html=await render();
+  assert.match(html,/data-performance-sample>.*?—<\/td>.*?>0<\/td>.*?&lt;raw&gt;/);
+  assert.match(html,/data-trend-backup="24"/);
+  table.numericSources.push(binding);
+  assert.doesNotMatch(await render(),/data-performance-sample>/);
+  table.numericSources.pop();
+  options.performanceHistory.sources=()=>[row,row];
+  assert.doesNotMatch(await render(),/data-performance-sample>/);
+  options.performanceHistory.sources=()=>[row];
+  table.operands[0].visible=false;
+  assert.doesNotMatch(await render(),/data-performance-sample>/);
+});
+
 test('recorded outputs use only explicit bindings, visible frames and the last quality', async()=>{
   const screen = new HmiScreen(), layer = new HmiLayer();
   const control = Object.assign(new HmiOcxControl(), {

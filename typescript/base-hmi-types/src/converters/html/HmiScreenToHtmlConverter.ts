@@ -3529,6 +3529,8 @@ function appendPerformancePrint(html: string[], control: HmiOcxControl | HmiPerf
 }
 
 interface PerformanceViewSelection {
+  numericSources?: readonly {equipment:string; name:string; source:string}[];
+  operands?: readonly Partial<HmiPerformanceGanttItem>[];
   performanceToolbarVisible?: boolean;
   indicators?: readonly {
     equipment: string; name: string; unit?: string; formula?: string;
@@ -3757,15 +3759,49 @@ function appendPerformanceView(html: string[], control: HmiOcxControl & Performa
 function appendTimerArchiveActions(html: string[], control: HmiOnlineTableControl | HmiPerformanceGanttControl, context: HmiHtmlConvertContext): void {
   const culture = context.options.cultureLcid;
   const history = context.options.performanceHistory;
-  if (history && "timeRanges" in control && Array.isArray(control.timeRanges) && control.timeRanges.length) {
+  const table = control as PerformanceViewSelection;
+  const timers = "timeRanges" in control && Array.isArray(control.timeRanges) && control.timeRanges.length;
+  if (history && (timers || table.numericSources?.length)) {
     html.push('<div style="display:flex;align-items:center;gap:6px;flex:none;padding:4px 6px;flex-wrap:wrap">',
       '<button type="button" data-trend-backup="24">', culture === 1031 ? "Archiv laden…" : "Attach archive…", '</button>');
     if (history.attached) html.push('<button type="button" data-trend-backup="25">',
       culture === 1031 ? "Archiv entfernen…" : "Detach archive…", '</button>',
-      '<span data-performance-range-preview>', culture === 1031
+      '<span data-performance-range-preview>', !timers ? "" : culture === 1031
         ? "Archivvorschau · nur Zeitgeber mit offenen Grenzen · relative Zeiträume ab Archivende"
         : "Archive preview · timers with exclusive limits only · relative periods anchored at archive end", '</span>');
     html.push('</div>');
+    if (!history.attached || !table.numericSources?.length) return;
+    const german = culture === 1031;
+    const format = new Intl.NumberFormat(german ? "de-DE" : "en-US", {maximumSignificantDigits: 10});
+    const number = (value?: number) => value === undefined ? "—" : format.format(value);
+    const rows: string[] = [];
+    for (const frame of table.timeframes ?? []) {
+      if (frame.visible === false) continue;
+      const range = history.window(frame);
+      if (!range) continue;
+      for (const unit of table.equipment ?? []) {
+        if (unit.visible === false) continue;
+        for (const operand of table.operands ?? []) {
+          if (operand.visible === false) continue;
+          const matches = table.numericSources.filter(s => s.equipment === unit.name && s.name === operand.name);
+          if (matches.length !== 1) continue;
+          const samples = history.sources(matches[0]!.source, range);
+          if (samples.length !== 1) continue;
+          const sample = samples[0]!;
+          const label = [frame.name, unit.displayName || unit.name, operand.displayName || operand.name].filter(Boolean).join(" · ");
+          const values = [label, number(sample.latest), number(sample.minimum), number(sample.maximum),
+            String(sample.good), String(sample.bad), new Date(sample.to).toISOString(), sample.source];
+          rows.push('<tr data-performance-sample>', ...values.map(value =>
+            '<td style="padding:3px 6px;white-space:nowrap">' + escapeHtml(value) + '</td>'), '</tr>');
+        }
+      }
+    }
+    const headings = german ? ["Messreihe","Letzter Wert","Min.","Max.","Gültig","Ungültig","Zeit (UTC)","Quelle"]
+      : ["Series","Last value","Min.","Max.","Valid","Invalid","Time (UTC)","Source"];
+    html.push('<details data-performance-samples style="flex:none;max-height:40%;overflow:auto;background:#edf1f4;color:#192830;padding:4px 6px">',
+      '<summary style="cursor:pointer">', german ? "Rohwerte aus dem Archiv" : "Raw archive samples", ' (', String(rows.length), ')</summary>',
+      rows.length ? '<table><thead><tr>' + headings.map(h => '<th>' + h + '</th>').join("") + '</tr></thead><tbody>' +
+        rows.join("") + '</tbody></table>' : (german ? "Keine eindeutigen Messreihen im Zeitraum" : "No unique series in this period"), '</details>');
   }
 }
 
