@@ -6,6 +6,8 @@ public class HmiDeviceInfo
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? DeviceType { get; set; }
+    /// <summary>Runtime family of this device, if identified independently of the project.</summary>
+    public HmiProjectSoftwareType? SoftwareType { get; set; }
     public HmiDeviceFrame? Frame { get; set; }
     public HmiDeviceFrameLedRouting? FrameLedRouting { get; set; }
     public string? StartScreenId { get; set; }
