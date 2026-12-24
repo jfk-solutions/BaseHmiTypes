@@ -11,6 +11,8 @@ public class HmiDeviceInfo
     public HmiDeviceFrame? Frame { get; set; }
     public HmiDeviceFrameLedRouting? FrameLedRouting { get; set; }
     public string? StartScreenId { get; set; }
+    /// <summary>Configured top-level window containing the start screen.</summary>
+    public string? RootWindowName { get; set; }
     public string? ScreenHistory { get; set; }
     public int? PictureStackSize { get; set; }
     public string? ExclusiveControlTag { get; set; }
