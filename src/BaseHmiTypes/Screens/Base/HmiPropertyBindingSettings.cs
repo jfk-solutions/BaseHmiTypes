@@ -17,6 +17,8 @@ public sealed class HmiPropertyBindingSettings
     public string? ResourceList { get; set; }
     /// <summary>Exact library content ID for a versioned graphic list.</summary>
     public string? GraphicListId { get; set; }
+    /// <summary>Exact library content ID for a versioned text list.</summary>
+    public string? TextListId { get; set; }
     public HmiValueConverter? ValueConverter { get; set; }
 }
 

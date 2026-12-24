@@ -12,6 +12,8 @@ export interface HmiPropertyBindingSettings {
     resourceList?: string;
     /** Exact library content ID for a versioned graphic list. */
     graphicListId?: string;
+    /** Exact library content ID for a versioned text list. */
+    textListId?: string;
     valueConverter?: HmiValueConverter;
 }
 export interface HmiValueMappingTable {
