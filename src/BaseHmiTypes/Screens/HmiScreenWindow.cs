@@ -13,6 +13,10 @@ public class HmiScreenWindow : HmiWindowBase
 
     public HmiProperty<string>? ScreenName { get; set; }
 
+    /// <summary>Device that owns the configured screen when it belongs to another runtime.</summary>
+    public string? ScreenDeviceId { get; set; }
+    public string? ScreenDeviceName { get; set; }
+
     /// <summary>Set to false to keep an unresolved screen ID from falling back to the display name.</summary>
     public bool? AllowScreenNameFallback { get; set; }
     /// <summary>Omits the window from the preview when it has no configured screen.</summary>

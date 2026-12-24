@@ -10,6 +10,9 @@ export class HmiScreenWindow extends HmiWindowBase {
 
   screenId?: HmiProperty<string>;
   screenName?: HmiProperty<string>;
+  /** Device that owns the configured screen when it belongs to another runtime. */
+  screenDeviceId?: string;
+  screenDeviceName?: string;
   /** Set to false to keep an unresolved screen ID from falling back to the display name. */
   allowScreenNameFallback?: boolean;
   /** Omits the window from the preview when it has no configured screen. */
