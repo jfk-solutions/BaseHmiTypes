@@ -5,6 +5,7 @@ import { HmiProperty } from "../base.js";
 export class HmiTrendToolbarButton {
   /** Native toolbar command ID, distinct from an opaque source type. */
   controlId?: number;
+  customActionId?: number;
   activation?: number | undefined;
   opensProperties?: boolean;
   togglesValueRuler = false;

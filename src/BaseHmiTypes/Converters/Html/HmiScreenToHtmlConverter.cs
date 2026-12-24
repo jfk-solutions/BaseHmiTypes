@@ -7945,6 +7945,7 @@ public partial class HmiScreenToHtmlConverter
         {
             var properties = new List<string>();
             AddTrendJsonNumber(properties, "controlId", button.ControlId);
+            AddTrendJsonNumber(properties, "customActionId", button.CustomActionId);
             AddTrendJsonNumber(properties, "activation", button.Activation);
             if (button.TogglesValueRuler)
                 AddTrendJsonBoolean(properties, "togglesValueRuler", true);

@@ -22,8 +22,8 @@ test("runtime toolbar activations open only the requested editor and do not repl
     await frame.evaluate(() => {
       document.body.innerHTML = '<hmi-alarm-control><table class="hmi-alarm-table"><tbody></tbody></table><template data-hmi-alarm-row></template></hmi-alarm-control><hmi-trend-control style="display:block;width:600px;height:340px"></hmi-trend-control>';
       const alarm = document.querySelector("hmi-alarm-control");
-      window.configure = activation => alarm.setAlarmData({ rows: [], columnOptions: {
-        headings: ["Message"], defaults: [0], source: 0, language: 1033, activation,
+      window.configure = activation => alarm.setAlarmData({ rows: [], toolbarRequest: { command: "ConfigureColumns", language: 1033, activation }, columnOptions: {
+        headings: ["Message"], defaults: [0], source: 0, language: 1033,
       }});
       const trend = document.querySelector("hmi-trend-control");
       trend.setAttribute("pens", JSON.stringify([{number: 1, name: "Pressure"}]));
@@ -43,6 +43,14 @@ test("runtime toolbar activations open only the requested editor and do not repl
     await frame.evaluate(() => window.activate(3));
     await properties.getByRole("button", { name: "Select time range" }).click();
     await frame.getByRole("dialog", { name: "Select time range" }).getByRole("button", { name: "Cancel" }).click();
+    await frame.evaluate(() => document.querySelector("hmi-trend-control").setAttribute("toolbar-buttons", JSON.stringify([
+      {customActionId: 1234, sourceType: "Change", tooltip: "Color <1>"},
+      {customActionId: 1235, sourceType: "Lock", enabled: false},
+      {customActionId: 1236, visible: false},
+    ])));
+    assert.equal(await frame.locator("[data-trend-custom-id]").count(), 2);
+    assert.equal(await frame.locator('[data-trend-custom-id="1234"]').innerText(), "Color <1>");
+    assert.equal(await frame.locator('[data-trend-custom-id="1235"]').isDisabled(), true);
     await frame.evaluate(() => window.configure(2));
     await columns.waitFor();
   } finally { await browser.close(); }

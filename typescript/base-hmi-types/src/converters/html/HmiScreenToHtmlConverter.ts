@@ -7949,6 +7949,7 @@ function formatTrendToolbarButtons(buttons: readonly HmiTrendControlBase["toolba
   if (buttons.length === 0) return undefined;
   return JSON.stringify(buttons.map(button => ({
     controlId: button.controlId,
+    customActionId: button.customActionId,
     activation: button.activation,
     togglesValueRuler: button.togglesValueRuler ? true : undefined,
     togglesStatisticsRulers: button.togglesStatisticsRulers ? true : undefined,
