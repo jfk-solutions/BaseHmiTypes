@@ -46,6 +46,24 @@ import {
   tagProperty,
 } from "../dist/index.js";
 
+test("HTML and SVG titles use plain localized tooltips without interpreting literal markup", async () => {
+  const button = new HmiButton();
+  const hint = HmiMultilingualText.fromText("A < B & <p>");
+  hint.formattedTexts.set(-1, "<body><p>Formatted</p></body>");
+  button.toolTipText = staticProperty(hint);
+  const line = new HmiLine();
+  const formatted = HmiMultilingualText.fromText("Fallback", 1031);
+  formatted.formattedTexts.set(1033, "<body><p>Pipe &amp; &#x41;</p><p>&lt;B&gt;</p></body>");
+  line.toolTipText = staticProperty(formatted);
+  const screen = createScreen("main", "Main");
+  screen.layers[0].items.push(button, line);
+  const converter = new HmiScreenToHtmlConverter();
+  const html = await converter.convertAsync(screen, undefined, { cultureLcid: 1033 });
+  assert.match(await converter.convertAsync(screen, undefined, { cultureLcid: 1031 }), /<title>Fallback<\/title>/);
+  assert.match(html, /title="A &lt; B &amp; &lt;p&gt;"/);
+  assert.match(html, /<title>Pipe &amp; A\n&lt;B&gt;<\/title>/);
+});
+
 test("HTML conversion renders SVG line dash styles", async () => {
   const line = new HmiLine();
   line.name = "PipeLine";

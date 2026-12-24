@@ -1458,7 +1458,7 @@ function appendSvgOpen(html: string[], item: HmiScreenItemBase, width: number, h
   appendAttribute(html, "xmlns", "http://www.w3.org/2000/svg");
   appendAttribute(html, "overflow", "visible");
   html.push(">");
-  const tooltip = getStaticValue(item.toolTipText)?.getDisplayText(context.options.cultureLcid);
+  const tooltip = tooltipText(getStaticValue(item.toolTipText), context.options.cultureLcid);
   if (tooltip) html.push("<title>", escapeHtml(tooltip), "</title>");
 }
 
@@ -1935,7 +1935,7 @@ async function appendButton(
   html.push("<button");
   appendCommonAttributes(html, button, context, true, (createButtonStyle(button, state, context) ?? "")
     + (mode === HmiButtonType.Invisible ? "background: transparent !important; border: 0 !important; box-shadow: none !important;" : ""));
-  appendAttribute(html, "aria-label", caption?.getDisplayText(context.options.cultureLcid));
+  appendAttribute(html, "aria-label", tooltipText(caption, context.options.cultureLcid));
   if (resolveStaticValue(button.toggle, context, tryConvertFaceplateBooleanValue) === true)
     appendAttribute(html, "aria-pressed", resolveStaticValue(button.pressed, context, tryConvertFaceplateBooleanValue) === true ? "true" : "false");
   const enabled = button.enabled === undefined || resolveStaticValue(button.enabled, context, tryConvertFaceplateBooleanValue) === true;
@@ -5398,7 +5398,7 @@ function appendAlarmControl(html: string[], alarmControl: HmiAlarmControl, conte
       html.push('"');
       appendAttribute(html, "data-panel-type", panel.sourceType ?? panel.type);
       if (alarmControl.showStatusBarTooltips === undefined || getStaticValue(alarmControl.showStatusBarTooltips) === true)
-        appendAttribute(html, "title", panel.tooltip?.getDisplayText(context.options.cultureLcid));
+        appendAttribute(html, "title", tooltipText(panel.tooltip, context.options.cultureLcid));
       html.push(">", escapeHtml(panel.text?.getDisplayText(context.options.cultureLcid) ?? panel.sourceType ?? panel.type), "</span>");
     }
     html.push("</div>");
@@ -8702,6 +8702,25 @@ function appendBooleanAttribute(html: string[], name: string, value: boolean): v
   }
 }
 
+// Native HTML and SVG titles are text-only. Prefer the localized plain
+// companion, preserving literal markup in operator-entered plain text.
+function tooltipText(text: HmiMultilingualText | undefined, culture?: number): string | undefined {
+  if (!text) return undefined;
+  const plain = text.getText(culture);
+  if (!text.formattedTexts.size) return plain;
+  const localizedFormat = culture !== undefined && text.formattedTexts.has(culture) && !text.texts.has(culture);
+  if (plain && !localizedFormat) return plain;
+  const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
+  return text.getFormattedTextBody(culture)
+    .replace(/<br\s*\/?>|<\/p\s*>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(amp|lt|gt|quot|apos|nbsp|#\d+|#x[\da-fA-F]+);/g, (raw, key: string) => {
+      if (!key.startsWith("#")) return entities[key];
+      const code = key.startsWith("#x") ? parseInt(key.slice(2), 16) : Number(key.slice(1));
+      return code <= 0x10ffff ? String.fromCodePoint(code) : raw;
+    }).trim();
+}
+
 function appendTextAttribute(
   html: string[],
   name: string,
@@ -8713,7 +8732,8 @@ function appendTextAttribute(
     return;
   }
 
-  appendAttribute(html, name, value.getDisplayText(context.options.cultureLcid));
+  const culture = context.options.cultureLcid;
+  appendAttribute(html, name, name === "title" ? tooltipText(value, culture) : value.getDisplayText(culture));
 }
 
 function appendStaticAttribute<T>(html: string[], name: string, property: HmiProperty<T> | undefined): void {
