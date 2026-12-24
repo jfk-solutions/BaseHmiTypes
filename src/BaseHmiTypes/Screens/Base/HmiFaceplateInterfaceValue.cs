@@ -19,5 +19,8 @@ public class HmiFaceplateInterfaceValue
 
     public string? TagId { get; set; }
 
+    /// <summary>Diagnostic path of an unavailable tag. Never use as a runtime binding.</summary>
+    public string? UnresolvedTagName { get; set; }
+
     public bool IsTagBinding => !string.IsNullOrWhiteSpace(TagName) || !string.IsNullOrWhiteSpace(TagId);
 }

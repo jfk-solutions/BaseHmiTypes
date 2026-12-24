@@ -9,4 +9,6 @@ export interface HmiFaceplateInterfaceValue {
   textListId?: string;
   tagName?: string;
   tagId?: string;
+  /** Diagnostic path of an unavailable tag. Never use as a runtime binding. */
+  unresolvedTagName?: string;
 }
