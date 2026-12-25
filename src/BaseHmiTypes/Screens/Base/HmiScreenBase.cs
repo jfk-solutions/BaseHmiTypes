@@ -36,6 +36,8 @@ public abstract class HmiScreenBase : HmiScreenModelBase
 
     public HmiProperty<HmiMultilingualText>? ToolTipText { get; set; }
 
+    public HmiProperty<bool>? Visible { get; set; }
+
     public HmiProperty<double> Width { get; set; } = 0;
 
     public HmiProperty<double> Height { get; set; } = 0;
@@ -72,6 +74,8 @@ public abstract class HmiScreenBase : HmiScreenModelBase
 
     public HmiProperty<string>? TemplateId { get; set; }
 
+    /// <summary>VBScript declarations shared by the events of one screen instance.</summary>
+    public string? EventPreCode { get; set; }
     public HmiProperty<string>? TemplateName { get; set; }
 
     public HmiProperty<HmiCursorMode>? CursorMode { get; set; }

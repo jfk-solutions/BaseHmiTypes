@@ -6,6 +6,14 @@ import {
   HmiTextPartKind,
 } from "../dist/index.js";
 
+test("foreign markup does not override an exact plain translation", () => {
+  const text = HmiMultilingualText.fromText("Störung", 1031);
+  text.formattedTexts.set(1036, "<body>Défaut</body>");
+  assert.equal(text.getDisplayText(1031), "Störung");
+  assert.equal(text.getFormattedTextBody(1031), "");
+  assert.equal(text.getDisplayText(1036), "Défaut");
+});
+
 test("returns culture-specific and fallback text parts", () => {
   const text = HmiMultilingualText.fromText("Speed");
   const fallback = new HmiTextPart();

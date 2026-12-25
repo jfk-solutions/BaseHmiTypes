@@ -37,6 +37,7 @@ export abstract class HmiScreenBase extends HmiScreenModelBase {
   readonly sourceProperties: Record<string, string> = {};
   number?: number;
   toolTipText?: HmiProperty<HmiMultilingualText>;
+  visible?: HmiProperty<boolean>;
   width: HmiProperty<number> = staticProperty(0);
   height: HmiProperty<number> = staticProperty(0);
   backgroundColor?: HmiProperty<HmiColor>;
@@ -55,6 +56,8 @@ export abstract class HmiScreenBase extends HmiScreenModelBase {
   gradientDirection?: HmiProperty<HmiGradientDirection>;
   rasterColor?: HmiProperty<HmiColor>;
   templateId?: HmiProperty<string>;
+  /** VBScript declarations shared by the events of one screen instance. */
+  eventPreCode?: string;
   templateName?: HmiProperty<string>;
   cursorMode?: HmiProperty<HmiCursorMode>;
   updateCycle?: HmiProperty<HmiUpdateCycle>;

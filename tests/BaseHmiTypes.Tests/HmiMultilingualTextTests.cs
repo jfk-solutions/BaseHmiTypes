@@ -8,6 +8,16 @@ namespace BaseHmiTypes.Tests;
 public sealed class HmiMultilingualTextTests
 {
     [TestMethod]
+    public void ForeignMarkupDoesNotOverrideAnExactPlainTranslation()
+    {
+        var text = HmiMultilingualText.FromText("Störung", 1031);
+        text.FormattedTexts[1036] = "<body>Défaut</body>";
+        Assert.AreEqual("Störung", text.GetDisplayText(CultureInfo.GetCultureInfo(1031)));
+        Assert.AreEqual("", text.GetFormattedTextBody(CultureInfo.GetCultureInfo(1031)));
+        Assert.AreEqual("Défaut", text.GetDisplayText(CultureInfo.GetCultureInfo(1036)));
+    }
+
+    [TestMethod]
     public void ReturnsCultureSpecificAndFallbackTextParts()
     {
         var text = HmiMultilingualText.FromText("Speed");

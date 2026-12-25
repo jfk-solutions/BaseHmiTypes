@@ -20,6 +20,8 @@ export class HmiMultilingualText {
   }
 
   getFormattedText(cultureId?: number): string {
+    // A translated plain caption takes precedence over markup from another locale.
+    if (cultureId !== undefined && this.texts.has(cultureId) && !this.formattedTexts.has(cultureId)) return "";
     return this.getCultureValue(this.formattedTexts, cultureId) ?? "";
   }
 

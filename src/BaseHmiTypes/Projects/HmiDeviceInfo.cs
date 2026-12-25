@@ -11,6 +11,8 @@ public class HmiDeviceInfo
     public HmiDeviceFrame? Frame { get; set; }
     public HmiDeviceFrameLedRouting? FrameLedRouting { get; set; }
     public string? StartScreenId { get; set; }
+    /// <summary>Scale the root picture to the device display in full-screen runtime.</summary>
+    public bool? FitPictureToDisplay { get; set; }
     /// <summary>Configured top-level window containing the start screen.</summary>
     public string? RootWindowName { get; set; }
     public string? ScreenHistory { get; set; }

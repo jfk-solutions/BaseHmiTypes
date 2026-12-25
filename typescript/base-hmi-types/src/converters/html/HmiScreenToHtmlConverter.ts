@@ -9748,27 +9748,36 @@ async function resolveImageUri(
   return resolveImageUriFromImage(selected);
 }
 
+// Inline WinCC icons recur across frames and languages. Limit retained URI data per worker.
+const metafileUris = new Map<string, string>();
+let metafileChars = 0;
 function resolveMetafileDataUri(uri: string): string | undefined {
-  const base64Marker = ";base64,";
-  if (!uri.toLowerCase().startsWith("data:")) {
-    return undefined;
-  }
-
-  const markerIndex = uri.toLowerCase().indexOf(base64Marker);
-  if (markerIndex < 0) {
-    return undefined;
-  }
-
-  const mediaType = uri.substring(5, markerIndex);
+  const header = /^data:([^,]*);base64,/i.exec(uri);
+  if (!header) return undefined;
+  const mediaType = header[1]!;
   if (!isMetafileMimeType(mediaType)) {
     return undefined;
   }
 
   try {
-    const data = fromBase64(uri.substring(markerIndex + base64Marker.length));
+    const cached = metafileUris.get(uri);
+    if (cached) return cached;
+    const data = fromBase64(uri.slice(header[0].length));
     const extension = mediaType.toLowerCase().includes("wmf") ? ".wmf" : ".emf";
     const svg = new MetafileToSvgRenderer().render(data, extension);
-    return svg?.trim() ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : undefined;
+    if (!svg?.trim()) return undefined;
+    const result = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    const size = uri.length + result.length;
+    if (size <= 512_000) {
+      while (metafileChars + size > 4_000_000) {
+        const [key, value] = metafileUris.entries().next().value!;
+        metafileChars -= key.length + value.length;
+        metafileUris.delete(key);
+      }
+      metafileUris.set(uri, result);
+      metafileChars += size;
+    }
+    return result;
   } catch {
     return undefined;
   }

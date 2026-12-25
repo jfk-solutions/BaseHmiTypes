@@ -35,6 +35,9 @@ public sealed class HmiMultilingualText
 
     public string GetFormattedText(CultureInfo? cultureInfo)
     {
+        // A translated plain caption takes precedence over markup from another locale.
+        if (cultureInfo != null && Texts.ContainsKey(cultureInfo.LCID) && !FormattedTexts.ContainsKey(cultureInfo.LCID))
+            return string.Empty;
         return GetCultureValue(FormattedTexts, cultureInfo) ?? string.Empty;
     }
 
