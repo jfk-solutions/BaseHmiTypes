@@ -33,10 +33,15 @@ export function writeYaml(document: YamlFields): string {
   function writeMapping(mapping: ReadonlyMap<string, unknown>, depth: number, firstPrefix?: string): void {
     const indent = " ".repeat(depth);
     for (const [key, raw] of mapping) {
-      const prefix = (firstPrefix ?? indent) + scalar(key, true) + ":";
+      const start = firstPrefix ?? indent;
+      const explicit = key.includes("\n");
+      if (explicit) writeValue(start + "?", key, depth + 2);
+      const prefix = explicit ? indent + ":" : start + scalar(key, true) + ":";
       firstPrefix = undefined;
       const value = asMapping(raw) ?? raw;
-      if (value instanceof Map && value.size) {
+      if (explicit && value instanceof Map && value.size) {
+        writeMapping(value, depth + 2, prefix + " ");
+      } else if (value instanceof Map && value.size) {
         output.push(prefix, crlf);
         writeMapping(value, depth + 2);
       } else if (Array.isArray(value) && value.length) {
@@ -107,8 +112,10 @@ function scalar(value: unknown, key = false): string {
   if (typeof value === "number") return formatNumber(value);
   if (value instanceof YamlSingle) return formatNumber(value.value, true);
   if (typeof value !== "string") throw new TypeError("Unsupported WinCC ML YAML value.");
+  // YamlDotNet 18 protects strings that YAML would otherwise resolve as null.
+  if (value === "~" || value === "null" || value === "Null" || value === "NULL") return doubleQuote(value);
   if (nonPrintable.test(value) || lineBreak.test(value) || (key && value.length > 1024)) return doubleQuote(value);
-  if (value === "" || /^ | $/.test(value) || /^[-?:](?:[ \t]|$)|^[,\[\]{}#&*!|>'"%@`]/.test(value) ||
+  if (value === "" || /^[ \t]|[ \t]$/.test(value) || /^[-?:](?:[ \t]|$)|^[,\[\]{}#&*!|>'"%@`]/.test(value) ||
       /:[ \t]|:$|[ \t]#/.test(value) || /^(?:---|\.\.\.)/.test(value))
     return value.includes("'") ? doubleQuote(value) : "'" + value + "'";
   return value;

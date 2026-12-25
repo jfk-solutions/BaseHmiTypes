@@ -1,0 +1,16 @@
+{
+  "name": "Drive: A",
+  "members": {
+    "null": "Bool",
+    "Null": "NULL",
+    "NULL": "~",
+    "~": "Null",
+    "nUll": "Int",
+    "\tInput": "Bool",
+    "Speed\t": "Real",
+    "Axis\t1": "DInt",
+    "Alarm\nState": "Bool",
+    "Ready": "null"
+  },
+  "expected": "#Version: 2.0\r\n#DirectExport\r\n\r\nStructureTagTypes:\r\n  'Drive: A':\r\n    Members:\r\n      \"null\":\r\n        DataType: Bool\r\n      \"Null\":\r\n        DataType: \"NULL\"\r\n      \"NULL\":\r\n        DataType: \"~\"\r\n      \"~\":\r\n        DataType: \"Null\"\r\n      nUll:\r\n        DataType: Int\r\n      '\tInput':\r\n        DataType: Bool\r\n      'Speed\t':\r\n        DataType: Real\r\n      Axis\t1:\r\n        DataType: DInt\r\n      ? |-\r\n        Alarm\r\n        State\r\n      : DataType: Bool\r\n      Ready:\r\n        DataType: \"null\"\r\n\r\n"
+}

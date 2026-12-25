@@ -11,6 +11,12 @@ import {
 
 const expected = JSON.parse(await readFile(new URL("./fixtures/wincc-ml-csharp.json", import.meta.url), "utf8"));
 
+test("structure YAML preserves null-like strings and whitespace like YamlDotNet", async () => {
+  const fixture = new URL("../../../tests/BaseHmiTypes.Tests/Fixtures/wincc-ml-yaml.json", import.meta.url);
+  const { name, members, expected } = JSON.parse(await readFile(fixture, "utf8"));
+  assert.equal(WinCcMlConverter.writeType(name, Object.entries(members)), expected);
+});
+
 test("WinCC ML screen, tag, type, and script documents match the C# writer", () => {
   const screen = Object.assign(new HmiScreen(), {
     name: "Overview", width: staticProperty(400), height: staticProperty(200),

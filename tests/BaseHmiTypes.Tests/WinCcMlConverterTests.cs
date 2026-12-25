@@ -15,6 +15,20 @@ namespace BaseHmiTypes.Tests;
 public sealed class WinCcMlConverterTests
 {
     [TestMethod]
+    public void StructureYamlPreservesNullLikeStringsAndWhitespace()
+    {
+        using var stream = typeof(WinCcMlConverterTests).Assembly
+            .GetManifestResourceStream("BaseHmiTypes.Tests.Fixtures.wincc-ml-yaml.json")!;
+        using var fixture = System.Text.Json.JsonDocument.Parse(stream);
+        var root = fixture.RootElement;
+        var members = root.GetProperty("members").EnumerateObject()
+            .Select(m => new KeyValuePair<string, string?>(m.Name, m.Value.GetString()));
+
+        var yaml = WinCcMlConverter.WriteType(root.GetProperty("name").GetString()!, members);
+        Assert.AreEqual(root.GetProperty("expected").GetString(), yaml);
+    }
+
+    [TestMethod]
     public async Task PreviewFlashesTheSelectedMultiBitRow()
     {
         const ulong high = 1UL << 63;
