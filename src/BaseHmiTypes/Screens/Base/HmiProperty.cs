@@ -130,6 +130,8 @@ public sealed class HmiEventTrigger : HmiTrigger
 
 public sealed class HmiValueConverter
 {
+    public HmiMappingNumericType? DefaultValueType { get; set; }
+
     /// <summary>Ordered conditions and values for preview, editing and export.</summary>
     public HmiValueMappingTable? MappingTable { get; set; }
 
@@ -186,6 +188,8 @@ public sealed class HmiTagProperty<T> : HmiDynamicProperty<T>
 
 public sealed class HmiFaceplateInterfaceProperty<T> : HmiProperty<T>
 {
+    public HmiValueConverter? ValueConverter { get; set; }
+
     public override HmiPropertyKind Kind => HmiPropertyKind.FaceplateInterface;
 
     public string? InterfaceName { get; set; }
@@ -193,6 +197,8 @@ public sealed class HmiFaceplateInterfaceProperty<T> : HmiProperty<T>
 
 public sealed class HmiScriptProperty<T> : HmiDynamicProperty<T>
 {
+    public HmiScriptTagInput? TagInput { get; set; }
+
     /// <summary>Interpret a numeric return value as a Windows COLORREF.</summary>
     public bool ResultColorRef { get; set; }
 
@@ -307,3 +313,5 @@ public static class HmiPropertyExtensions
         return property == null ? defaultValue : property.StaticValue ?? defaultValue;
     }
 }
+
+public sealed record HmiScriptTagInput(string Name, string Result);

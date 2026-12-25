@@ -2,6 +2,9 @@ namespace BaseHmiTypes.Screens.Base;
 
 public class HmiDynamicSvg : HmiCustomWidgetContainer
 {
+    public HmiProperty<HmiFillPattern>? FillPattern { get; set; }
+    public HmiProperty<int>? BackFillPattern { get; set; }
+
     public HmiDynamicSvg()
     {
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiDynamicSvg;

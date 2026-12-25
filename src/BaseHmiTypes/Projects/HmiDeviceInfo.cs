@@ -3,6 +3,9 @@ namespace BaseHmiTypes.Projects;
 /// <summary>Engineering identity and configuration of an HMI device.</summary>
 public class HmiDeviceInfo
 {
+    public IReadOnlyList<HmiPaletteEntry>? DefaultColorPalette { get; set; }
+    public HmiRootScreenMapping? RootScreenMapping { get; set; }
+
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? DeviceType { get; set; }
@@ -28,3 +31,7 @@ public class HmiDeviceInfo
     public string? Author { get; set; }
     public string? Comment { get; set; }
 }
+
+public sealed record HmiPaletteEntry(int Index, string Name, uint Argb);
+public sealed record HmiRootScreenMapping(string Tag, IReadOnlyList<HmiScreenRange> Ranges);
+public sealed record HmiScreenRange(double From, double To, string Screen);

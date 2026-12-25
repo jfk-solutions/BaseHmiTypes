@@ -146,6 +146,11 @@ public sealed class HmiValueMappingTable
 /// <summary>Preserves ordered range/bit conditions, typed values and flashing independently.</summary>
 public sealed class HmiValueMappingEntry
 {
+    public HmiMappingNumericType? FromType { get; set; }
+    public HmiMappingNumericType? ToType { get; set; }
+    public HmiMappingNumericType? ValueType { get; set; }
+    public HmiMappingNumericType? AlternateValueType { get; set; }
+
     public string? RangeType { get; set; }
     public string? BitDynamizationType { get; set; }
     public object? From { get; set; }
@@ -193,3 +198,6 @@ public enum HmiInputOutputMode
     Input = 1,
     InputOutput = 2,
 }
+
+/// <summary>Original numeric type when a serialized value no longer carries its CLR type.</summary>
+public enum HmiMappingNumericType { USInt, SInt, Int, UInt, DInt, UDInt, LInt, ULInt, Real, LReal }

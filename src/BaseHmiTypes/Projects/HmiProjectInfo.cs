@@ -2,6 +2,8 @@ namespace BaseHmiTypes.Projects;
 
 public class HmiProjectInfo
 {
+    public HmiColorPalettes? ColorPalettes { get; set; }
+
     public HmiProjectSoftwareType HmiProjectSoftwareType { get; set; }
 
     public string? ProjectTitle { get; set; }
@@ -24,3 +26,6 @@ public class HmiProjectInfo
 
     public string? LastModifiedDateString { get; set; }
 }
+
+public sealed record HmiColorPalettes(string Active,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<int, BaseHmiTypes.Screens.Base.HmiColor>> Designs);

@@ -5,6 +5,8 @@ namespace BaseHmiTypes.Screens.Controls;
 
 public class HmiOnlineTableControl : HmiControlWindowBase
 {
+    public HmiPerformanceSelection? Performance { get; set; }
+
     public HmiDataPrintButton? PrintButton { get; set; }
     public HmiDataReloadButton? ReloadButton { get; set; }
 

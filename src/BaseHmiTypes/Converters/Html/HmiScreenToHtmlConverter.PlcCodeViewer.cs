@@ -11,6 +11,11 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<div");
         AppendCommonAttributes(html, control, context, additionalStyle: "display: flex; flex-direction: column; overflow: hidden;");
         AppendAttribute(html, "data-process-diagnosis-kind", "PlcCodeViewer");
+        if (context.Options.GraphSnapshot?.Invoke(control) is { } graph)
+        {
+            AppendGraphSnapshot(html, graph);
+            return;
+        }
         AppendAttribute(html, "data-preview", "appearance");
         AppendAttribute(html, "data-header-background-color", ResolvePropertyPreview(control.HeaderBackgroundColor, context));
         AppendAttribute(html, "data-header-foreground-color", ResolvePropertyPreview(control.HeaderForegroundColor, context));

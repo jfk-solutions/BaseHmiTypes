@@ -4,6 +4,8 @@ namespace BaseHmiTypes.Screens.Controls;
 
 public class HmiSystemDiagnosisControl : HmiControlWindowBase
 {
+    public IReadOnlyList<IReadOnlyDictionary<string, string>>? ConfiguredRows { get; set; }
+
     public HmiSystemDiagnosisAppearance? Appearance { get; set; }
 
     public HmiSystemDiagnosisControl()

@@ -5,6 +5,33 @@ namespace BaseHmiTypes.Converters.Html;
 
 public class HmiHtmlConvertOptions
 {
+    public Func<BaseHmiTypes.Screens.Widgets.HmiIOField, string, HmiDateTimeInput?>? DateTimeInput { get; set; }
+    public Func<BaseHmiTypes.Screens.HmiScreenWindow, CancellationToken, ValueTask<HmiScreenWindowRuntime?>>? ScreenWindowRuntime { get; set; }
+
+    internal HmiScreenBase[] AncestorScreens { get; private set; } = [];
+    internal string KeyPrefix { get; private set; } = "";
+
+    internal HmiHtmlConvertOptions ForWindow(IDictionary<string, object> models, HmiHtmlConvertOptions parent,
+        IList<HmiScreenBase> stack)
+    {
+        var copy = (HmiHtmlConvertOptions)MemberwiseClone();
+        copy.ModelsByKey = models;
+        copy.AncestorScreens = parent.AncestorScreens.Concat(stack).ToArray();
+        copy.KeyPrefix = parent.KeyPrefix + "window:" + (parent.ModelsByKey?.Count ?? models.Count) + "/";
+        return copy;
+    }
+
+    /// <summary>Optional interaction index populated during rendering. Supply a fresh map per mounted screen.</summary>
+    public IDictionary<string, object>? ModelsByKey { get; set; }
+    public Func<HmiScreenItemBase, HmiGraphSnapshot?>? GraphSnapshot { get; set; }
+    public Func<HmiCustomWidgetContainer, byte[]?>? SimulatedWidgetSvg { get; set; }
+    public Func<HmiCustomWidgetContainer, CancellationToken, ValueTask<IReadOnlyDictionary<string, HmiWidgetEvent>>>? SimulatedWidgetEvents { get; set; }
+    public Func<IReadOnlyList<string>>? ScriptTrace { get; set; }
+    public Func<HmiScreenItemBase, HmiAlarmDisplayData?>? AlarmSnapshot { get; set; }
+    public Func<HmiOnlineTableControl, IReadOnlyCollection<int>?>? ArchiveSelection { get; set; }
+    public IHmiPerformanceHistory? PerformanceHistory { get; set; }
+    public Func<HmiTrendControlBase, HmiTrendSnapshot?>? TrendSnapshot { get; set; }
+
     /// <summary>Optional observation of actual renderer dispatch. Does not establish per-property support.</summary>
     public Action<HmiHtmlItemDiagnostic>? ItemDiagnostic { get; set; }
 
@@ -51,7 +78,10 @@ public enum HmiTagLimitState
 public sealed record HmiFunctionTrendSeries(int Number, IReadOnlyList<HmiFunctionTrendPoint> Points);
 
 /// <summary>A missing coordinate or bad quality breaks the curve.</summary>
-public sealed record HmiFunctionTrendPoint(double? X, double? Y, string? Quality = null);
+public sealed record HmiFunctionTrendPoint(double? X, double? Y, string? Quality = null)
+{
+    public bool? BreakBefore { get; init; }
+}
 
 public sealed record HmiPerformanceGanttSnapshot(
     string Timeframe, DateTimeOffset Start, DateTimeOffset End, IReadOnlyList<HmiPerformanceGanttLane> Lanes);
@@ -78,3 +108,30 @@ public sealed class HmiHtmlItemDiagnostic
     public int ChildCount { get; set; }
     public IReadOnlyList<string> SourcePropertyNames { get; set; } = Array.Empty<string>();
 }
+
+public sealed record HmiDateTimeInput(string Text, string Part, string Initial);
+public sealed record HmiScreenWindowRuntime(HmiScreenBase Screen, BaseHmiTypes.Projects.IHmiProject Project,
+    HmiHtmlConvertOptions Options, IDictionary<string, object> ModelsByKey);
+public sealed record HmiGraphSnapshot(string Title, string Status, double Zoom,
+    IReadOnlyList<HmiGraphRow> Rows, bool OpenViewer = false, string? DiagramSvg = null);
+public sealed record HmiGraphRow(string Label, bool Selected = false, bool Active = false);
+
+/// <summary>Time coordinates use Unix milliseconds. An empty series suppresses preview waveforms.</summary>
+public sealed record HmiTrendSnapshot(double From, double To, bool Running, IReadOnlyList<HmiTrendSeries> Series);
+public sealed record HmiTrendSeries(int Number, IReadOnlyList<HmiTrendPoint> Points);
+public sealed record HmiTrendPoint(double Time,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
+    double? Value, string? Quality = null, bool? BreakBefore = null);
+
+public interface IHmiPerformanceHistory
+{
+    bool Attached { get; }
+    HmiHistoryWindow? Window(HmiPerformanceGanttTimeframe frame);
+    HmiStateChanges? StateChanges(string source, IReadOnlyList<HmiHistoryState> states, HmiHistoryWindow? range = null);
+    IReadOnlyList<HmiHistorySource> Sources(string tag, HmiHistoryWindow? range = null);
+}
+
+public sealed record HmiHistoryWindow(double From, double To);
+public sealed record HmiStateChanges(IReadOnlyList<int> Entries, int Pairs, int Gaps, int Unmapped);
+public sealed record HmiHistorySource(string Source, double From, double To, int Good, int Bad,
+    double? Minimum = null, double? Maximum = null, double? Latest = null);

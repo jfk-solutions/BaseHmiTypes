@@ -4,6 +4,8 @@ namespace BaseHmiTypes.Screens.Controls;
 
 public class HmiWebControl : HmiControlWindowBase
 {
+    public bool? ProjectDocumentsOnly { get; set; }
+
     public HmiWebControl()
     {
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiWebControl;

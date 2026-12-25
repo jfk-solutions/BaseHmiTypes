@@ -5,6 +5,10 @@ namespace BaseHmiTypes.Screens.Controls;
 
 public class HmiPerformanceGanttControl : HmiControlWindowBase
 {
+    public HmiPerformanceSelection? Performance { get; set; }
+
+    public IReadOnlyList<HmiPerformanceTimeRange>? TimeRanges { get; set; }
+
     public HmiDataPrintButton? PrintButton { get; set; }
     public HmiDataReloadButton? ReloadButton { get; set; }
 
@@ -46,3 +50,6 @@ public sealed record HmiPerformanceGanttToolbarButton(int? SourceId, string? Nam
 }
 
 public enum HmiPerformanceGanttZoomCommand { Area, In, Out, Original }
+
+public sealed record HmiPerformanceTimeRange(string Equipment, string Name, string Source,
+    double Lower, double Upper, HmiColor? Color = null);

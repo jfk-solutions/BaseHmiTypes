@@ -4,6 +4,8 @@ namespace BaseHmiTypes.Screens.Base;
 
 public class HmiFaceplateContainer : HmiContainerBase
 {
+    public bool? FitToContainer { get; set; }
+
     public HmiFaceplateContainer()
     {
         HmiObjectType = BaseHmiTypes.Screens.Base.HmiObjectType.HmiFaceplateContainer;

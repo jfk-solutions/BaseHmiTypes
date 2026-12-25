@@ -77,7 +77,8 @@ public partial class HmiScreenToHtmlConverter
             return ConvertCharacterScreen(characterScreen, context.Options);
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (IsScreenInStack(screen, screenStack, project as IHmiScreenScopeProvider))
+        if (context.Options.AncestorScreens.Any(active => ReferenceEquals(active, screen)) ||
+            IsScreenInStack(screen, screenStack, project as IHmiScreenScopeProvider))
         {
             var placeholder = new StringBuilder("<div");
             AppendAttribute(placeholder, "class", context.Options.MissingScreenPlaceholderCssClass);
@@ -103,6 +104,7 @@ public partial class HmiScreenToHtmlConverter
             var backgroundImageUri = await ResolveImageUriAsync(screen.BackgroundImage, project, cancellationToken, context.Options.CultureLcid).ConfigureAwait(false);
             html.Append("<div");
             AppendAttribute(html, "id", screen.Name);
+            AppendRuntimeKey(html, screen, context);
             AppendAttribute(html, "data-background-image", screen.BackgroundImage?.ImageName ?? screen.BackgroundImage?.ImageId);
             AppendStaticAttribute(html, "data-background-image-layout", screen.BackgroundImageLayout);
             AppendStaticAttribute(html, "data-fill-pattern-alignment", screen.FillPatternAlignment);
@@ -131,6 +133,7 @@ public partial class HmiScreenToHtmlConverter
                 html.Append("<div");
                 AppendAttribute(html, "id", layer.Name);
                 AppendAttribute(html, "data-hmi-layer", "true");
+                AppendRuntimeKey(html, layer, context);
                 html.Append(" style=\"position: absolute; inset: 0; pointer-events: none;");
                 if (context.Options.IncludeInvisibleItems && !visible)
                     html.Append("opacity: 0.5;");
@@ -463,7 +466,7 @@ public partial class HmiScreenToHtmlConverter
                 break;
             case HmiWebControl webControl:
                 ReportItemDiagnostic(item, context, "HmiWebControl", false);
-                AppendWebControl(html, webControl, context);
+                await AppendWebControlAsync(html, webControl, project, context, cancellationToken).ConfigureAwait(false);
                 break;
             case HmiAlarmLineControl alarmLineControl:
                 ReportItemDiagnostic(item, context, "HmiAlarmLineControl", false);
@@ -553,8 +556,9 @@ public partial class HmiScreenToHtmlConverter
         html.Append(">");
         if (hasWindowChrome && ResolveStaticValue(customWidget!.ShowCaption, context))
             AppendHostedWindowCaption(html, customWidget, context);
-        if (isEmptyCustomWidget && !hasWindowChrome)
-            html.Append("<span aria-hidden=\"true\">").Append(WebUtility.HtmlEncode(container.Name)).Append("</span>");
+        if (isEmptyCustomWidget && (!hasWindowChrome || customWidget!.Scene3D != null ||
+            (customWidget.ScriptDiagnostics == true && context.Options.ScriptTrace != null)))
+            await AppendWidgetContentAsync(html, customWidget!, context.Options, cancellationToken).ConfigureAwait(false);
         else if (isEmptyCustomWidget)
             html.Append("<div class=\"hmi-hosted-window-content\" style=\"flex: 1 1 auto; display: grid; place-items: center; min-height: 0; overflow: hidden;\">")
                 .Append(WebUtility.HtmlEncode(GetHostedWindowTitle(customWidget!, context)))
@@ -629,8 +633,10 @@ public partial class HmiScreenToHtmlConverter
         IList<HmiScreenBase> screenStack,
         CancellationToken cancellationToken)
     {
+        if (AppendEmbeddedControl(html, ocxControl, context)) return;
         html.Append("<div");
         AppendCommonAttributes(html, ocxControl, context, additionalStyle: "display: flex; flex-direction: column; overflow: hidden;");
+
         AppendAttribute(html, "data-ocx-guid", ocxControl.OcxGuid);
         AppendAttribute(html, "data-ocx-name", ocxControl.OcxName);
         AppendAttribute(html, "data-ocx-program-id", ocxControl.OcxProgramId);
@@ -696,7 +702,8 @@ public partial class HmiScreenToHtmlConverter
         }
 
         html.Append("<div");
-        AppendCommonAttributes(html, faceplateContainer, context);
+        var fit = faceplateContainer.FitToContainer == true;
+        AppendCommonAttributes(html, faceplateContainer, context, additionalStyle: fit ? "overflow:hidden;" : null);
         html.Append(">");
         if (faceplateContainer.ShowTitle is not null && ResolveStaticValue(faceplateContainer.ShowTitle, context))
         {
@@ -722,7 +729,17 @@ public partial class HmiScreenToHtmlConverter
         else
         {
             var childContext = context.WithFaceplateInterfaceValues(faceplateContainer.InterfaceValues, resolved.InterfaceProperties);
+            var width = faceplateContainer.Width.GetStaticValueOrDefault();
+            var height = faceplateContainer.Height.GetStaticValueOrDefault();
+            var nativeWidth = resolved.Width.GetStaticValueOrDefault();
+            var nativeHeight = resolved.Height.GetStaticValueOrDefault();
+            var scale = fit && width > 0 && height > 0 && nativeWidth > 0 && nativeHeight > 0 &&
+                (width != nativeWidth || height != nativeHeight);
+            if (scale)
+                html.Append("<div style=\"transform-origin:top left;transform:scale(")
+                    .Append(ToCss(width / nativeWidth)).Append(',').Append(ToCss(height / nativeHeight)).Append(");\">");
             html.Append(await ConvertCoreAsync(resolved, project, childContext, false, screenStack, cancellationToken).ConfigureAwait(false));
+            if (scale) html.Append("</div>");
         }
 
         html.Append("</div>");
@@ -929,8 +946,12 @@ public partial class HmiScreenToHtmlConverter
         IList<HmiScreenBase> screenStack,
         CancellationToken cancellationToken)
     {
-        HmiScreenBase? resolved = null;
-        if (context.Options.ScreenWindowResolver is { } resolver)
+        var runtime = context.Options.ScreenWindowRuntime is { } load
+            ? await load(screenWindow, cancellationToken).ConfigureAwait(false) : null;
+        HmiScreenBase? resolved = runtime?.Screen;
+        if (runtime != null)
+            project = runtime.Project;
+        else if (context.Options.ScreenWindowResolver is { } resolver)
             resolved = await resolver(screenWindow, cancellationToken).ConfigureAwait(false);
         else if (project != null && !string.IsNullOrWhiteSpace(screenWindow.ScreenId?.StaticValue))
             resolved = await GetReferencedScreenAsync(screenWindow.ScreenId!.StaticValue!).ConfigureAwait(false);
@@ -968,22 +989,24 @@ public partial class HmiScreenToHtmlConverter
         }
         else
         {
-            var childContext = context.WithTagPrefix(ResolveTagSnapshotValue(screenWindow.ScreenTagPrefix, context, allowTypeConversion: false));
+            var childContext = runtime == null
+                ? context.WithTagPrefix(ResolveTagSnapshotValue(screenWindow.ScreenTagPrefix, context, allowTypeConversion: false))
+                : new HmiHtmlConvertContext(runtime.Options.ForWindow(runtime.ModelsByKey, context.Options, screenStack),
+                    new HmiEffectivePropertyResolver(ResolveDefaultProfile(project)), new HashSet<string>(StringComparer.Ordinal));
+            // IDs are local to the project. Cross-project cycles are checked by instance.
+            var childStack = runtime == null ? screenStack : new List<HmiScreenBase>();
             var contentStyle = CreateScreenWindowContentStyle(screenWindow, resolved, context);
-            if (contentStyle == null)
-            {
-                html.Append(await ConvertCoreAsync(resolved, project, childContext, false, screenStack, cancellationToken, GetScreenWindowZoomPercent(screenWindow, context)).ConfigureAwait(false));
-            }
-            else
+            if (contentStyle != null)
             {
                 html.Append("<div class=\"hmi-screen-window-content\"");
                 AppendAttribute(html, "style", contentStyle);
                 html.Append("><div");
                 AppendAttribute(html, "style", CreateScreenWindowTransformStyle(screenWindow, resolved, context));
                 html.Append(">");
-                html.Append(await ConvertCoreAsync(resolved, project, childContext, false, screenStack, cancellationToken, GetScreenWindowZoomPercent(screenWindow, context)).ConfigureAwait(false));
-                html.Append("</div></div>");
             }
+            html.Append(await ConvertCoreAsync(resolved, project, childContext, false, childStack, cancellationToken,
+                GetScreenWindowZoomPercent(screenWindow, context)).ConfigureAwait(false));
+            if (contentStyle != null) html.Append("</div></div>");
         }
 
         html.Append("</div>");
@@ -1737,6 +1760,7 @@ public partial class HmiScreenToHtmlConverter
             or HmiWindowBase { FillPattern: null, BackFillPattern.StaticValue: 65536 }) return HmiFillPattern.Transparent;
         return item switch
         {
+            HmiDynamicSvg svg when context.EffectiveProperties.TryGetStaticValue(svg, nameof(HmiDynamicSvg.FillPattern), svg.FillPattern, out var pattern) => pattern,
             HmiShapeBase shape when context.EffectiveProperties.TryGetStaticValue(shape, nameof(HmiShapeBase.FillPattern), shape.FillPattern, out var pattern) => pattern,
             HmiAlarmIndicator indicator when context.EffectiveProperties.TryGetStaticValue(indicator, nameof(HmiAlarmIndicator.FillPattern), indicator.FillPattern, out var pattern) => pattern,
             HmiWidgetBase widget when context.EffectiveProperties.TryGetStaticValue(widget, nameof(HmiWidgetBase.FillPattern), widget.FillPattern, out var pattern) => pattern,
@@ -2234,6 +2258,7 @@ public partial class HmiScreenToHtmlConverter
         if (hasUnit)
         {
             AppendAttribute(html, "id", ioField.Name);
+            AppendRuntimeKey(html, ioField, context);
             AppendStaticAttribute(html, "tabindex", ioField.TabIndex, context);
             AppendHotKeyAttributes(html, ioField, context);
             var hasFocusWidth = TryGetStaticValue(ioField.FocusWidth, out var focusWidth) && IsFinite(focusWidth) && focusWidth >= 0;
@@ -2258,11 +2283,20 @@ public partial class HmiScreenToHtmlConverter
         if (integerFormat.Success && int.TryParse(integerFormat.Groups[1].Value, out var digits) && digits is > 0 and <= 32 &&
             System.Text.RegularExpressions.Regex.IsMatch(text ?? "", @"^-?\d+$"))
             text = text!.StartsWith("-", StringComparison.Ordinal) ? "-" + text.Substring(1).PadLeft(digits, '0') : text.PadLeft(digits, '0');
-        AppendAttribute(html, "value", text);
-        if (IsFieldReadOnly(ioField, mode, context))
-            AppendAttribute(html, "readonly", "readonly");
         var maskInput = ioField.InputBehavior?.HiddenInput ?? ioField.MaskInput;
-        if (mode != HmiInputOutputMode.Output && ResolveTagSnapshotValue(maskInput, context, allowTypeConversion: false))
+        var masked = ResolveTagSnapshotValue(maskInput, context, allowTypeConversion: false);
+        var picker = masked ? null : context.Options.DateTimeInput?.Invoke(ioField, context.CultureInfo?.Name ?? "en");
+        var readOnly = IsFieldReadOnly(ioField, mode, context);
+        AppendAttribute(html, "value", picker?.Text ?? text);
+        if (picker != null && !readOnly)
+        {
+            AppendAttribute(html, "data-date-part", picker.Part);
+            AppendAttribute(html, "data-date-initial", picker.Initial);
+            AppendAttribute(html, "aria-haspopup", "dialog");
+        }
+        if (picker != null || readOnly)
+            AppendAttribute(html, "readonly", "readonly");
+        if (mode != HmiInputOutputMode.Output && masked)
             AppendAttribute(html, "type", "password");
         if (ioField.FieldLength is not null)
             AppendAttribute(html, "maxlength", ResolveStaticValue(ioField.FieldLength, context).ToString(CultureInfo.InvariantCulture));
@@ -3003,10 +3037,12 @@ public partial class HmiScreenToHtmlConverter
         AppendAttribute(html, "min", ToCss(minimum));
         AppendAttribute(html, "max", ToCss(maximum));
         AppendAttribute(html, "value", ToCss(value));
-        // This is an inert process-value preview, not an operator setpoint editor.
-        // A native range step would quantize values that are not multiples of SmallChange.
-        AppendAttribute(html, "step", "any");
-        AppendAttribute(html, "disabled", "disabled");
+        var interactive = context.Options.ModelsByKey != null && slider.SourceFormat == "WinCC Classic PDL" &&
+            slider.Events.Any(e => e.EventName == "ProcessChanged") && IsPreviewEnabled(slider, context);
+        if (interactive && slider.SourceProperties.TryGetValue("WinCC.Slider.ContinuousChange", out var continuous) && continuous == "true")
+            AppendAttribute(html, "data-hmi-continuous", "true");
+        AppendAttribute(html, "step", interactive && minimum % 1 == 0 && maximum % 1 == 0 ? "1" : "any");
+        if (!interactive) AppendAttribute(html, "disabled", "disabled");
         html.Append('>');
     }
 
@@ -3196,7 +3232,8 @@ public partial class HmiScreenToHtmlConverter
         html.Append("</div>");
     }
 
-    private static void AppendWebControl(StringBuilder html, HmiWebControl webControl, HmiHtmlConvertContext context)
+    private static async ValueTask AppendWebControlAsync(StringBuilder html, HmiWebControl webControl,
+        IHmiProject? project, HmiHtmlConvertContext context, CancellationToken cancellationToken)
     {
         var url = ResolveStaticValue(webControl.Url, context);
         if (string.IsNullOrWhiteSpace(url))
@@ -3225,6 +3262,19 @@ public partial class HmiScreenToHtmlConverter
         {
             html.Append("<div style=\"flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px solid currentColor; padding: 2px 4px;\">");
             html.Append(WebUtility.HtmlEncode(url ?? string.Empty)).Append("</div>");
+        }
+        if (webControl.ProjectDocumentsOnly == true)
+        {
+            var file = project is IHmiProjectDocumentProvider provider && !string.IsNullOrEmpty(url)
+                ? await provider.GetProjectDocumentAsync(url!, cancellationToken).ConfigureAwait(false) : null;
+            if (file?.Mime == "application/pdf")
+                html.Append("<div style=\"overflow:auto;\" data-hmi-report-pdf=\"").Append(Convert.ToBase64String(file.Bytes)).Append("\"></div>");
+            else if (file?.Mime is "image/png" or "image/jpeg")
+                html.Append("<img alt=\"\" style=\"width:100%;height:100%;object-fit:contain\" src=\"data:")
+                    .Append(file.Mime).Append(";base64,").Append(Convert.ToBase64String(file.Bytes)).Append("\">");
+            else if (!showAddressBar) html.Append(WebUtility.HtmlEncode(url));
+            html.Append("</div>");
+            return;
         }
         var frameUrl = Uri.TryCreate(url, UriKind.Absolute, out var address)
             && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
@@ -3300,6 +3350,7 @@ public partial class HmiScreenToHtmlConverter
         html.Append("<div");
         AppendCommonAttributes(html, control, context, additionalStyle: "display:flex;flex-direction:column;overflow:hidden;");
         html.Append(" data-performance-gantt>");
+        AppendPerformanceSelection(html, control.Performance, context, control.TimeRanges?.Count > 0);
         if (ResolveStaticValue(control.ShowTitle, context))
             html.Append("<div style=\"flex:none;padding:2px 6px;\">")
                 .Append(WebUtility.HtmlEncode(control.Caption?.GetText(culture) ?? control.Name)).Append("</div>");
@@ -3314,6 +3365,11 @@ public partial class HmiScreenToHtmlConverter
                     AppendAttribute(html, "data-gantt-zoom-command", button.ZoomCommand!.Value.ToString().ToLowerInvariant());
                     if (button.ZoomCommand == HmiPerformanceGanttZoomCommand.Area)
                         AppendAttribute(html, "aria-pressed", "false");
+                }
+                else if (button.SourceId == 4 && control.PrintButton is { Visible: true, ControlId: 4 } print)
+                {
+                    AppendAttribute(html, "data-performance-print", "4");
+                    if (!print.Enabled || !print.Active) html.Append(" disabled");
                 }
                 else html.Append(" disabled");
                 AppendAttribute(html, "title", button.Tooltip?.GetText(culture));
@@ -3492,6 +3548,7 @@ public partial class HmiScreenToHtmlConverter
             AppendStaticBooleanValueAttribute(html, "data-export-file-name-changeable", control.ExportFileNameChangeable);
         }
         html.Append('>');
+        AppendPerformanceSelection(html, control.Performance, context);
         if (control.ShowTitle is not null && ResolveStaticValue(control.ShowTitle, context))
             html.Append("<div data-online-table-title style=\"flex:none;padding:2px 4px;\">")
                 .Append(WebUtility.HtmlEncode(control.Caption?.GetText(culture) ?? control.Name)).Append("</div>");
@@ -3615,10 +3672,27 @@ public partial class HmiScreenToHtmlConverter
 
             html.Append("<tbody>");
             var rowNumber = 0;
+            var selectedIds = control.SelectedId == null ? null : context.Options.ArchiveSelection?.Invoke(control);
             foreach (var (row, originalIndex) in SortOnlineTableRows(rows, sortColumns))
             {
                 rowNumber++;
                 html.Append("<tr");
+                if (control.SelectedId != null && row.TryGetValue("ID", out var rawId) &&
+                    rawId is int or long or double or decimal or short or uint &&
+                    double.TryParse(Convert.ToString(rawId, CultureInfo.InvariantCulture), NumberStyles.Float,
+                        CultureInfo.InvariantCulture, out var id) && id >= int.MinValue && id <= int.MaxValue && id == (int)id)
+                {
+                    var selected = selectedIds?.Contains((int)id) ?? id == control.SelectedId.StaticValue;
+                    AppendAttribute(html, "data-archive-id", ToCss(id));
+                    AppendAttribute(html, "aria-selected", selected ? "true" : "false");
+                    var style = new StringBuilder("cursor:pointer;");
+                    if (selected)
+                    {
+                        AppendColorStyle(style, "background-color", control.SelectedRowColor);
+                        AppendColorStyle(style, "color", control.SelectedRowForegroundColor);
+                    }
+                    AppendAttribute(html, "style", style.ToString());
+                }
                 if (ranks is not null)
                 {
                     AppendAttribute(html, "data-online-table-row-order", originalIndex.ToString(CultureInfo.InvariantCulture));
@@ -4440,6 +4514,8 @@ public partial class HmiScreenToHtmlConverter
         var showRowLabels = ResolveStaticValue(alarmControl.ShowRowLabels, context) && (visibleColumns.Length > 0 || columns.Count == 0);
 
         html.Append("<hmi-alarm-control");
+        if (context.Options.AlarmSnapshot?.Invoke(alarmControl) is { } snapshot)
+            AppendAttribute(html, "data-hmi-alarms", RuntimeJson(snapshot));
         AppendCommonAttributes(
             html,
             alarmControl,
@@ -4807,6 +4883,9 @@ public partial class HmiScreenToHtmlConverter
                     AppendAttribute(html, "data-button-type", button.Type.ToString());
                     var help = button.ControlId == 1 && button.SourceType == "ShowHelp" && button.CustomActionId is null;
                     if (help) AppendAttribute(html, "data-control-help", "true");
+                    if (button.CustomActionId == null && ((button.ControlId == 33 && button.SourceType == "ShowAttachDBDialog") ||
+                        (button.ControlId == 34 && button.SourceType == "DetachDBDialog")))
+                        AppendAttribute(html, "data-alarm-backup", button.ControlId.Value.ToString(CultureInfo.InvariantCulture));
                     if (button.Type == HmiAlarmToolbarButtonType.Unknown && button.CustomActionId is int actionId &&
                         alarmControl.Events.Any(e => e.EventName == "ToolbarButtonClicked") &&
                         alarmControl.ToolbarButtons.Count(b => b.CustomActionId == actionId) == 1)
@@ -5036,6 +5115,7 @@ public partial class HmiScreenToHtmlConverter
         AppendParameterScrollStyle(content, "y", systemDiagnosisControl.VerticalScrollBarVisibility, context);
         AppendColorStyle(content, "background-color", systemDiagnosisControl.ContentBackgroundColor);
         AppendColorStyle(content, "color", systemDiagnosisControl.ContentForegroundColor);
+        if (systemDiagnosisControl.ConfiguredRows != null) content.Append("overflow:auto;");
         AppendFontStyle(content, systemDiagnosisControl.ContentFont?.GetForCulture(context.CultureInfo?.LCID));
         html.Append("<div style=\"").Append(content).Append("\">");
         var columns = systemDiagnosisControl.ColumnDefinitions.Where(column => column.Visible is null || ResolveStaticValue(column.Visible, context))
@@ -5111,7 +5191,24 @@ public partial class HmiScreenToHtmlConverter
             else Dimension("height", systemDiagnosisControl.RowHeight);
             Dimension("padding-left", systemDiagnosisControl.CellPaddingLeft); Dimension("padding-top", systemDiagnosisControl.CellPaddingTop);
             Dimension("padding-right", systemDiagnosisControl.CellPaddingRight); Dimension("padding-bottom", systemDiagnosisControl.CellPaddingBottom);
-            html.Append("<tbody><tr><td colspan=\"").Append(columns.Length).Append("\" style=\"").Append(cell).Append("text-align: center;\">Diagnostic data not loaded</td></tr></tbody></table>");
+            if (systemDiagnosisControl.ConfiguredRows is { } configuredRows)
+            {
+                html.Append("<tbody>");
+                foreach (var row in configuredRows)
+                {
+                    html.Append("<tr>");
+                    foreach (var column in columns)
+                    {
+                        var text = column.SourceType != null && row.TryGetValue(column.SourceType, out var value) ? value : null;
+                        html.Append("<td style=\"").Append(cell).Append("padding:4px;overflow-wrap:anywhere;\">")
+                            .Append(WebUtility.HtmlEncode(string.IsNullOrEmpty(text) ? "—" : text)).Append("</td>");
+                    }
+                    html.Append("</tr>");
+                }
+                html.Append("</tbody></table>");
+            }
+            else
+                html.Append("<tbody><tr><td colspan=\"").Append(columns.Length).Append("\" style=\"").Append(cell).Append("text-align: center;\">Diagnostic data not loaded</td></tr></tbody></table>");
         }
         html.Append("</div>");
         if (systemDiagnosisControl.ShowStatusBar is not null && ResolveStaticValue(systemDiagnosisControl.ShowStatusBar, context))
@@ -5122,6 +5219,8 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendAlarmLineControl(StringBuilder html, HmiAlarmLineControl alarmLineControl, HmiHtmlConvertContext context)
     {
         html.Append("<hmi-alarm-line-control");
+        if (context.Options.AlarmSnapshot?.Invoke(alarmLineControl) is { } snapshot)
+            AppendAttribute(html, "data-hmi-alarms", RuntimeJson(snapshot));
         var style = new StringBuilder("display: flex; align-items: center; overflow: hidden;");
         AppendFontStyle(style, alarmLineControl.Font?.GetForCulture(context.CultureInfo?.LCID));
         if (TryGetStaticValue(alarmLineControl.HorizontalAlignment, out var alignment)) style.Append("text-align:").Append(ToCss(alignment)).Append(';');
@@ -6209,6 +6308,7 @@ public partial class HmiScreenToHtmlConverter
     {
         html.Append("<div");
         AppendAttribute(html, "id", rectangle.Name);
+        AppendRuntimeKey(html, rectangle, context);
         AppendTextAttribute(html, "title", rectangle.ToolTipText, context);
         AppendStaticAttribute(html, "tabindex", rectangle.TabIndex, context);
         AppendAttribute(html, "data-hmi-security-code", rectangle.SecurityCode);
@@ -6761,6 +6861,7 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendSymbolLibraryAttributes(StringBuilder html, HmiSymbolLibraryControl symbolLibraryControl, HmiHtmlConvertContext context, bool transformGeometry = false)
     {
         AppendAttribute(html, "id", symbolLibraryControl.Name);
+        AppendRuntimeKey(html, symbolLibraryControl, context);
         AppendTextAttribute(html, "title", symbolLibraryControl.ToolTipText, context);
         AppendStaticAttribute(html, "tabindex", symbolLibraryControl.TabIndex, context);
         AppendAttribute(html, "data-hmi-security-code", symbolLibraryControl.SecurityCode);
@@ -7241,6 +7342,8 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendTrendControl(StringBuilder html, HmiTrendControlBase trendControl, HmiHtmlConvertContext context)
     {
         html.Append("<hmi-trend-control");
+        if (context.Options.TrendSnapshot?.Invoke(trendControl) is { } snapshot)
+            AppendAttribute(html, "runtime-data", RuntimeJson(snapshot));
         AppendCommonAttributes(html, trendControl, context, additionalStyle: CreateTrendControlStyle(trendControl, context));
         AppendAttribute(html, "data-window-resizable", ResolvePropertyPreview(trendControl.Resizable, context));
         AppendAttribute(html, "data-window-movable", ResolvePropertyPreview(trendControl.Movable, context));
@@ -7329,7 +7432,8 @@ public partial class HmiScreenToHtmlConverter
                 {
                     x = point.X is double x && IsFinite(x) ? x : (double?)null,
                     y = point.Y is double y && IsFinite(y) ? y : (double?)null,
-                    quality = point.Quality
+                    quality = point.Quality,
+                    breakBefore = point.BreakBefore
                 })
             })));
         AppendAttribute(html, "trend-windows", FormatTrendWindows(trendControl.TrendWindows));
@@ -8341,6 +8445,7 @@ public partial class HmiScreenToHtmlConverter
         bool includeInteractionAttributes = true)
     {
         if (includeInteractionAttributes) AppendAttribute(html, "id", item.Name);
+        if (includeInteractionAttributes) AppendRuntimeKey(html, item, context);
         AppendTextAttribute(html, "title", item.ToolTipText, context);
         if (includeInteractionAttributes) AppendStaticAttribute(html, "tabindex", item.TabIndex, context);
         var focusColor = item is HmiWidgetBase focusWidget ? focusWidget.FocusColor : (item as HmiWindowBase)?.FocusColor;
@@ -8422,6 +8527,7 @@ public partial class HmiScreenToHtmlConverter
     private static void AppendSymbolAttributes(StringBuilder html, HmiSymbolContainer symbolContainer, HmiHtmlConvertContext context)
     {
         AppendAttribute(html, "id", symbolContainer.Name);
+        AppendRuntimeKey(html, symbolContainer, context);
         AppendTextAttribute(html, "title", symbolContainer.ToolTipText, context);
         AppendStaticAttribute(html, "tabindex", symbolContainer.TabIndex, context);
         AppendAttribute(html, "data-hmi-security-code", symbolContainer.SecurityCode);

@@ -2,6 +2,8 @@ namespace BaseHmiTypes.Tags;
 
 public sealed class HmiTag : IHmiObject
 {
+    public string? SimulationDefault { get; set; }
+
     /// <summary>Native tag events, independent of displayed screens.</summary>
     public List<BaseHmiTypes.Scripts.HmiEventBinding> Events { get; } = [];
     public DateTime? LastModified { get; set; }
